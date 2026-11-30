@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  W30 M0 (Lane 1): values-de — Deutsch als EXPLIZITE Quelle je Key (Konvention
-  aus dem App-Modul): Inhalte identisch mit wear/src/main/res/values/strings.xml,
-  deren Basis-Archiv Deutsch bleibt und alle System-Locales ohne Übersetzung abfängt.
+  W30 M1 (Lane W): values-de — Deutsch als EXPLIZITE Quelle je Key (Konvention
+  aus dem App-Modul): Inhalte identisch mit wear/src/main/res/values/strings.xml;
+  Parität 10/10 Keys mit values/ und values-en (M1-Report).
 -->
 <resources>
     <string name="app_name">FlipsiBridge</string>
     <string name="wear_status_connected">Mit FlipsiBridge-Handy verbunden</string>
     <string name="wear_status_waiting">Starte zuerst FlipsiBridge auf deinem Handy.</string>
-    <string name="wear_debug_last_ping">Letzter Hello-Ping: %1$s</string>
-    <string name="wear_ping_sent">gesendet</string>
-    <string name="wear_ping_received">empfangen</string>
+    <string name="wear_agent_working">%1$s …</string>
+    <string name="wear_phone_not_connected">Handy nicht verbunden — Agent nicht erreichbar. Handy verbinden ODER Uhr eigenständig einrichten (Handy-App → Uhr).</string>
+    <string name="wear_drill_hint">Drill-Verbindung (TCP)</string>
+    <string name="wear_pin_title">PIN</string>
+    <string name="wear_pin_wrong">Falsche PIN</string>
+    <string name="wear_composer_hint">Nachricht</string>
+    <string name="wear_recording">Aufnahme …</string>
 </resources>

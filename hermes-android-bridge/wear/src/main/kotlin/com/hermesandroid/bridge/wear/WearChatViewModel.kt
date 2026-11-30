@@ -1,0 +1,331 @@
+package com.hermesandroid.bridge.wear
+
+import com.hermesandroid.bridge.wearcontract.AgentStatusInfo
+import com.hermesandroid.bridge.wearcontract.ChatMsgInfo
+import com.hermesandroid.bridge.wearcontract.P2WChatDelta
+import com.hermesandroid.bridge.wearcontract.P2WChatSnapshot
+import com.hermesandroid.bridge.wearcontract.P2WOfflineHint
+import com.hermesandroid.bridge.wearcontract.P2WPinConfig
+import com.hermesandroid.bridge.wearcontract.P2WVoiceReady
+import com.hermesandroid.bridge.wearcontract.WearChatStoreRules
+import com.hermesandroid.bridge.wearcontract.WearTransport
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * W30 M1 (Lane W): Zustand der Uhr-Chat-Sitzung (Brief Punkt 2) — die Uhr ist
+ * ANZEIGE-SITZUNG (Spec §1): KEINE Disk-Persistenz, Snapshot bei jedem
+ * (Re)Connect, In-Memory-Liste (Cap 200 via [WearChatStoreRules]).
+ *
+ * - Frames werden über [WearFrameCodec] gespiegelt (Gson-Konventionen
+ *   getolert, siehe [WireJson]-KDoc), alle LISTEN-Regeln laufen durch die
+ *   reine Maschine [WearChatStoreRules] (Snapshot/Delta/Cap/ReadUp) — nichts
+ *   davon doppelt hier.
+ * - Vibration NUR bei NEUER eingehender Agent-Nachricht (Delta-add,
+ *   fromUser=false; KEIN Snapshot-Wiedergabefuß, keine eigene Antwort) — 1x
+ *   kurz (Buzz-Technik im Screen; dieser VM-Callback ist injizierbar und
+ *   damit JVM-testbar).
+ * - ReadUp (M1-Grenze): der EIN Screen zeigt alles — jede neue Agent-Bubble
+ *   gilt beim Eintreffen als gelesen (W2PReadUp je serverMsgId + lokale
+ *   monotone Übernahme [WearChatStoreRules.applyReadUp]).
+ * - PIN-Gate-Zustand ([pinGate]): P2WPinConfig → [WearPinGate.material];
+ *   Verifikation LOAKAL ([WearPinGate.verify]). Ein aktives Gate sperrt beim
+ *   Öffnen der App (Screen-Zustand); aktive Änderungen WÄHREND eines
+ *   entsperrenen Screens updaten nur das Material
+ *   (der Nutzer ist physisch an der Uhr — Re-Lock beim nächsten Öffnen).
+ * - Voice-Bubbles: Bytes fließen erst auf [requestPlayback] (Spec §2
+ *   „Bytes nur auf Anforderung“); RAM-Cache klein ([VOICE_BYTES_CAP] Dateien)
+ *   und NIE persistiert. Eigene Diktate: [sendVoice] (Frame + Datei-Kanal,
+ *   Upload-Callback fürs Datei-Löschen im Screen).
+ *
+ * Offline-Semantik (Brief): [connection] = Transport-Verbindung;
+ * [snapshotSeen] = Handy hat bereits gespiegelt; die Ableitung der UX-Zeilen
+ * läuft über [WearUiRules] (Transport weg NACH einer Session → Zeile
+ * „Handy nicht verbunden …“, sonst „Starte zuerst …“ — Spec §5 wörtlich).
+ */
+class WearChatViewModel(
+    private val transport: WearTransport,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val onIncomingVibrate: () -> Unit = {},
+    val drillActive: Boolean = false,
+) {
+
+    companion object {
+        /**
+         * MIME im W2PVoiceSend-Frame — EXAKT „audio/mp4“ (AAC/M4A wie
+         * Handy-Media-Recorder-Config; Identisch-Kommentar zu Lane P).
+         */
+        const val VOICE_MIME = "audio/mp4"
+
+        /** RAM-Cap der Voice-Bytes (Anzeige-Sitzung — die Neuesten bleiben). */
+        private const val VOICE_BYTES_CAP = 8
+
+        /** clientMsgId-Prefix der Uhr (reservierte TCP-Kennung kollidiert nie). */
+        private const val CLIENT_ID_PREFIX = "w"
+    }
+
+    /** PIN-Gate-Zustand der UI (locked = active && !unlocked). */
+    data class PinGateState(
+        val active: Boolean,
+        val unlocked: Boolean,
+    ) {
+        val locked: Boolean get() = active && !unlocked
+    }
+
+    // ── UI-Flows ────────────────────────────────────────────────────────────
+
+    private val _connection = MutableStateFlow(false)
+    val connection: StateFlow<Boolean> = _connection.asStateFlow()
+
+    private val _snapshotSeen = MutableStateFlow(false)
+    val snapshotSeen: StateFlow<Boolean> = _snapshotSeen.asStateFlow()
+
+    private val _msgs = MutableStateFlow<List<ChatMsgInfo>>(emptyList())
+    val msgs: StateFlow<List<ChatMsgInfo>> = _msgs.asStateFlow()
+
+    private val _agent = MutableStateFlow<AgentStatusInfo?>(null)
+    val agent: StateFlow<AgentStatusInfo?> = _agent.asStateFlow()
+
+    private val _offlineHint = MutableStateFlow(false)
+    val offlineHint: StateFlow<Boolean> = _offlineHint.asStateFlow()
+
+    /** Voice-Bubbles: angefragt/angekündigt, Bytes noch unterwegs. */
+    private val _voiceWaiting = MutableStateFlow<Set<String>>(emptySet())
+    val voiceWaiting: StateFlow<Set<String>> = _voiceWaiting.asStateFlow()
+
+    /** Voice-Bubbles: Bytes im RAM → Play-Kopf ist scharf. */
+    private val _voiceReady = MutableStateFlow<Set<String>>(emptySet())
+    val voiceReady: StateFlow<Set<String>> = _voiceReady.asStateFlow()
+
+    private val _pinGate = MutableStateFlow(PinGateState(active = false, unlocked = false))
+    val pinGate: StateFlow<PinGateState> = _pinGate.asStateFlow()
+
+    /** Play-Auslieferung (Screen hält [WearVoicePlayer]); id = serverMsgId. */
+    var onPlayBytes: ((String, ByteArray) -> Unit)? = null
+
+    // ── Intern ──────────────────────────────────────────────────────────────
+
+    private val voiceBytes = LinkedHashMap<String, ByteArray>()
+    private val bytesLock = Any()
+
+    private var pinMaterial: WearPinGate.Material? = null
+
+    /** Einstellige Play-Intention → Byte-Eintreffen spielt automatisch. */
+    private var pendingPlayId: String? = null
+
+    private var idSeq = 0
+
+    // ── Lebenszyklus ────────────────────────────────────────────────────────
+
+    /** Callbacks binden + Transport starten (Brief: beim App-Öffnen). */
+    fun start() {
+        (transport as? WearConnectionAware)?.let { aware ->
+            aware.onConnectionChanged = ::handleConnection
+        }
+        transport.onFrame = ::handleFrame
+        transport.onFile = ::handleFileBytes
+        transport.start()
+    }
+
+    /** Transport stoppen + Callbacks lösen (nach der Rückkehr keine Aufrufe mehr). */
+    fun stop() {
+        transport.stop()
+        (transport as? WearConnectionAware)?.let { it.onConnectionChanged = null }
+        transport.onFrame = null
+        transport.onFile = null
+        onPlayBytes = null
+    }
+
+    // ── Frames eingehend ────────────────────────────────────────────────────
+
+    /** Ein P2W-Frame-JSON anwenden (Transport-Rückweg; JVM-Test-Einstiegspunkt). */
+    fun handleFrame(json: String) {
+        val frame = WearFrameCodec.decode(json) ?: return // unbekannt/kaputt → still
+        when (frame) {
+            is P2WChatSnapshot -> {
+                _msgs.value = WearChatStoreRules.applySnapshot(frame)
+                _agent.value = frame.agent
+                _snapshotSeen.value = true
+                _offlineHint.value = false
+                pruneVoiceCache(_msgs.value)
+            }
+            is P2WChatDelta -> {
+                val before = _msgs.value
+                _msgs.value = WearChatStoreRules.applyDelta(before, frame)
+                _agent.value = frame.agent
+                _offlineHint.value = false
+                announceIncoming(before, _msgs.value)
+                pruneVoiceCache(_msgs.value)
+            }
+            is P2WVoiceReady -> handleVoiceReady(frame)
+            is P2WPinConfig -> {
+                val material = WearPinGate.material(frame)
+                pinMaterial = material
+                _pinGate.value = PinGateState(
+                    active = material.active,
+                    unlocked = _pinGate.value.unlocked,
+                )
+            }
+            is P2WOfflineHint -> {
+                // Handy kennt Agent/Relay nicht — ehrliche Zeile (Spec §2/§5).
+                _offlineHint.value = true
+            }
+            else -> {}
+        }
+    }
+
+    // ── Verbindung ──────────────────────────────────────────────────────────
+
+    private fun handleConnection(up: Boolean) {
+        if (!up) {
+            // Voice-Bytes sind Transport-Güter (RAM-only, Anzeige-Sitzung) — weg
+            // mit der Verbindung; die Chat-Liste bleibt als letztes Spiegelbild.
+            synchronized(bytesLock) {
+                voiceBytes.clear()
+                pendingPlayId = null
+            }
+            _voiceWaiting.value = emptySet()
+            _voiceReady.value = emptySet()
+        }
+        _connection.value = up
+    }
+
+    // ── Senden ──────────────────────────────────────────────────────────────
+
+    /**
+     * Nutzer-Text (W2PTextSend). KEIN optimistisches Bubl-Einfügen: das Handy
+     * spiegelt die eigene Bubble über den Delta-Weg zurück (Spec §3, state-Kette).
+     */
+    fun sendText(text: String) {
+        if (text.isBlank()) return
+        transport.sendFrame(WearFrameCodec.encodeTextSend(nextClientMsgId(), text))
+    }
+
+    /**
+     * Fertiges Diktat senden: W2PVoiceSend + Datei (Spec §3 — fileId =
+     * clientMsgId). [onUpload] = Ergebnis des Datei-Kanals — der Screen
+     * löscht die Recorder-Datei danach („Datei nach Upload löschen“).
+     */
+    fun sendVoice(bytes: ByteArray, onUpload: (Boolean) -> Unit = {}) {
+        val id = nextClientMsgId()
+        transport.sendFrame(WearFrameCodec.encodeVoiceSend(id, VOICE_MIME, bytes.size.toLong()))
+        transport.sendFile(id, bytes, onUpload)
+    }
+
+    /**
+     * Voice-Bubble hören (1. Tap): Bytes vorhanden → sofort [onPlayBytes];
+     * sonst W2PPlaybackRequest + Wartezustand — und das Byte-Eintreffen
+     * spielt automatisch (2. Tap im Screen = Stop; kein Zustand hierfür).
+     */
+    fun requestPlayback(serverMsgId: String) {
+        val bytes = synchronized(bytesLock) { voiceBytes[serverMsgId] }
+        if (bytes != null) {
+            onPlayBytes?.invoke(serverMsgId, bytes)
+            return
+        }
+        pendingPlayId = serverMsgId
+        if (serverMsgId !in _voiceWaiting.value) {
+            _voiceWaiting.value = _voiceWaiting.value + serverMsgId
+        }
+        transport.sendFrame(WearFrameCodec.encodePlaybackRequest(serverMsgId))
+    }
+
+    // ── PIN-Gate ────────────────────────────────────────────────────────────
+
+    /**
+     * PIN prüfen (Screen-Ruf bei „✓“): true = Gate offen (bis zum nächsten
+     * App-Öffnen), false = falsche/inaktive Eingabe (Screen zeigt Hinweis).
+     */
+    fun applyPin(pin: String): Boolean {
+        val material = pinMaterial ?: return false
+        if (!WearPinGate.verify(material, pin)) return false
+        _pinGate.value = _pinGate.value.copy(unlocked = true)
+        return true
+    }
+
+    // ── Intern ──────────────────────────────────────────────────────────────
+
+    /**
+     * Neue eingehende Agent-Bubbles (Delta-add) → 1x kurz vibrieren (EINE
+     * Störung je Delta, nie je Bubble-Stapel) + ReadUp je serverMsgId
+     * (Spec §2 W2PReadUp — Handy meldet das chat.read-Äquivalent intern).
+     */
+    private fun announceIncoming(before: List<ChatMsgInfo>, after: List<ChatMsgInfo>) {
+        val newIncoming = after.filter { candidate ->
+            !candidate.fromUser && before.none { it.serverMsgId == candidate.serverMsgId }
+        }
+        if (newIncoming.isEmpty()) return
+        onIncomingVibrate()
+        var current = after
+        for (msg in newIncoming) {
+            transport.sendFrame(WearFrameCodec.encodeReadUp(msg.serverMsgId))
+            current = WearChatStoreRules.applyReadUp(current, msg.serverMsgId)
+        }
+        if (current !== after) {
+            _msgs.value = current
+        }
+    }
+
+    private fun handleVoiceReady(frame: P2WVoiceReady) {
+        val hasBytes = synchronized(bytesLock) { voiceBytes.containsKey(frame.serverMsgId) }
+        _voiceWaiting.value = if (hasBytes) {
+            _voiceWaiting.value - frame.serverMsgId
+        } else {
+            _voiceWaiting.value + frame.serverMsgId
+        }
+        if (hasBytes) {
+            _voiceReady.value = _voiceReady.value + frame.serverMsgId
+        }
+    }
+
+    /**
+     * Datei-Bytes (Datei-Kanal, fileId = serverMsgId): RAM-Cache (Cap — die
+     * NEUESTEN bleiben), Waiting→Ready; ausstehende Play-Intention wird
+     * automatisch ausgeliefert („1. Tap = Abspielen“ über die Wartezeit).
+     */
+    private fun handleFileBytes(fileId: String, bytes: ByteArray) {
+        synchronized(bytesLock) {
+            voiceBytes[fileId] = bytes
+            while (voiceBytes.size > VOICE_BYTES_CAP) {
+                val oldest = voiceBytes.keys.firstOrNull() ?: break
+                voiceBytes.remove(oldest)
+                _voiceReady.value = _voiceReady.value - oldest
+            }
+        }
+        _voiceWaiting.value = _voiceWaiting.value - fileId
+        _voiceReady.value = _voiceReady.value + fileId
+        val deliver = synchronized(bytesLock) {
+            val target = pendingPlayId
+            if (target == fileId) {
+                pendingPlayId = null
+                bytes
+            } else {
+                null
+            }
+        }
+        if (deliver != null) {
+            onPlayBytes?.invoke(fileId, deliver)
+        }
+    }
+
+    /** Snapshot/Delta-Nacharbeit: Bytes/Warte-Zustände auf die Liste zuschneiden. */
+    private fun pruneVoiceCache(msgs: List<ChatMsgInfo>) {
+        val ids = msgs.filter { it.voice != null }.map { it.serverMsgId }.toSet()
+        synchronized(bytesLock) {
+            voiceBytes.keys.retainAll(ids)
+        }
+        _voiceWaiting.value = _voiceWaiting.value intersect ids
+        _voiceReady.value = _voiceReady.value intersect ids
+    }
+
+    /**
+     * clientMsgId der Uhr: „w“ + clock + laufende Nummer — kollidiert
+     * niemals mit der reservierten TCP-Kennung „frame“ (reservierter
+     * JSON-Tag, Handy-Ids tragen „local-“ bzw. Broker-ids).
+     */
+    private fun nextClientMsgId(): String = synchronized(this) {
+        idSeq++
+        "$CLIENT_ID_PREFIX${clock()}-$idSeq"
+    }
+}

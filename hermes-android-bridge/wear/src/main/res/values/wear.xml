@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  W30 M0 (Lane 1): Uhr-Seite deklariert die Wear-Capability "flipsibridge_wear" —
-  die Handy-App fragt sie ab (app/src/main/kotlin/com/hermesandroid/bridge/wear/
-  WearLinkManager.kt). Quer-Kommentar: die Handy-Seite deklariert
-  "flipsibridge_phone" (app/src/main/res/values/wear.xml). M1 extrahiert beide
-  Namen in das :wearcontract-Modul.
+  W30 M0→M1 (Lane 1/Lane W): Uhr-Seite deklariert die Wear-Capability
+  "flipsibridge_wear" — die Handy-App fragt sie ab
+  (app/src/main/kotlin/com/hermesandroid/bridge/wear/DataLayerTransportPhone.kt,
+  CAPABILITY_WEAR). Quer-Kommentar: die Handy-Seite deklariert
+  "flipsibridge_phone" (app/src/main/res/values/wear.xml); die Uhr-Seite
+  spiegelt sie in DataLayerTransportWatch.CAPABILITY_PHONE — M1-Befund: die
+  :wearcontract-Speicherverwaltung (Welle-1-Stand 9d14a97) trägt die
+  Pfad-/Capability-Konstanten bewusst noch NICHT; sie bleiben doppeleseitige
+  Quer-Konstanten (M1-Report, offener Punkt).
+  EINE Datei (kein values-de/values-en): string-array ist sprachneutral
+  (Brief M0-Lane1 §C).
 -->
 <resources>
     <string-array name="android_wear_capabilities">
