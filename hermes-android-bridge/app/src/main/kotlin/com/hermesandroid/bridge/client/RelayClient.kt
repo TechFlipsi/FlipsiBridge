@@ -671,12 +671,13 @@ object RelayClient {
      * Schreibvariante) → handleCronRemoveAckFrame; der frische cron.status
      * nach dem Remove (Adapter-Lane, Brief TEIL 2) ist das Sicht-Signal.
      * Unvollständig (keine Verbriefung) oder kein WS-Kanal = NICHT gesendet
-     * (false, fail-soft — die UI snackt ehrlich, KEIN Crash, kein Loop).
+     * (fail-soft — die UI snackt ehrlich JE GRUND, KEIN Crash, kein Loop:
+     * W29 F6 → [CronStatusRules.SendOutcome]).
      */
-    fun sendCronRemove(cronId: String, agentId: String?): Boolean {
+    fun sendCronRemove(cronId: String, agentId: String?): CronStatusRules.SendOutcome {
         val frame = CronRemoveRules.removeFrame(cronId, agentId) ?: run {
             Log.w(TAG, "W23-11: cron.remove ohne Verbriefung — NICHT gesendet (fail-soft)")
-            return false
+            return CronStatusRules.SendOutcome.REFUSED_STATE
         }
         val target = frame.get("cron_id").asString
         // Vor jedem Senden das alte Ack räumen (ein Echo je Lauf — W23-9-
@@ -687,8 +688,9 @@ object RelayClient {
         if (!ok) {
             Log.w(TAG, "W23-11: cron.remove ohne WS-Kanal verworfen (fail-soft)")
             _cronRemovePending.value = CronRemoveRules.withoutPending(_cronRemovePending.value, target)
+            return CronStatusRules.SendOutcome.REFUSED_CHANNEL
         }
-        return ok
+        return CronStatusRules.SendOutcome.SENT
     }
 
     /** UI-Räumung des Warten-Zustands (Deckel-Pfad, Kein-Loop-Verband). */
@@ -772,19 +774,20 @@ object RelayClient {
      * {type:"cron.pause"|"cron.resume", v:1, cron_id} exakt; Antwort *_ok
      * (toleriert *_ack) → handleCronToggleAckFrame; der frische cron.status
      * ist das Sicht-Signal. Ohne Verbriefung oder ohne WS-Kanal = NICHT
-     * gesendet (false, fail-soft — die UI snackt ehrlich, KEIN Crash, kein Loop).
+     * gesendet (fail-soft — die UI snackt ehrlich JE GRUND, KEIN Crash, kein
+     * Loop: W29 F6 → [CronStatusRules.SendOutcome]).
      */
-    fun sendCronTogglePause(cronId: String, agentId: String?): Boolean =
+    fun sendCronTogglePause(cronId: String, agentId: String?): CronStatusRules.SendOutcome =
         sendCronToggle(CronPauseResumeRules.Op.PAUSE, cronId, agentId)
 
-    fun sendCronToggleResume(cronId: String, agentId: String?): Boolean =
+    fun sendCronToggleResume(cronId: String, agentId: String?): CronStatusRules.SendOutcome =
         sendCronToggle(CronPauseResumeRules.Op.RESUME, cronId, agentId)
 
     private fun sendCronToggle(op: CronPauseResumeRules.Op, cronId: String,
-                               agentId: String?): Boolean {
+                               agentId: String?): CronStatusRules.SendOutcome {
         val frame = CronPauseResumeRules.frame(op, cronId, agentId) ?: run {
             Log.w(TAG, "W26: ${CronPauseResumeRules.frameTypeOf(op)} ohne Verbriefung — NICHT gesendet (fail-soft)")
-            return false
+            return CronStatusRules.SendOutcome.REFUSED_STATE
         }
         val target = frame.get("cron_id").asString
         // Vor jedem Senden das alte Ack räumen (ein Echo je Lauf — W23-9-Muster).
@@ -796,8 +799,9 @@ object RelayClient {
             Log.w(TAG, "W26: ${CronPauseResumeRules.frameTypeOf(op)} ohne WS-Kanal verworfen (fail-soft)")
             _cronTogglePending.value =
                 CronPauseResumeRules.withoutPending(_cronTogglePending.value, target)
+            return CronStatusRules.SendOutcome.REFUSED_CHANNEL
         }
-        return ok
+        return CronStatusRules.SendOutcome.SENT
     }
 
     /** UI-Räumung des Toggle-Warten-Zustands (Deckel-Pfad, Kein-Loop-Verband). */
@@ -869,12 +873,13 @@ object RelayClient {
      * die im Dialog GEWÄHLTE Agent-Adresse — W26c je GENANNTEM Agenten
      * geroutet; die Backend-Caps sind in [CronAddRules.addFrame] bereits je
      * Deckel geprüft — null = NICHT gesendet, fail-soft). Antwort cron.add_ok
-     * → handleCronAddAckFrame.
+     * → handleCronAddAckFrame. W29 F6: je Verweigerung der ehrliche Grund
+     * ([CronStatusRules.SendOutcome]) statt ein stiller bool-Sumpf.
      */
-    fun sendCronAdd(spec: CronAddRules.JobSpec, agentId: String?): Boolean {
+    fun sendCronAdd(spec: CronAddRules.JobSpec, agentId: String?): CronStatusRules.SendOutcome {
         val frame = CronAddRules.addFrame(spec, agentId) ?: run {
             Log.w(TAG, "W26: cron.add unvollständig/über Deckel — NICHT gesendet (fail-soft)")
-            return false
+            return CronStatusRules.SendOutcome.REFUSED_STATE
         }
         _cronAddAck.value = null
         _cronAddPending.value = true
@@ -882,8 +887,9 @@ object RelayClient {
         if (!ok) {
             Log.w(TAG, "W26: cron.add ohne WS-Kanal verworfen (fail-soft)")
             _cronAddPending.value = false
+            return CronStatusRules.SendOutcome.REFUSED_CHANNEL
         }
-        return ok
+        return CronStatusRules.SendOutcome.SENT
     }
 
     /** UI-Räumung des Anlegen-Wartens (Deckel-Pfad, Kein-Loop-Verband). */

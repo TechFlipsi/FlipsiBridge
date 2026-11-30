@@ -807,6 +807,12 @@
     <string name="cron_add_not_supported_snack">Creating tasks is not supported by this gateway.</string>
     <string name="cron_add_error_snack">Creating the task failed (%1$s).</string>
     <string name="cron_add_send_failed_snack">Creation not sent — no relay connection.</string>
+    <!-- W29-App (SUB-F, F6): EHRliche Verweigerungs-Snacks je sendCron*-Grund
+         (§AKTIONEN-MIT-ERGEBNIS) — der Stand-Fall snackt EHR OHNE Verbriefung/
+         Träger; der Verbindungs-Fall bleibt den bestehenden cron_*_send_failed-Snacks. -->
+    <string name="cron_remove_refused_snack">Delete unavailable — the job carries no management ID.</string>
+    <string name="cron_toggle_refused_snack">Action unavailable — the job carries no management ID.</string>
+    <string name="cron_add_refused_snack">Create unavailable — creation is not available on the target agent.</string>
 
     <string name="notify_subagent_title">Sub-agent ready</string>
     <string name="notify_subagent_body">%1$s (%2$s)</string>

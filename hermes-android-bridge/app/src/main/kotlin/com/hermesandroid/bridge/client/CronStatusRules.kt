@@ -60,4 +60,18 @@ object CronStatusRules {
         }
         return next
     }
+
+    /**
+     * W29 (SUB-F, F6): Ausgang der cron-Steuer-Verben
+     * (sendCronRemove/sendCronTogglePause|Resume/sendCronAdd) — die UI snackt
+     * JE Grund sichtbar (§AKTIONEN-MIT-ERGEBNIS: stummes runCatching = „Button
+     * tut nichts“-Befund) und LÜGT nie Verbindung, wenn der Grund der Stand ist:
+     * - [SENT]: Frame am Draht (die Ack-Staffeln snacken je Ausgang).
+     * - [REFUSED_STATE]: Frame-Bau verweigert — ohne Verbriefung (cron.remove/
+     *   cron.pause/cron.resume ohne cron_id) oder ohne Träger/Form
+     *   (cron.add ohne agent_id bzw. unvollständigem Job).
+     * - [REFUSED_CHANNEL]: kein WS-Kanal ([[RelayClient.sendRawFrame]] false)
+     *   → die bestehenden Verbindungs-Hinweis-Snacks gelten.
+     */
+    enum class SendOutcome { SENT, REFUSED_STATE, REFUSED_CHANNEL }
 }

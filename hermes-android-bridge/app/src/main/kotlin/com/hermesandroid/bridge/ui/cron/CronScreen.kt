@@ -61,6 +61,7 @@ import com.hermesandroid.bridge.client.AgentInfoRules
 import com.hermesandroid.bridge.client.CronAddRules
 import com.hermesandroid.bridge.client.CronPauseResumeRules
 import com.hermesandroid.bridge.client.CronRemoveRules
+import com.hermesandroid.bridge.client.CronStatusRules
 import com.hermesandroid.bridge.client.RelayClient
 import com.hermesandroid.bridge.ui.FlipsiColors
 import com.hermesandroid.bridge.ui.components.SectionTitle
@@ -445,14 +446,21 @@ fun CronScreen(
                             // Pause/Resume sind NICHT destruktiv (kein
                             // Bestätigungs-Dialog, Parität Deckel-Verband).
                             // W26c: die Gruppen-Adresse wandert an den Frame.
-                            val sent = when (op) {
+                            val outcome = when (op) {
                                 CronPauseResumeRules.Op.PAUSE ->
                                     RelayClient.sendCronTogglePause(cid, group.agentKey)
                                 CronPauseResumeRules.Op.RESUME ->
                                     RelayClient.sendCronToggleResume(cid, group.agentKey)
                             }
-                            if (!sent) {
-                                onSnack(context.getString(R.string.cron_toggle_send_failed_snack))
+                            // W29 (SUB-F, F6): je Verweigerung der ehrliche Grund —
+                            // kein stiller false-Sumpf (§AKTIONEN-MIT-ERGEBNIS);
+                            // der Verbindungs-Fall bleibt am bestehenden Snack.
+                            when (outcome) {
+                                CronStatusRules.SendOutcome.SENT -> Unit
+                                CronStatusRules.SendOutcome.REFUSED_STATE ->
+                                    onSnack(context.getString(R.string.cron_toggle_refused_snack))
+                                CronStatusRules.SendOutcome.REFUSED_CHANNEL ->
+                                    onSnack(context.getString(R.string.cron_toggle_send_failed_snack))
                             }
                         },
                     )
@@ -505,10 +513,15 @@ fun CronScreen(
                 ?.takeIf { focus -> addCapableAgents.any { it.agentId == focus } },
             onDismiss = { if (!addPending) showAddDialog = false },
             onSend = { spec, agentId ->
-                if (!RelayClient.sendCronAdd(spec, agentId)) {
-                    // Fail-soft je Deckel (kein WS-Kanal / Caps verletzt): der
-                    // Dialog bleibt offen, der Snack sagt ehrlich warum.
-                    onSnack(context.getString(R.string.cron_add_send_failed_snack))
+                // W29 (SUB-F, F6): je Verweigerung der ehrliche Grund — der
+                // Dialog bleibt in beiden Verweigerungs-Fällen offen, der
+                // Snack lügt keine Verbindung, wenn der Ziel-Träger fehlt.
+                when (RelayClient.sendCronAdd(spec, agentId)) {
+                    CronStatusRules.SendOutcome.SENT -> Unit
+                    CronStatusRules.SendOutcome.REFUSED_STATE ->
+                        onSnack(context.getString(R.string.cron_add_refused_snack))
+                    CronStatusRules.SendOutcome.REFUSED_CHANNEL ->
+                        onSnack(context.getString(R.string.cron_add_send_failed_snack))
                 }
             },
         )
@@ -532,12 +545,20 @@ fun CronScreen(
                         // Pflicht — sendCronRemove verweigert ohne cron_id,
                         // fail-soft: ehrlicher Snack statt stiller Antwort).
                         // Jäger-Fix2: cronId ist String? — null = sendCronRemove
-                        // verweigert EHR (false → Snack), kein Crash im Dialog.
+                        // verweigert EHR (kein Crash im Dialog), hier je SendOutcome.
                         // W26c: die Agent-Adresse wandert an den Frame (je
                         // GENANNTEM Agenten geroutet).
-                        val sent = target.cronId?.let { RelayClient.sendCronRemove(it, target.agentId) } ?: false
-                        if (!sent) {
-                            onSnack(context.getString(R.string.cron_remove_send_failed_snack))
+                        // W29 (SUB-F, F6): je Verweigerung der ehrliche Grund —
+                        // fehlt die Verbriefung, lügt der Snack keine Verbindung.
+                        val outcome = target.cronId
+                            ?.let { RelayClient.sendCronRemove(it, target.agentId) }
+                            ?: CronStatusRules.SendOutcome.REFUSED_STATE
+                        when (outcome) {
+                            CronStatusRules.SendOutcome.SENT -> Unit
+                            CronStatusRules.SendOutcome.REFUSED_STATE ->
+                                onSnack(context.getString(R.string.cron_remove_refused_snack))
+                            CronStatusRules.SendOutcome.REFUSED_CHANNEL ->
+                                onSnack(context.getString(R.string.cron_remove_send_failed_snack))
                         }
                     },
                 ) { Text(stringResource(R.string.cron_delete_confirm)) }

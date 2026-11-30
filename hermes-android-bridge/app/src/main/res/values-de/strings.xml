@@ -799,6 +799,12 @@
     <string name="cron_add_not_supported_snack">Anlegen wird von diesem Gateway nicht unterstützt.</string>
     <string name="cron_add_error_snack">Anlegen fehlgeschlagen (%1$s).</string>
     <string name="cron_add_send_failed_snack">Anlegen nicht gesendet — keine Verbindung zum Relay.</string>
+    <!-- W29-App (SUB-F, F6): EHRliche Verweigerungs-Snacks je sendCron*-Grund
+         (§AKTIONEN-MIT-ERGEBNIS) — der Stand-Fall snackt EHR OHNE Verbriefung/
+         Träger; der Verbindungs-Fall bleibt den bestehenden cron_*_send_failed-Snacks. -->
+    <string name="cron_remove_refused_snack">Löschen nicht möglich — die Aufgabe trägt keine Verwaltungskennung.</string>
+    <string name="cron_toggle_refused_snack">Aktion nicht möglich — die Aufgabe trägt keine Verwaltungskennung.</string>
+    <string name="cron_add_refused_snack">Anlegen nicht möglich — die Anlage ist am Ziel-Agenten nicht verfügbar.</string>
 
     <string name="notify_subagent_title">Sub-Agent fertig</string>
     <string name="notify_subagent_body">%1$s (%2$s)</string>
