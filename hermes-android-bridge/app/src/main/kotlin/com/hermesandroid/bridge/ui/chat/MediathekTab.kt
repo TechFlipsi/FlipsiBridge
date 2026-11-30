@@ -70,7 +70,9 @@ import kotlinx.coroutines.withContext
  * Reduced-Pass-Faser je Anim-Stelle: KEIN Fortschritts-Animat (Voice-Zeile
  * zeigt statische Dauer, kein Ticker, kein per-Frame-Neuholen) — Neuladen
  * nur je Agent-Wechsel bzw. geändertem LIVE-Medium (LaunchedEffect-Schlüssel
- * unten); Item-Zustand (z. B. gespeichert-Flag) ist je Reload frisch.
+ * unten); Item-Zustand (z. B. gespeichert-Flag) ist je PFAD verankert
+ * (remember(item.path)) — er bleibt je Reload, solange der Pfad gleich
+ * bleibt, und startet frisch je Pfad-Wechsel (stale-Übergang, neues Medium).
  */
 @Composable
 internal fun MediathekTabBody(
