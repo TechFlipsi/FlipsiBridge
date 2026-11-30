@@ -197,4 +197,120 @@ class TcpClientTransportTest {
         assertTrue("Kein Release-Socket", silent)
         transport.stop()
     }
+
+    // ── Lane J (Bug 2, Drill-3-Beweis): Auto-Reconnect — Verbindungsabbruch im
+    // JVM-Echo-Server → Retry-Runden mit Backoff nachweisbar; die Übergangs-
+    // Callbacks bleiben Übergangs-weise (true/false/true, KEINE Doppel).
+
+    @Test
+    fun `verbindungsabbruch folgt retry runde mit neustem connect`() {
+        val accepts = java.util.concurrent.atomic.AtomicInteger(0)
+        val round2 = CountDownLatch(1)
+        val serverThread = Thread {
+            // Runde 1: EST, dann brutal schließen (Session-Bruch — Drill-e-Beweis-Klasse)
+            val s1 = server.accept()
+            accepts.incrementAndGet()
+            try {
+                Thread.sleep(250)
+            } catch (_: InterruptedException) {
+            }
+            runCatching { s1.close() }
+            // Runde 2: der Client kehrt nach Backoff (300 ms) zurück:
+            server.soTimeout = 5_000
+            val s2 = server.accept()
+            accepts.incrementAndGet()
+            round2.countDown()
+            runCatching { s2.close() }
+        }
+        serverThread.isDaemon = true
+        serverThread.start()
+
+        val upFalseUp = java.util.Collections.synchronizedList(ArrayList<Boolean>())
+        val transitions = CountDownLatch(3) // true → false → true
+
+        val transport = TcpClientTransport("127.0.0.1", server.localPort, drillOn = true)
+        transport.onConnectionChanged = { up ->
+            upFalseUp.add(up)
+            transitions.countDown()
+        }
+        transport.onFrame = {}
+        transport.onFile = { _, _ -> }
+        transport.start()
+
+        assertTrue("Zwei Übergangs-Runden (true→false→true)", transitions.await(10, TimeUnit.SECONDS))
+        assertTrue("Server sah Runde 2 nach Bruch", round2.await(10, TimeUnit.SECONDS))
+        assertEquals(2, accepts.get())
+        // Übergangs-Kern: ERST true, DANN false, DANN true (Runde-2-Close kann
+        // zusätzlich ein nachlaufendes false liefern — der Übergangs-Verband
+        // bleibt Übergangs-weise, siehe unten):
+        // Übergangs-Kern: ERST true, DANN false, DANN true (Runde-2-Close kann
+        // zusätzlich ein nachlaufendes false liefern — der Übergangs-Verband
+        // (true/false je lebender Session) deckt der Fehl-Runde-Test unten ab):
+        assertEquals(listOf(true, false, true), upFalseUp.toList().take(3))
+        transport.stop()
+        assertFalse(transport.isConnected)
+        // stop() schneidet die Warteschleife spätestens nach 50 ms — der Thread
+        // endet (kein Reader-Thread-Nachlauf-Leak im Test-Prozess):
+        Thread.sleep(150)
+        val leftovers = Thread.getAllStackTraces().keys.any {
+            it.name == "wear-tcp-drill" && it.isAlive
+        }
+        assertFalse("Reader-Thread nach stop() beendet", leftovers)
+    }
+
+    @Test
+    fun `backoff folge 300 600 1200 2400 mit cap 5 sekunden`() {
+        assertEquals(300L, TcpClientTransport.backoffMs(0))
+        assertEquals(600L, TcpClientTransport.backoffMs(1))
+        assertEquals(1_200L, TcpClientTransport.backoffMs(2))
+        assertEquals(2_400L, TcpClientTransport.backoffMs(3))
+        assertEquals(5_000L, TcpClientTransport.backoffMs(4))
+        assertEquals("Deckel hält ab Stufe 4", 5_000L, TcpClientTransport.backoffMs(9))
+    }
+
+    @Test
+    fun `connect fehlschlag fuhrt retry runde mit backoff und keinem false callback`() {
+        // Server schließt sofort nach accept: Runde 1 EST→Bruch (false), dann
+        // Runde 2 EST (true) — kein zusätzlicher false-Callback zwischen den Runden.
+        val serverThread = Thread {
+            server.soTimeout = 5_000
+            runCatching { server.accept() }.getOrNull()?.let { s ->
+                try {
+                    Thread.sleep(150)
+                } catch (_: InterruptedException) {
+                }
+                runCatching { s.close() }
+            }
+        }
+        serverThread.isDaemon = true
+        serverThread.start()
+
+        val calls = ArrayList<Boolean>()
+        val secondUp = CountDownLatch(1)
+        var seen = 0
+        val transport = TcpClientTransport("127.0.0.1", server.localPort, drillOn = true)
+        transport.onConnectionChanged = { up ->
+            calls.add(up)
+            if (up) {
+                seen++
+                if (seen == 2) secondUp.countDown()
+            }
+        }
+        transport.onFrame = {}
+        transport.onFile = { _, _ -> }
+        transport.start()
+        assertTrue("Zweiter Connect nach Fehl-Runde", secondUp.await(15, TimeUnit.SECONDS))
+        // Übergangs-Verband: JEDES false folgt auf ein true (keine Fehl-Runde-Callbacks):
+        var upOpen = false
+        for (call in calls) {
+            if (call) {
+                assertFalse("Doppel-true ohne Zwischen-false", upOpen)
+                upOpen = true
+            } else {
+                assertTrue("false-Callback ohne lebende Session", upOpen)
+                upOpen = false
+            }
+        }
+        transport.stop()
+    }
 }

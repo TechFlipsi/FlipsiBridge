@@ -30,9 +30,17 @@ import java.net.Socket
  * → TcpServerTransport (127.0.0.1:8792) am Handy. Raw-Socket: KEINE NSC-
  * Berührung (binärer Frame-Strom; Cleartext-Konfig bleibt unberührt).
  *
- * Kein Auto-Reconnect (Drill-Harness startet die App neu); Abbruch →
- * [onConnectionChanged](false) + sauberes Aufräumen. Senden ist single-writer
- * ([sendLock]) — Frames und File-Frames dürfen sich nicht im Strom verheddern.
+ * W30 M1 Lane J — AUTO-RECONNECT (Bug 2, Drill-3-Beweis: nach Handy-Neustart
+ * verband NUR ein Uhr-Relaunch; 90-s-Fenster + 6,5-min-Hintergrund ohne
+ * EST): [runLoop] läuft als Runden-Loop — Verbindungsabbruch oder fehlender
+ * Server starten die nächste Runde mit [backoffMs]-Pause (300 → 600 →
+ * 1200 → 2400, Deckel 5 s). Jede ESTABLISHED-Session resettet den Backoff.
+ * Zustands-Übergänge bleiben ÜBERGANGS-weise: true nur beim Connect-Erfolg,
+ * false nur nach einer lebenden Session — ein Round-Start ohne Session löst
+ * KEINEN false-Callback aus (keine Doppel-Zeilen in der UI). stop() bricht
+ * Loop und Warteschleife; danach keine Aufrufe mehr. Senden ist single-writer
+ * ([sendLock]) — Frames und File-Frames dürfen sich nicht im Strom
+ * verheddern.
  */
 class TcpClientTransport(
     private val host: String,
@@ -55,6 +63,20 @@ class TcpClientTransport(
 
         /** Lese-Puffer je Socket-Zug. */
         private const val READ_BUFFER_BYTES = 8 * 1024
+
+        /**
+         * Basis-Backoff des Auto-Reconnect-Loops (ms) — Dokumentations-Muster
+         * der Handy-ReconnectPolicy (exponentiell shl, Deckel-Coercion):
+         * 300 → 600 → 1200 → 2400 → Deckel.
+         */
+        const val BACKOFF_BASE_MS = 300L
+
+        /** Backoff-Deckel (~5 s): Ruhe-Abstand der Loops nach dem ersten Fehlschlag. */
+        const val BACKOFF_CAP_MS = 5_000L
+
+        /** Backoff je Fehl-Runde (attempt 0-based): 300/600/1200/2400/…, Deckel [BACKOFF_CAP_MS]. */
+        fun backoffMs(attempt: Int): Long =
+            (BACKOFF_BASE_MS shl attempt.coerceIn(0, 16)).coerceAtMost(BACKOFF_CAP_MS)
     }
 
     override val isConnected: Boolean get() = connected
@@ -129,8 +151,42 @@ class TcpClientTransport(
 
     // ── Intern ──────────────────────────────────────────────────────────────
 
+    /**
+     * Runden-Loop (Lane J — Bug 2): Verbindungs-Runde starten, Session bis
+     * Bruch lesen, bei Fehl-Runde mit [backoffMs]-Pause die nächste Runde.
+     * Der Backoff läuft in 50-ms-Scheiben, damit stop() die Warteschleife
+     * spätestens nach 50 ms schneidet. Der Versuch-Zähler resetet nach einer
+     * ESTABLISHED-Session (Verbindung stand lange genug für eine Runde).
+     */
     private fun runLoop() {
         val assembler = TcpFrameCodec.FrameAssembler()
+        var attempt = 0
+        while (!stopped) {
+            if (attempt > 0) sleepBackoff(attempt - 1)
+            if (stopped) break
+            val roundConnected = connectAndRead(assembler)
+            if (stopped) break
+            attempt = if (roundConnected) 0 else attempt + 1
+        }
+    }
+
+    /** Backoff-Pause in 50-ms-Scheiben (stop() bricht jede Scheibe). */
+    private fun sleepBackoff(attemptIndex: Int) {
+        var remaining = backoffMs(attemptIndex)
+        while (remaining > 0 && !stopped) {
+            val slice = if (remaining > 50) 50 else remaining
+            Thread.sleep(slice)
+            remaining -= slice
+        }
+    }
+
+    /**
+     * EIN Verbindungs-Spiel (Connect → EST → Lesen bis Bruch). Rückgabe true,
+     * wenn die Runde ESTABLISHED war (Session stand) — false bei reinem
+     * Connect-Fehlschlag. Alle Übergangs-Callbacks bleiben ÜBERGANGS-weise
+     * (true je Connect-Erfolg, false je Session-Ende einer lebenden Session).
+     */
+    private fun connectAndRead(assembler: TcpFrameCodec.FrameAssembler): Boolean {
         try {
             val s = Socket()
             s.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
@@ -138,7 +194,7 @@ class TcpClientTransport(
                 // stop() trug sich während des Connects ein: sofort zurück, KEIN
                 // connect-Callback mehr (Vertrags-KDoc: nach stop() nichts mehr).
                 runCatching { s.close() }
-                return
+                return false
             }
             socket = s
             out = s.getOutputStream()
@@ -153,8 +209,11 @@ class TcpClientTransport(
                     dispatchFrame(frame)
                 }
             }
+            return true
         } catch (ignored: Exception) {
-            // Kein Server / Verbindung weg / Abbruch: fail-soft (log-only).
+            // Kein Server / Verbindung weg / Abbruch: fail-soft — die Runde
+            // war nie ESTABLISHED → Retry mit Backoff (siehe runLoop-KDoc).
+            return false
         } finally {
             val wasConnected = connected
             connected = false
