@@ -2311,9 +2311,12 @@ async def test_f1_cron_collector_rows_order_caps(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_f1_cron_collector_name_cap_and_max_16(tmp_path) -> None:
+async def test_f1_cron_collector_name_cap_and_max_32(tmp_path) -> None:
     """RAM-/Frame-Schutz: Name > 64 Zeichen wird gekappt (Frame bleibt wahr),
-    mehr als 16 Zeilen werden ehrlich gekappt (kein Wachstum am Wire)."""
+    mehr als 32 Zeilen werden ehrlich gekappt (kein Wachstum am Wire) —
+    W29 F5/RC-4: Cap 16→32 (der Live-Store hielt 24 Jobs; die 16er-Kappe
+    schnitt 8 Jobs DAUERHAFT ab, Sortierung paused-zuletzt) + die Gesamt-
+    Zahl VOR der Kappung trägt den jobs_truncated-Vertrag."""
     long_name = "X" * 100
     # W26c: die Verbriefung hat EIGENEN Cap (128) — ein >128-Zeichen-Store-ID
     # wird GECLIPPT (dieselbe str-Welt wie der create_job-Ack).
@@ -2322,16 +2325,21 @@ async def test_f1_cron_collector_name_cap_and_max_16(tmp_path) -> None:
              "next_run_at": "2026-11-20T08:00:00+01:00"}]
     jobs += [{"name": f"Job-{i:02d}", "state": "scheduled", "id": f"id-{i:02d}",
               "next_run_at": f"2026-12-01T{i:02d}:00:00+01:00"}
-             for i in range(20)]
+             for i in range(40)]
     store = _f1_cron_store(tmp_path, jobs)
     a, _ws = make_adapter({"FLIPSI_CRON_JOBS_FILE": store})
-    rows = a._cron_rows()
-    assert len(rows) == 16, f"Cap 16 verletzt: {len(rows)}"
+    rows, total = a._cron_rows_and_total()
+    assert len(rows) == 32, f"Cap 32 verletzt: {len(rows)}"
+    assert total == 41, f"Gesamt-Zahl VOR der Kappung falsch: {total}"
     assert rows[0]["name"] == long_name[:64], \
         "Name muss auf 64 Zeichen gekappt bleiben (Parität Label-Cap)"
     assert rows[0]["cron_id"] == long_id[:128], \
         "cron_id auf 128 Zeichen gekappt (create_job-Ack-Parität)"
-    print("OK F1: Caps (Name ≤64, Liste ≤16, cron_id ≤128-Clip)")
+    payload = a._cron_status_payload()
+    assert payload["jobs_truncated"] is True, \
+        "41-gültiger Store > Cap 32 → gekappt-Flag am Payload"
+    print("OK F1: Caps (Name ≤64, Liste ≤32, cron_id ≤128-Clip, "
+          "jobs_truncated je Gesamt-Zahl)")
 
 
 @pytest.mark.asyncio
@@ -3639,4 +3647,94 @@ async def test_w26_agent_invite_start(tmp_path, caplog, monkeypatch) -> None:
         assert not (tmp_path / "tok-a4.json").exists()
     print("OK W26/5: Einladungscode-Start (Bearer-Code → dauerhafter Token je "
           "bestehender 0600-Welt, klare Fail-Zeilen, kein Reconnect-Loop)")
+
+
+# ═══════ W29 (SUB-E F5, RC-4 aus SUB-C-Diagnose): Cap 16→32 + ══════════════════
+# jobs_truncated-Vertrag. Der Live-Store /root/.hermes/cron/jobs.json hielt 24
+# Jobs — die 16er-Kappe schnitt 8 Zeilen DAUERHAFT ab (Sortierung running→
+# planned→paused-zuletzt). JETZT: Cap 32 + das ehrliche Flag je Frame (Klartext
+# UND enc-Pfad-Payload — das Flag wirkt je Geräte-Session identisch, AAD ist
+# unabhängig), abwesend, solange alle Zeilen passen (NIE false im Wire).
+
+
+def _w29_cron_job(i: int) -> dict:
+    return {"name": f"Job-{i:03d}", "state": "scheduled", "id": f"w29-{i:03d}",
+            "next_run_at": f"2026-12-15T{i % 24:02d}:{i % 60:02d}:00+01:00"}
+
+
+@pytest.mark.asyncio
+async def test_w29_cron_status_24_jobs_all_visible_no_flag(tmp_path) -> None:
+    """24-Job-Store (exakt die RC-4-Realität): ALLE 24 Zeilen im Frame (die
+    16er-Kappe schnitt davor 8 dauerhaft ab) und jobs_truncated FEHLT — die
+    vollständige Liste trägt niemals ein Flag (nie false im Wire)."""
+    jobs = [_w29_cron_job(i) for i in range(24)]
+    a, ws = make_adapter(
+        {"FLIPSI_CRON_JOBS_FILE": _f1_cron_store(tmp_path, jobs)})
+    await a.connect()
+    f = _f1_cron_frames(ws)[0]
+    assert len(f["jobs"]) == 24, f"24 Jobs müssen ALLE sichtbar sein: {len(f['jobs'])}"
+    assert "jobs_truncated" not in f, \
+        "nicht gekappte Liste trägt KEIN Flag (nie false im Wire)"
+    await a.disconnect()
+    print("OK W29 F5: 24-Job-Store vollständig ohne Flag")
+
+
+@pytest.mark.asyncio
+async def test_w29_cron_status_cap_32_and_flag_plaintext(tmp_path) -> None:
+    """>32 Jobs → Kappung auf 32 + jobs_truncated:true (Klartext-Weg je
+    Connect); GENAU 32 Jobs = Grenzfall OHNE Flag (nichts gekappt)."""
+    a, ws = make_adapter({"FLIPSI_CRON_JOBS_FILE": _f1_cron_store(
+        tmp_path, [_w29_cron_job(i) for i in range(40)])})
+    await a.connect()
+    f = _f1_cron_frames(ws)[0]
+    assert len(f["jobs"]) == 32, f"Cap 32 am Wire verletzt: {len(f['jobs'])}"
+    assert f["jobs_truncated"] is True, "gekappter Frame trägt das Flag (Klar)"
+    await a.disconnect()
+    # Grenzfall GENAU 32: keine Kappung → das Feld bleibt KOMPLETT weg:
+    a2, ws2 = make_adapter({"FLIPSI_CRON_JOBS_FILE": _f1_cron_store(
+        tmp_path, [_w29_cron_job(i) for i in range(32)])})
+    await a2.connect()
+    f2 = _f1_cron_frames(ws2)[0]
+    assert len(f2["jobs"]) == 32 and "jobs_truncated" not in f2, \
+        f"Grenzfall 32 verletzt: {len(f2['jobs'])}, {'jobs_truncated' in f2}"
+    await a2.disconnect()
+    print("OK W29 F5: >32 → Cap+Flag (Klar), genau 32 → kein Flag")
+
+
+@pytest.mark.asyncio
+async def test_w29_cron_status_cap_and_flag_enc_after_handshake(tmp_path) -> None:
+    """>32 Jobs MIT Session: das Flag wirkt im ct (enc-Pfad) IDENTISCH —
+    Payload {jobs: 32 Zeilen, jobs_truncated: true}; der Klartext-cron.status
+    bleibt nach dem Handshake aus (Downgrade-Guard-Welt)."""
+    a, ws = _make_crypto_adapter(tmp_path, {
+        "FLIPSI_CRON_JOBS_FILE": _f1_cron_store(
+            tmp_path, [_w29_cron_job(i) for i in range(40)])})
+    await a.connect()
+    peer = await _establish_session(a, ws)
+    assert a._crypto_session is not None
+    assert await a.emit_cron_status() is True
+    enc_frames = [f for f in _f1_cron_frames(ws) if f["type"] == CRON_ENC_FRAME]
+    assert enc_frames, "enc-Weg muss den gekappten Stand tragen"
+    payload = peer.decrypt_frame(enc_frames[-1])
+    assert len(payload["jobs"]) == 32, \
+        f"Cap 32 im enc-Payload verletzt: {len(payload['jobs'])}"
+    assert payload["jobs_truncated"] is True, "Flag fehlt im ct-Payload"
+    await a.disconnect()
+    print("OK W29 F5: enc-Payload trägt Cap 32 + jobs_truncated:true")
+
+
+@pytest.mark.asyncio
+async def test_w29_cron_fingerprint_changes_on_truncation_boundary(tmp_path) -> None:
+    """Kappen-Grenzsprung 32→33 MIT unverändertem Kopf-32 MUSS den Fingerprint
+    ändern (der Refresh-Loop erkennt sonst KEINE Änderung und die App bliebe
+    im 'vollständig'-Stale, ohne je jobs_truncated zu bekommen)."""
+    a, _ws = make_adapter({"FLIPSI_CRON_JOBS_FILE": _f1_cron_store(
+        tmp_path, [_w29_cron_job(i) for i in range(32)])})
+    fp32 = a._cron_fingerprint(a._cron_status_payload())
+    a2, _ws2 = make_adapter({"FLIPSI_CRON_JOBS_FILE": _f1_cron_store(
+        tmp_path, [_w29_cron_job(i) for i in range(33)])})
+    fp33 = a2._cron_fingerprint(a2._cron_status_payload())
+    assert fp32 != fp33, \
+        "Flag-Sprung 32→33 ist eine echte Payload-Änderung (Re-Send-Pflicht)"
+    print("OK W29 F5: Fingerprint trägt die Flag-Wahrheit (32↔33-Grenzsprung)")
 

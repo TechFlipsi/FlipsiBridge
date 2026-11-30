@@ -250,6 +250,15 @@ _STATUS_WEB_LABEL = "Sucht im Web"     # web-Verband-Label (fester Vertrag an di
 #   stores, dieselbe Kennung wie remove/pause/resume_job — W26c; fehlt sie
 #   im Record bleibt die Zeile ehrlich ohne Verbriefung), status:
 #   running|planned|paused, next_at?: unix-ms}]}
+# W29 (SUB-E F5, RC-4) — NEUES Feld = APP-VERTRAG (App-Lane baut danach):
+#   jobs_truncated: true  (Boolsch, NUR im gekappten Zustand — Feld FEHLT
+#   komplett, solange alle Zeilen passen; NIE false im Wire)
+#   Semantik: die jobs-Liste hält JE Agent-Frame _CRON_STATUS_JOBS_MAX
+#   oberste Zeilen (Sortierung running→planned→paused); jobs_truncated:true
+#   heißt GENAU „der Store hielt mehr gültige Zeilen, als gesendet wurden —
+#   die App bandet ‚+N weitere‘/Scroll-Mehr-Verband“; solange das Feld
+#   fehlt, ist die Liste VOLLSTÄNDIG. Es wirkt im enc-Pfad (im ct, AAD-beide
+#   Zustände je Geräte-Session) UND im Klartext-Fall identisch.
 # Quelle: SSOT <hermes_home>/cron/jobs.json (read-only, TTL-Cache — der Gateway-
 # change_watcher feuert auf genau dieser Datei), Override FLIPSI_CRON_JOBS_FILE
 # (Tests/isolierte Profile). Mechanik = agent.status identisch: enc-first
@@ -260,7 +269,11 @@ _STATUS_WEB_LABEL = "Sucht im Web"     # web-Verband-Label (fester Vertrag an di
 # (tools/android_relay.py _AGENT_FRAME_TYPES) erlaubt sein — BEFUND notiert.
 CRON_STATUS_FRAME = "cron.status"
 CRON_STATUS_ENC_FRAME = "cron.status.enc"
-_CRON_STATUS_JOBS_MAX = 16             # Liste gekappt (RAM-/Frame-Schutz, ehrlich)
+# RC-4 (SUB-C-Diagnose): der Live-Store hielt 24 Jobs — Cap 16 schnitt 8 Jobs
+# DAUERHAFT ab (pausierte/frühest geplante fielen unter den Riss, Sortierung
+# paused-zuletzt). 32 deckt die Realität mit Reserve; DRÜBER bleibt der
+# ehrliche Kappen-Schutz — jetzt sichtbar je jobs_truncated-Vertrag oben.
+_CRON_STATUS_JOBS_MAX = 32             # Liste gekappt (RAM-/Frame-Schutz, ehrlich)
 
 # ── W29 P-0a (30.11.2026): E2E-Session-Re-Establishment ─────────────────
 # Der Adapter hält E2E-Session-Keys NUR im RAM (_crypto_sessions) — nach
@@ -4329,14 +4342,34 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             row["next_at"] = int(next_ms)
         return row
 
-    def _cron_rows(self) -> list[dict]:
-        """Store → geordnete Zeilen: running zuerst (kein next_at), dann geplant
-        nach nächster Ausführung, paused zuletzt; Cap _CRON_STATUS_JOBS_MAX."""
+    def _cron_rows_and_total(self) -> tuple[list[dict], int]:
+        """Store → geordnete Zeilen + GESAMTE Zeilen-Zahl VOR der Kappung:
+        running zuerst (kein next_at), dann geplant nach nächster Ausführung,
+        paused zuletzt; Kappung je _CRON_STATUS_JOBS_MAX — die Gesamt-Zahl
+        trägt den ehrlichen jobs_truncated-Vertrag (W29 F5/RC-4: 'gekappt
+        JA/NEIN' ist Teil des Frames, nie ein Fehlen ohne Kappen)."""
         rows = [r for r in (self._cron_row(j) for j in self._load_cron_jobs_raw())
                 if r is not None]
+        total = len(rows)
         rows.sort(key=lambda r: (_CRON_STATES_ORDER.get(r["status"], 3),
                                  r.get("next_at") or (1 << 62)))
-        return rows[:_CRON_STATUS_JOBS_MAX]
+        return rows[:_CRON_STATUS_JOBS_MAX], total
+
+    def _cron_rows(self) -> list[dict]:
+        """NUR die gekappten Zeilen (Kollektor-/Form-Verband der Tests)."""
+        return self._cron_rows_and_total()[0]
+
+    def _cron_status_payload(self) -> dict:
+        """cron.status-Payload — emit + Refresh-Fingerprint je GLEICHER Basis:
+        {jobs: …} + jobs_truncated:true NUR wenn der Store mehr gültige
+        Zeilen hielt als gesendet wurden. Der Kappen-Grenzsprung 32↔33 MIT
+        unverändertem Kopf-32 MUSS als Änderung fliegen (sonst findet kein
+        Re-Send statt und die App bliebe im 'vollständig'-Stale)."""
+        rows, total = self._cron_rows_and_total()
+        payload: dict = {"jobs": rows}
+        if total > _CRON_STATUS_JOBS_MAX:
+            payload["jobs_truncated"] = True
+        return payload
 
     @staticmethod
     def _cron_fingerprint(rows: list[dict]) -> str:
@@ -4352,16 +4385,17 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         """cron.status-Frame über die bestehende Agent-WS — fail-soft.
 
         Mechanik = emit_agent_status (F1-Verband): enc-first (E2E-Session →
-        NUR 'cron.status.enc' mit Payload {jobs: …} im ct; Klartext wirft der
-        App-Downgrade-Guard weg), ohne Session Klartext 'cron.status'; Frame
-        lebt je AGENT (kein chat_id-Feld — APP-GENERISCH). Rückgabe gesendet;
-        Erfolg aktualisiert das Change-Detect-Band (_cron_sent_fp).
+        NUR 'cron.status.enc' mit Payload {jobs: …, jobs_truncated?} im ct —
+        das Flag wirkt je Geräte-Session identisch (AAD-unabhängig); Klartext
+        wirft der App-Downgrade-Guard weg), ohne Session Klartext
+        'cron.status'; Frame lebt je AGENT (kein chat_id-Feld — APP-GENERISCH).
+        Rückgabe gesendet; Erfolg aktualisiert das Change-Detect-Band
+        (_cron_sent_fp — je Payload je der Flag-Wahrheit).
         """
         if not self._connected or self._ws is None:
             return False
-        rows = self._cron_rows()
-        fp = self._cron_fingerprint(rows)
-        payload = {"jobs": rows}
+        payload = self._cron_status_payload()
+        fp = self._cron_fingerprint(payload)
         frames = self._enc_fanout_frames(CRON_STATUS_ENC_FRAME, "",
                                          dict(payload))
         if frames is None:
@@ -4391,7 +4425,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         while True:
             await asyncio.sleep(self.cron_refresh_s)
             try:
-                fp = self._cron_fingerprint(self._cron_rows())
+                fp = self._cron_fingerprint(self._cron_status_payload())
                 if fp == self._cron_sent_fp:
                     continue
                 await self.emit_cron_status()
