@@ -2654,6 +2654,15 @@ _AGENT_SUB_SLOTS_PER_AGENT_CAP = 16
 # 10-fache RTT-Zeit eines normalen Consumers; ein Consumer, der 2 s lang nicht
 # druckt, ist als Socket tot (fail-secure: force_close + Reconnect-Welt).
 _AGENT_REPLAY_SEND_TIMEOUT_S = 2.0
+# W29-G9 (SUB-G, Jäger F4): derselbe Timeout-Horizont für die LIVE-
+# Zustellung (_deliver_locked) — vor hier hielt EIN steckender Consumer
+# den GESAMTEN Broker endlos (HoL: Session-Broker, Live-Delivery und
+# Spool-Flush hängen am selben broker_lock; der Replay-Fix d138a76 band
+# nur EINEN der drei Wege). HOT PATH (läuft je Frame): großzügig 5 s —
+# Mobil-Netz-Reserve, weit jenseits jeder echten Zustellung; ein Consumer,
+# der 5 s lang nicht druckt, ist als Socket tot (fail-secure: force_close,
+# der Outbox-Eintrag bleibt = Spool-Verlust ausgeschlossen).
+_PHONE_DELIVER_SEND_TIMEOUT_S = 5.0
 # W4-FIX-JAG2 (S6): chat_status-Cap — die 24-h-Retention (_prune_chat_status)
 # hilft nicht gegen einen Flood FRISCHER msg_ids binnen der Retention (RAM-
 # Flood-Schwester von SEC-W1 D2, nur je msg_id statt je chat_id). FIFO-Cap
@@ -8388,7 +8397,27 @@ async def _deliver_locked(state: _RelayState, message: dict,
             _prune_chat_queue(bucket, _chat_retention_seconds())
             bucket.append((time.time(), message))
         try:
-            await ws.send_json(message)
+            # W29-G9 (SUB-G, Jäger F4): Send unter broker_lock MIT Timeout-
+            # Horizont (Parität zum Replay-Pfad d138a76) — vor hier hielt
+            # EIN steckender Consumer den GESAMTEN Broker endlos (HoL über
+            # Session-Broker/Live-Delivery/Spool-Flush am selben Lock).
+            # Timeout → force_close: der steckende Socket ist tot, die
+            # Zustellung der ÜBRIGEN Geräte läuft weiter, und der Outbox-
+            # Eintrag bleibt (Spool-Verlust ausgeschlossen; Zustellung über
+            # den Reconnect-Flush).
+            await asyncio.wait_for(
+                ws.send_json(message), _PHONE_DELIVER_SEND_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            logger.warning(
+                "Chat-Zustellung an Gerät %s über %.1f-s-Send-Timeout — "
+                "steckender Socket force-closed (Broker-Verband bleibt "
+                "frei, Frame bleibt gespoolt)",
+                _mask_id(device_key), _PHONE_DELIVER_SEND_TIMEOUT_S)
+            try:
+                ws.force_close()
+            except Exception:
+                pass
+            continue
         except Exception as exc:
             logger.warning(
                 "Chat-Zustellung an Gerät %s fehlgeschlagen: %s",

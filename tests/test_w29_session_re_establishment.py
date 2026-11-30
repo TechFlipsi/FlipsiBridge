@@ -994,3 +994,112 @@ class TestW29G1TargetedResetUnit:
         assert any("ohne Ziel-Gerät" in rec.getMessage()
                    for rec in caplog.records), (
             "der Verwurf muss sichtbar warnen (Betriebs-Blindheit)")
+
+
+class TestW29G9DeliverSendTimeout:
+    """W29-G9 (SUB-G, Jäger F4, PRE-EXISTING — bewusst GEFIXT): _deliver_locked
+    sendete UN GEBUNDEN unter dem broker_lock — ein steckender Consumer
+    hielt den GESAMTEN Broker endlos (HoL: Session-Broker, Live-Delivery und
+    Spool-Flush am selben Lock; der Replay-Fix d138a76 band nur einen der
+    drei Wege). Jetzt: wait_for + force_close (Parität zum Replay-Pfad),
+    großzügiger Timeout _PHONE_DELIVER_SEND_TIMEOUT_S = 5 s (Mobil-Netz)."""
+
+    def _state(self):
+        import asyncio
+        from tools.android_relay import _RelayState
+        state = _RelayState(pairing_code="W29G9CD", port=19996)
+        state.broker_lock = asyncio.Lock()
+        return state
+
+    def _stuck_ws(self, state, device_id):
+        import asyncio
+        from tools.android_relay import _PhoneSlot
+
+        class _StuckWS:
+            def __init__(self):
+                self.sent = []
+                self.closed = False
+                self.force_closed = 0
+
+            async def send_json(self, frame):
+                # steckender Socket: druckt NIE (Volldruck-Verstopfung)
+                await asyncio.sleep(3600)
+
+            def force_close(self):
+                self.force_closed += 1
+                self.closed = True
+
+        ws = _StuckWS()
+        state.devices[device_id] = _PhoneSlot(ws, device_id)
+        return ws
+
+    def _live_ws(self, state, device_id):
+        import asyncio
+        from tools.android_relay import _PhoneSlot
+
+        class _LiveWS:
+            def __init__(self):
+                self.sent = []
+                self.closed = False
+
+            async def send_json(self, frame):
+                self.sent.append(frame)
+
+            def force_close(self):
+                self.closed = True
+
+        ws = _LiveWS()
+        state.devices[device_id] = _PhoneSlot(ws, device_id)
+        return ws
+
+    def test_stuck_socket_times_out_forces_close_spool_stays(self, monkeypatch):
+        import asyncio
+        from tools import android_relay as relay
+        monkeypatch.setattr(relay, "_PHONE_DELIVER_SEND_TIMEOUT_S", 0.05)
+        state = self._state()
+        stuck = self._stuck_ws(state, "dev-stuck")
+
+        async def scenario():
+            delivered = await relay._deliver_locked(
+                state, {"type": "chat.event", "v": 1, "msg_id": "m1"},
+                spool=True, targets=["dev-stuck"])
+            return delivered
+
+        started = time.monotonic()
+        delivered = asyncio.run(scenario())
+        elapsed = time.monotonic() - started
+        assert elapsed < 2.0, (
+            f"steckender Socket blockierte {elapsed:.1f}s — HoL des ganzen "
+            "Brokers (vor dem Fix: unbegrenzt)")
+        assert stuck.force_closed == 1 and stuck.closed, (
+            "Timeout MUSS den steckenden Socket force-closen (fail-secure)")
+        assert delivered is False, "an den steckenden Socket ging nichts raus"
+        # Spool-Verlust ausgeschlossen: der Outbox-Eintrag bleibt (Reconnect-
+        # Flush liefert nach) — SEC-W1 W1C-1-Verband.
+        bucket = state.device_outbox.get("dev-stuck")
+        assert bucket, "Outbox-Bucket muss existieren"
+        assert any(msg.get("msg_id") == "m1" for _ts, msg in bucket), (
+            "der Timeout darf das Frame NICHT aus der Outbox nehmen")
+
+    def test_stuck_device_does_not_starve_neighbors(self, monkeypatch):
+        """HoL-Heilung: der steckende Consumer blockiert die Zustellung an
+        das NACHBAR-Gerät nicht mehr (Broadcast läuft weiter)."""
+        import asyncio
+        from tools import android_relay as relay
+        monkeypatch.setattr(relay, "_PHONE_DELIVER_SEND_TIMEOUT_S", 0.05)
+        state = self._state()
+        stuck = self._stuck_ws(state, "dev-stuck")
+        neighbor = self._live_ws(state, "dev-ok")
+        frame = {"type": "chat.event", "v": 1, "msg_id": "m2"}
+
+        async def scenario():
+            # targets=None → Broadcast an ALLE bekannten Geräte:
+            return await relay._deliver_locked(state, frame, spool=True)
+
+        delivered = asyncio.run(scenario())
+        assert delivered is True, "der NACHBAR muss beliefert werden"
+        assert neighbor.sent and neighbor.sent[0]["msg_id"] == "m2", (
+            "HoL: der steckende Socket darf die Nachbar-Zustellung nicht "
+            "verhungern lassen")
+        assert neighbor.closed is False
+        assert stuck.closed is True, "der Stecker selbst wird geschlossen"
