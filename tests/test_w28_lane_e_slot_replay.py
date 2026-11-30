@@ -506,3 +506,64 @@ class TestW28LaneESubSlotCacheUnit:
             assert state.agent_status == {"alpha": (True, None)}
 
         asyncio.run(run())
+
+    def test_replay_send_timeout_löst_steckenden_consumer(self, monkeypatch):
+        """W29 P-2b: ein Consumer, der seinen TCP-Puffer nicht leert, hält
+        den broker_lock NUR NOCH je Timeout — nach der Grenze force_close +
+        Replay-Abbruch (vorher: unbegrenztes send_json-Await = Head-of-Line
+        über dem GANZEN Relay-Broker-Verband). Der Cache bleibt unangetastet
+        (der nächste Connect holt denselben Stand)."""
+        from unittest import mock
+        from tools import android_relay as relay
+        monkeypatch.setattr(relay, "_AGENT_REPLAY_SEND_TIMEOUT_S", 0.05)
+        state = self._state()
+        state.agent_status["alpha"] = (True, "A")
+        state.agent_sub_slots["alpha"] = {"s1": ("Slot", True)}
+
+        async def run():
+            ws = mock.Mock()
+            ws.closed = False
+
+            async def stuck_send(frame):
+                await asyncio.sleep(5)   # weit über dem Timeout = steckend
+
+            ws.send_json = stuck_send
+            started = time.monotonic()
+            await relay._replay_agent_status_to_device(state, ws, "d-e")
+            elapsed = time.monotonic() - started
+            assert elapsed < 1.0, \
+                f"steckender Consumer blockiert den Verband fest: {elapsed:.2f}s"
+            # Fail-secure: der steckende Socket wurde geschlossen …
+            assert ws.force_close.called, "steckender Socket blieb offen"
+            # … und der Broker-Verband ist SOFORT wieder frei (keine
+            # Head-of-Line-Blockade, Session-Broker/Live-Delivery laufen):
+            lock = state.broker_lock
+            assert lock is not None
+            await asyncio.wait_for(lock.acquire(), 1.0)
+            lock.release()
+            assert state.agent_status == {"alpha": (True, "A")}, \
+                "Replay-Abbruch ist fail-soft — der Cache bleibt"
+
+        asyncio.run(run())
+
+    def test_replay_send_timeout_happy_path_unverändert(self):
+        """Normaler Consumer (send_json löst sofort): das wait_for ist ein
+        Durchlauf — Frame-Set, Reihenfolge und Fail-soft-Regeln unverändert
+        (kein Verhalten-Drift durch die P-2b-Bindung)."""
+        from unittest import mock
+        from tools import android_relay as relay
+        state = self._state()
+        state.agent_status["alpha"] = (True, "A")
+        state.agent_sub_slots["alpha"] = {"s1": ("Slot", True)}
+
+        async def run():
+            ws = mock.Mock()
+            ws.closed = False
+            ws.send_json = mock.AsyncMock()
+            await relay._replay_agent_status_to_device(state, ws, "d-e")
+            frames = [c[0][0] for c in ws.send_json.call_args_list]
+            assert [f["agent_id"] for f in frames] == ["alpha", "alpha"]
+            assert "sub" not in frames[0] and frames[1]["end"] is False
+            assert not ws.force_close.called
+
+        asyncio.run(run())

@@ -2643,6 +2643,13 @@ _AGENT_STATUS_MAX = 256
 # MAX_SUBS_PER_AGENT): kein Verband ist ein Archiv, in allen drei Welten
 # fliegt der älteste Slot zuerst.
 _AGENT_SUB_SLOTS_PER_AGENT_CAP = 16
+# W29 P-2b: je Replay-Send ein Timeout — der broker_lock-Haltezeit-Horizont
+# je steckendem Consumer wird BEGRENZT (vorher: unbegrenztes send_json-Await
+# unter dem Broker-Verband = Head-of-Line-Blockade des GANZEN Relays: Session-
+# Broker, Live-Delivery und Spool-Flush hängen an DEMSELBEN Lock). 2 s ≈ die
+# 10-fache RTT-Zeit eines normalen Consumers; ein Consumer, der 2 s lang nicht
+# druckt, ist als Socket tot (fail-secure: force_close + Reconnect-Welt).
+_AGENT_REPLAY_SEND_TIMEOUT_S = 2.0
 # W4-FIX-JAG2 (S6): chat_status-Cap — die 24-h-Retention (_prune_chat_status)
 # hilft nicht gegen einen Flood FRISCHER msg_ids binnen der Retention (RAM-
 # Flood-Schwester von SEC-W1 D2, nur je msg_id statt je chat_id). FIFO-Cap
@@ -6654,7 +6661,19 @@ async def _replay_agent_status_to_device(
     Weg). broker_lock über Kopie UND Senden: ein gleichzeitiger Live-Frame
     kann das Replay nicht zerteilen — die WS-Reihenfolge bleibt
     konsistent, der JÜNGERE Live-Stand gewinnt immer (Zustell-Disziplin
-    wie _deliver_locked)."""
+    wie _deliver_locked).
+
+    W29 P-2b: JE Send ist asyncio.wait_for gebunden — vorher hielt das
+    unbegrenzte send_json-Await den broker_lock UNENDLICH je einem Consumer,
+    der seinen TCP-Puffer nicht leert (Head-of-Line-Blockade des GANZEN
+    Relay-Brokers: Session-Broker, Live-Delivery, Spool-Flush hängen am
+    SELBEN Lock). Das Aufheben des Locks über das Send-Await wäre ein
+    Verwursten der bewussten Socket-Exklusivität (SEC-W1 W1C-1: Deliver und
+    Flush teilen denselben Verband — concurrent writers auf EINER Phone-WS
+    dürfen NICHT interleave), deshalb bleibt der Send unter dem Lock und
+    wird NUR BEGRENZT: Timeout → force_close des steckenden Sockets
+    (fail-secure; das Gerät reconnectet sauber — Reconnect-Welt) + Replay
+    abgebrochen."""
     async with state.broker_lock:
         band = dict(state.agent_status)
         slots = {agent_id: dict(subs)
@@ -6688,8 +6707,23 @@ async def _replay_agent_status_to_device(
                     "end": False,
                 })
             for frame in frames:
+                # W29 P-2b: JE Send unter dem broker_lock mit Timeout gebunden
+                # (der unbegrenzte Await hielt den Broker-Verband endlos je
+                # steckendem Consumer — Head-of-Line des ganzen Relays).
                 try:
-                    await ws.send_json(frame)
+                    await asyncio.wait_for(
+                        ws.send_json(frame), _AGENT_REPLAY_SEND_TIMEOUT_S)
+                except asyncio.TimeoutError:
+                    logger.warning(
+                        "Phone: agent.status-Replay an Gerät %s über "
+                        "%.1fs-Send-Timeout — steckender Socket force-closed, "
+                        "Replay abgebrochen (Broker-Verband bleibt frei)",
+                        _mask_id(device_key), _AGENT_REPLAY_SEND_TIMEOUT_S)
+                    try:
+                        ws.force_close()
+                    except Exception:
+                        pass
+                    return
                 except Exception as exc:
                     logger.warning(
                         "Phone: agent.status-Replay an Gerät %s "
