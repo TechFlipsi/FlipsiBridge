@@ -51,9 +51,13 @@ class DataLayerTransportPhone(context: Context) : WearTransport, WearConnectAwar
         // Konstanten bewusst noch nicht).
 
         /** MessageClient-Pfad der JSON-Frames — Quer-Parität zur Uhr-Seite
-         * (Lane W DataLayerTransportWatch.PATH_FRAME = „/chat_frame“; EINE
-         * Kennung auf BEIDEN Seiten, sonst kommt kein Frame an). */
-        const val FRAME_PATH = "/chat_frame"
+         * (DataLayerTransportWatch.PATH_FRAME = „/wear_sync/frame“; EINE
+         * Kennung auf BEIDEN Seiten, sonst kommt kein Frame an).
+         * W30-Mergefix (Koordinator): die Lanes P+W lasen sich gegenseitig
+         * mid-flight — die Handy-Seite stand noch auf „/chat_frame“ (früher
+         * Uhr-Entwurf), die Uhr-Endfassung auf „/wear_sync/frame“. Vereinigt
+         * auf den Uhr-Wert (finale beidseitige Konvention). */
+        const val FRAME_PATH = "/wear_sync/frame"
 
         /** Datei-Kanal Diktat Uhr→Handy (Spec §3); fileId optional als
          * Pfad-SUFFIX (Handy-seitig PUFFERN-Form) — die Uhr-Seite öffnet
