@@ -710,3 +710,76 @@ class TestW29AgentOfflinePush:
                 await phone.close()
 
         asyncio.run(scenario())
+
+
+class TestW29G6StreakAging:
+    """W29-G6 (SUB-G, Jäger F3/deepseek): der Klartext-Streak ALTERT —
+    Alt-Drops verfallen über _PLAINTEXT_DROP_WINDOW_S, statt EWIG zu
+    zählen (vorher: 9 Übergangs-Drops + EIN Randfall-Monat später riss
+    die Voll-Invalidierung). Der Reset bei der Invalidierung selbst
+    existiert (Z. _note_plaintext_downgrade_drop) — J2-D2 (mistral,
+    'Cooldown ohne Reset') ist damit FALSCHBEFUND, nur dokumentiert."""
+
+    def _state(self):
+        import asyncio
+        from tools.android_relay import _RelayState
+        state = _RelayState(pairing_code="W29G6CD", port=19999)
+        # broker_lock wird erst von start_relay() belegt — der Unit-Weg
+        # (kein Server) setzt ihn selbst, _invalidate_agent_sessions
+        # braucht ihn unter dem Schwellen-Wurf.
+        state.broker_lock = asyncio.Lock()
+        return state
+
+    def test_nine_drops_then_long_pause_single_drop_no_invalidation(self):
+        """9 Drops, Pause > Fenster, 1 Drop → KEINE Invalidierung: der
+        Streak startet neu (count 9 → verfallen → 1)."""
+        import asyncio
+        from tools.android_relay import (
+            _note_plaintext_downgrade_drop as note,
+            _PLAINTEXT_DOWNGRADE_STREAK, _PLAINTEXT_DROP_WINDOW_S,
+        )
+        state = self._state()
+        agent_id = "alpha"
+        assert _PLAINTEXT_DOWNGRADE_STREAK >= 10
+
+        async def scenario():
+            for _ in range(_PLAINTEXT_DOWNGRADE_STREAK - 1):
+                await note(state, agent_id, "agent.status")
+            assert state.agent_plaintext_drops[agent_id] == _PLAINTEXT_DOWNGRADE_STREAK - 1
+            assert state.agent_downgrade_invalidate_ts.get(agent_id, 0.0) == 0.0, (
+                "9 Drops (< Schwelle) dürfen die Invalidierung noch nicht feuern")
+            # Pause: der letzte Drop liegt länger als das Fenster zurück …
+            state.agent_plaintext_drop_ts[agent_id] = (
+                time.monotonic() - _PLAINTEXT_DROP_WINDOW_S - 10.0)
+            # … ein EINZELNER neuer Drop startet den Streak NEU:
+            await note(state, agent_id, "cron.status")
+            assert state.agent_plaintext_drops[agent_id] == 1, (
+                "Alt-Drops müssen nach dem Fenster verfallen (Streak = Burst)")
+            assert state.agent_downgrade_invalidate_ts.get(agent_id, 0.0) == 0.0, (
+                "verfallener Streak + 1 Drop darf KEINE Invalidierung reißen")
+
+        asyncio.run(scenario())
+
+    def test_dense_burst_still_invalidates(self):
+        """Gegenprobe: DICHTE Drops (innerhalb des Fensters) reißen die
+        Schwelle weiter — die Invalidierung selbst (der echte Session-
+        Verlust) bleibt sofort wirksam."""
+        import asyncio
+        from tools.android_relay import (
+            _note_plaintext_downgrade_drop as note,
+            _PLAINTEXT_DOWNGRADE_STREAK,
+        )
+        state = self._state()
+        agent_id = "beta"
+
+        async def scenario():
+            for _ in range(_PLAINTEXT_DOWNGRADE_STREAK):
+                await note(state, agent_id, "agent.status")
+            assert state.agent_downgrade_invalidate_ts[agent_id] > 0.0, (
+                "dichter Burst muss die Invalidierung feuern (Burst-Semantik)")
+            assert state.agent_plaintext_drops[agent_id] == 0, (
+                "Zähler-Reset bei der Invalidierung existiert (J2-D2-FALSCH-"
+                "BEFUND: der Cooldown-Return allein lässt den Streck NICHT "
+                "nachladen — die Schwelle räumt den Zähler)")
+
+        asyncio.run(scenario())

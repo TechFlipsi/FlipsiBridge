@@ -248,6 +248,10 @@ class _RelayState:
         # möglich). Zugriff ausschließlich im Event-Loop → kein eigener Lock.
         self.agent_plaintext_drops: dict[str, int] = {}
         self.agent_downgrade_invalidate_ts: dict[str, float] = {}
+        # W29-G6: Zeitstempel des LETZTEN gezählten Drops je Agent — der
+        # Streak altert über _PLAINTEXT_DROP_WINDOW_S (Burst-Signal, keine
+        # Ewigkeits-Akkumulation; s. Konstanten-Kommentar).
+        self.agent_plaintext_drop_ts: dict[str, float] = {}
 
         # ── B1 Anmelde-Tor (pairing.request/approve) ─────────────────────────
         # pairing_requests: device_id → {request_id, ts, expires, ip} — die
@@ -2692,6 +2696,15 @@ _PLAINTEXT_DOWNGRADE_STREAK = _env_clamped_int(
 # der Cooldown-Phase zählen NICHT (kein Nachladen des Streaks).
 _PLAINTEXT_INVALIDATE_COOLDOWN_S = _env_clamped_int(
     "ANDROID_RELAY_INVALIDATE_COOLDOWN_S", 60, 5, 3600)
+# W29-G6 (SUB-G, Jäger F3): Drop-Fenster je Agent (s) — der Streak altert.
+# Vorher zählten Alt-Drops EWIG: 9 Übergangs-Drops eines Alt-Adapters blieben
+# stehen, und MONATE später riss der nächste EINZELNE (auch legitime)
+# Randfall-Drop die Voll-Invalidierung. Streak = BURST-Signal (Session-Verlust
+# äußert sich in dichten Drops, Prod-Muster 29.11.: 113 im Minutentakt) —
+# liegt der letzte Drop länger als das Fenster zurück, startet der Zähler
+# bei 1 neu. 5 min ≙ das 5-fache des Cooldowns: dicht genug für echte
+# Verlust-Muster, großzügig gegen verstreute Einzelereignisse.
+_PLAINTEXT_DROP_WINDOW_S = 300.0
 
 
 def _finite_ms(value) -> "TypeGuard[float]":
@@ -3336,10 +3349,20 @@ async def _note_plaintext_downgrade_drop(state: _RelayState, agent_id: str,
     agent.sessions-Frame, Alt-Adapter). Threshold + Cooldown = Rate-Limit
     (kein Invalidierungs-Amok); Drops in der Cooldown-Phase zählen NICHT.
     Die Session-Invalidierung selbst macht _invalidate_agent_sessions.
+
+    W29-G6: der Streak ALTERT über _PLAINTEXT_DROP_WINDOW_S — ein Drop,
+    dessen Vorgänger länger als das Fenster zurückliegt, startet den
+    Zähler neu bei 1 (Burst-Semantik: ein Session-Verlust äußert sich in
+    DICHten Drops, nie in verstreuten Einzeltreffern über Stunden). Der
+    Zähler-Reset bei der Invalidierung selbst bleibt (kein Nachladen).
     """
     now = time.monotonic()
     if now - state.agent_downgrade_invalidate_ts.get(agent_id, 0.0) < _PLAINTEXT_INVALIDATE_COOLDOWN_S:
         return
+    last_drop = state.agent_plaintext_drop_ts.get(agent_id, 0.0)
+    if last_drop and (now - last_drop) > _PLAINTEXT_DROP_WINDOW_S:
+        state.agent_plaintext_drops[agent_id] = 0
+    state.agent_plaintext_drop_ts[agent_id] = now
     count = state.agent_plaintext_drops.get(agent_id, 0) + 1
     if count < _PLAINTEXT_DOWNGRADE_STREAK:
         state.agent_plaintext_drops[agent_id] = count
