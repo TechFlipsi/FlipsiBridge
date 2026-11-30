@@ -568,6 +568,53 @@ class TestW29AdapterSessionsEmit:
             "agent.sessions braucht einen EIGENEN Rate-Bucket "
             "(RELAY-FRAME-GUARDS (a))")
 
+    def test_report_cap_live_coupled_to_sessions_cap(self, monkeypatch):
+        """W29-G8 (SUB-G, Jäger D3): Report-Cap = LIVE die Map-Cap —
+        9 Sessions bei erhöhtem B3_SESSIONS_CAP (9) werden ALLE gemeldet
+        (count == len == 9), statt an der alten hartkodierten 8er-Kappe
+        still zu kappen (count=9, ids=8 → Relay-Über-Invalidierung)."""
+        import asyncio
+
+        monkeypatch.setattr(_ph3_adapter, "B3_SESSIONS_CAP", 9)
+        adapter, sent = self._make_adapter()
+        for i in range(9):
+            hello = {
+                "type": "crypto.hello", "v": 1,
+                "session_id": f"sess-live-{i:02d}", "agent_id": "alpha",
+                "ik_pub": "11" * 32, "ek_pub": "22" * 32, "spk_pub": "33" * 32,
+            }
+            sess, _ack = _ph3_adapter.AgentCryptoSession.respond_to_hello(
+                hello, {"identity_priv": IK_A_PRIV, "identity_pub": IK_A_PUB,
+                        "prekey_priv": SPK_A_PRIV, "prekey_pub": SPK_A_PUB})
+            adapter._crypto_sessions[f"device-{i}"] = sess
+
+        asyncio.run(adapter._emit_agent_sessions())
+        assert len(sent) == 1
+        env = sent[0]
+        assert env["count"] == 9, env
+        assert len(env["sessions"]) == 9, (
+            f"LIVE-Kopplung verletzt: nur {len(env['sessions'])} von 9 "
+            "gemeldet — eine gekappte Liste (count != len) über-"
+            "invalidiert am Relay lebende Sessions (Jäger D3)")
+        assert env["sessions"][0] == "sess-live-00"
+
+        # Gegenprobe Default-Welt (Cap 8): 8 Sessions → vollständig gemeldet:
+        monkeypatch.setattr(_ph3_adapter, "B3_SESSIONS_CAP", 8)
+        adapter2, sent2 = self._make_adapter()
+        for i in range(8):
+            hello = {
+                "type": "crypto.hello", "v": 1,
+                "session_id": f"sess-def-{i:02d}", "agent_id": "alpha",
+                "ik_pub": "11" * 32, "ek_pub": "22" * 32, "spk_pub": "33" * 32,
+            }
+            sess, _ack = _ph3_adapter.AgentCryptoSession.respond_to_hello(
+                hello, {"identity_priv": IK_A_PRIV, "identity_pub": IK_A_PUB,
+                        "prekey_priv": SPK_A_PRIV, "prekey_pub": SPK_A_PUB})
+            adapter2._crypto_sessions[f"device-{i}"] = sess
+        asyncio.run(adapter2._emit_agent_sessions())
+        env2 = sent2[0]
+        assert env2["count"] == 8 and len(env2["sessions"]) == 8, env2
+
     def test_downgrade_guards_count_streak(self):
         """Streak-Zähler hängt an ALLEN Downgrade-Guards (Stichprobe über
         den Quelltext): die Guard-Helfer-Nutzung statt des nackten

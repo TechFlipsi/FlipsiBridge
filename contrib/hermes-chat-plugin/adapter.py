@@ -290,7 +290,16 @@ _CRON_STATUS_JOBS_MAX = 32             # Liste gekappt (RAM-/Frame-Schutz, ehrli
 # im Klartext-crypto.hello-Verband ohnehin öffentlich. Frame-Typ muss in
 # der Relay-Allowlist (_AGENT_FRAME_TYPES) stehen (EMIT-ALLOWLIST-Verband).
 AGENT_SESSIONS_FRAME = "agent.sessions"
-_AGENT_SESSIONS_REPORT_CAP = 8         # = B3_SESSIONS_CAP (Session-Map je Agent)
+# W29-G8 (SUB-G, Jäger D3/mistral): echte Konstanten-Kopplung statt Kommentar —
+# _emit_agent_sessions listet ids[:B3_SESSIONS_CAP] LIVE aus derselben
+# Konstante, die auch die Session-Map begrenzt (Eviction in _adopt_session).
+# Divergierte der Report-Cap (früher hartkodiertes 8 mit nur einem Kommentar
+# als Koppelung), meldete der Adapter count>len(sessions) — der Relay-Diff
+# würde Sessions über-invalidieren, die der Adapter lebt hält (fail-safe-
+# Gegenmittel obendrein: das Relay-Gate 'count != len(reported) → kein
+# Diff', s. _handle_agent_sessions). EINE Definition, live gelesen, kann
+# nie still auseinanderlaufen.
+B3_SESSIONS_CAP = 8           # Session-Map je Agent (DoS-Schild; Parität Pin-Cap)
 _CRON_STATUS_NAME_CAP = 64             # Parität Label-Cap (Relay-Gate-Welt)
 _CRON_STATUS_SEND_TIMEOUT_S = 0.5      # Status-Send-Gate (fail-soft, Parität)
 _CRON_STATES_ORDER = {"running": 0, "planned": 1, "paused": 2}
@@ -431,7 +440,9 @@ B3_HISTORY_K = 200            # K je Agent-Chat (Plan Kap. 4.1: K = 200, env-tun
 B3_BACKFILL_MAX = 200         # Backfill-K je Anfrage (Deckel, Parität zum Plan-K)
 B3_BACKFILL_RATE_S = 30.0     # je Session max 1 Backfill-Request je 30 s (DoS-Schild)
 B3_DEVICE_PIN_CAP = 8         # Pin-Map je Agent (Plan Kap. 3.1: Cap 8 Pins/Agent)
-B3_SESSIONS_CAP = 8           # Session-Map je Agent (DoS-Schild; Parität Pin-Cap)
+# W29-G8: B3_SESSIONS_CAP lebt JETZT oben am agent.sessions-Verband — der
+# Report-Cap _AGENT_SESSIONS_REPORT_CAP ist daraus ABGELEITET (eine Definition,
+# keine Zweit-Stelle zum Vergessen).
 B3_SYNC_ECHO_DEDUP = 256      # FIFO-Dedupe je Echo (kein Doppel-/Re-Echo je msg_id)
 B3_ECHO_FIELD = "sync"        # eindeutiges Echo-Feld im ct-Payload ("fremd-eigenes")
 B3_SYNC_OF_FIELD = "sync_of"  # msg_id-Bezug: die Echo-Blase trägt die Ursprungs-msg_id
@@ -2242,7 +2253,11 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 "type": AGENT_SESSIONS_FRAME, "v": _PROTOCOL_VERSION,
                 "agent_id": self.agent_id,
                 "count": len(ids),
-                "sessions": ids[:_AGENT_SESSIONS_REPORT_CAP],
+                # W29-G8: LIVE aus der Map-Cap — Report und Eviction hängen
+                # an EINER Konstante (kein zweiter Cap zum Vergessen; count
+                # == len(sessions) bleibt eine Invariante, auch wenn
+                # B3_SESSIONS_CAP je env/Source-Änderung wächst).
+                "sessions": ids[:B3_SESSIONS_CAP],
                 "ts": int(time.time() * 1000),
             }
             await self._send_json(env)
