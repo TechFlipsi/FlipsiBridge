@@ -1609,7 +1609,8 @@ async def _handle_phone_cron_remove(state: "_RelayState", sender_device_id: str,
                        _mask_id(sender_device_id))
         return
     agent_id, routed_by_name = await _phone_cron_resolved_agent(
-        state, sender_device_id, data, "cron.remove_ok", cron_id=cron_id)
+        state, sender_device_id, data, "cron.remove_ok", cron_id=cron_id,
+        frame_type="cron.remove")
     if agent_id is None:
         return            # NACK ist bei GENANNTEM Agenten gefahren (fail-closed)
     sender_key = _normalize_registry_device_id(sender_device_id)
@@ -1655,6 +1656,7 @@ async def _handle_phone_cron_remove(state: "_RelayState", sender_device_id: str,
 async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str,
                                      data: dict, ack_type: str, *,
                                      cron_id: str = "", name: str = "",
+                                     frame_type: str = "cron-Steuer",
                                      ) -> tuple[Optional[str], bool]:
     """Router-Faser der Cron-Steuer-Frames (W26c): der GENANNTE Agent (Frame-
     Feld agent_id) gewinnt — die Session DES NENNenden Geräts MIT diesem
@@ -1662,7 +1664,11 @@ async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str
     error='agent-unknown', Echo von cron_id/name/agent_id) statt max-ts-
     Fallback. Ohne agent_id (Alt-App): Rückgabe der FRISCHESTEN Session
     (Bau der LOUD-Log-Zeile je _phone_cron_alt_fallback_log), kein NACK.
-    Rückgabe (agent_id, routed_by_name); agent_id None = verorfen/fail-closed."""
+    Rückgabe (agent_id, routed_by_name); agent_id None = verorben/fail-closed.
+    frame_type = der konkrete Frame-Typ (cron.remove/.pause/.resume/.add) —
+    die NACK-Logzeilen tragen ihn STATT dem generischen „cron-Steuer“ (W29
+    SUB-E F2: der Journal-grep auf den Frame-Namen muss die fail-closed-NACK-
+    Welt treffen; der NACK-Echo am Phone bleibt unverändert)."""
     sender_key = _normalize_registry_device_id(sender_device_id)
     async with state.broker_lock:
         entries = [
@@ -1677,9 +1683,12 @@ async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str
         ]
         agent_id = max(stale_sessions)[1] if stale_sessions else None
         if not agent_id:
+            # W29 (SUB-E F2/RC-3): die NACK-Logzeile trägt den Konkreten
+            # Frame-Typ (cron.remove/.pause/…) statt dem generischen
+            # „cron-Steuer“ — der Journal-grep muss die Welt treffen.
             logger.warning(
-                "cron-Steuer von Gerät %s — keine Agent-E2E-Session (fail-closed)",
-                _mask_id(sender_device_id))
+                "%s von Gerät %s — keine Agent-E2E-Session (fail-closed)",
+                frame_type, _mask_id(sender_device_id))
         return agent_id, False
     # Fail-closed am NAMEN: Form-Vertrag (klein/[a-z0-9][_-]) — alles Fremde
     # ist keine Agent-Adresse, sondern Junk (NACK).
@@ -1691,9 +1700,9 @@ async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str
         if str(entry.get("agent_id") or "") == requested:
             return requested, True
     logger.warning(
-        "cron-Steuer für Agent %s von Gerät %s — Agent nicht verortet "
+        "%s für Agent %s von Gerät %s — Agent nicht verortet "
         "(keine Session an diesem Gerät) — ehrlicher NACK statt Fallback",
-        _log_id(requested, 24), _mask_id(sender_device_id))
+        frame_type, _log_id(requested, 24), _mask_id(sender_device_id))
     await _phone_cron_nack(state, ack_type, requested,
                            "agent-unknown", cron_id=cron_id, name=name)
     return None, True
@@ -1745,7 +1754,8 @@ async def _handle_phone_cron_pause(state: "_RelayState", sender_device_id: str,
                        _mask_id(sender_device_id))
         return
     agent_id, routed_by_name = await _phone_cron_resolved_agent(
-        state, sender_device_id, data, "cron.pause_ok", cron_id=cron_id)
+        state, sender_device_id, data, "cron.pause_ok", cron_id=cron_id,
+        frame_type="cron.pause")
     if agent_id is None:
         return            # NACK ist bei GENANNTEM Agenten gefahren (fail-closed)
     sender_key = _normalize_registry_device_id(sender_device_id)
@@ -1780,7 +1790,8 @@ async def _handle_phone_cron_resume(state: "_RelayState", sender_device_id: str,
                        _mask_id(sender_device_id))
         return
     agent_id, routed_by_name = await _phone_cron_resolved_agent(
-        state, sender_device_id, data, "cron.resume_ok", cron_id=cron_id)
+        state, sender_device_id, data, "cron.resume_ok", cron_id=cron_id,
+        frame_type="cron.resume")
     if agent_id is None:
         return            # NACK ist bei GENANNTEM Agenten gefahren (fail-closed)
     sender_key = _normalize_registry_device_id(sender_device_id)
@@ -1869,7 +1880,8 @@ async def _handle_phone_cron_add(state: "_RelayState", sender_device_id: str,
                     _mask_id(sender_device_id))
         return
     agent_id, routed_by_name = await _phone_cron_resolved_agent(
-        state, sender_device_id, data, "cron.add_ok", name=job.get("name") or "")
+        state, sender_device_id, data, "cron.add_ok",
+        name=job.get("name") or "", frame_type="cron.add")
     if agent_id is None:
         return            # NACK ist bei GENANNTEM Agenten gefahren (fail-closed)
     if not routed_by_name:

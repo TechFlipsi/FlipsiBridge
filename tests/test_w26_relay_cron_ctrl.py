@@ -618,3 +618,68 @@ class TestMissingRequestIdLog:
         n_logs = sum(1 for rec in caplog.records
                      if "missing request_id" in rec.getMessage())
         assert n_logs == R._AGENT_LIGHT_FRAME_MAX_PER_SECOND, n_logs
+
+
+# ── W29 (SUB-E F2, RC-3-Diagnose-Taubheit): die NACK-Logzeilen tragen je ───────
+# konkreten Frame-Typ (cron.remove/.pause/.resume/.add) statt dem generischen
+# „cron-Steuer“ — der Journal-grep auf den Frame-Namen erreicht jetzt BEIDE
+# fail-closed-Welten (keine Session / genannter unverortbarer Agent). Der
+# NACK-Echo am Phone (ok=False, error, Echo) bleibt unverändert.
+
+
+class TestNackLogCarriesFrameType:
+    """NACK-Welt log-je-Typ greifbar (RC-3-Fix, Frame-Typen statt 'cron-Steuer')."""
+
+    def test_nack_log_without_session_carries_type(self, running_relay, caplog):
+        import asyncio
+        import logging
+
+        async def scenario(state):
+            # KEINE Session je Gerät — beide fail-closed-Welten loggen mit
+            # Typnamen (direkte Handler-Rufe, Rate-Gate bleibt unangerührt):
+            await R._handle_phone_cron_pause(
+                state, "dev-f2a", {"type": "cron.pause", "cron_id": "job-1"})
+            await R._handle_phone_cron_remove(
+                state, "dev-f2a", {"type": "cron.remove", "cron_id": "job-2"})
+
+        with caplog.at_level(logging.WARNING, logger="android_relay"):
+            asyncio.run(scenario(running_relay))
+        texts = [rec.getMessage() for rec in caplog.records]
+        assert any("cron.pause von Gerät" in t
+                   and "keine Agent-E2E-Session (fail-closed)" in t
+                   for t in texts), texts
+        assert any("cron.remove von Gerät" in t
+                   and "keine Agent-E2E-Session (fail-closed)" in t
+                   for t in texts), texts
+        assert all("cron-Steuer" not in t for t in texts), texts
+
+    def test_nack_log_named_unknown_agent_carries_type(self, running_relay, caplog):
+        """Genannter, unverortbarer Agent → NACK (Echo unverändert: ok=False,
+        error='agent-unknown', cron_id-Echo) + Logzeile trägt cron.resume."""
+        import asyncio
+        import aiohttp
+        import logging
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone, agent = await _connect_phone_agent(session, 19955)
+                await _inject_device_session(running_relay)   # alpha only
+                await phone.send_json({"type": "cron.resume",
+                                       "cron_id": "job-7",
+                                       "agent_id": "ghost"})
+                nack = await phone.receive_json(timeout=2)
+                assert nack["type"] == "cron.resume_ok"
+                assert nack["ok"] is False and nack["error"] == "agent-unknown"
+                assert nack["cron_id"] == "job-7"
+                with pytest.raises(Exception):
+                    await agent.receive_json(timeout=0.6)
+                await phone.close()
+                await agent.close()
+
+        with caplog.at_level(logging.WARNING, logger="android_relay"):
+            asyncio.run(scenario())
+        texts = [rec.getMessage() for rec in caplog.records]
+        assert any("cron.resume für Agent ghost von Gerät" in t
+                   and "ehrlicher NACK statt Fallback" in t
+                   for t in texts), texts
+        assert all("cron-Steuer" not in t for t in texts), texts
