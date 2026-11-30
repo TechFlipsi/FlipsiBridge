@@ -3738,3 +3738,74 @@ async def test_w29_cron_fingerprint_changes_on_truncation_boundary(tmp_path) -> 
         "Flag-Sprung 32→33 ist eine echte Payload-Änderung (Re-Send-Pflicht)"
     print("OK W29 F5: Fingerprint trägt die Flag-Wahrheit (32↔33-Grenzsprung)")
 
+
+# ═══ W29-G7 (SUB-G, Jäger F5): jobs_truncated enc-Pfad GEKAPPT in BEIDEN ═════
+# AAD-ZUSTÄNDEN (§ENC-AAD-ZWEI-ZUSTANDS-PROBE). Der Zustand-A-Beweis existiert
+# (test_w29_cron_status_cap_and_flag_enc_after_handshake, chat_id=""), Zustand
+# B (Session-Wire-chat_id GEFÜLLT nach der ersten echten Nachricht — der
+# Adapter nutzt wire = sess.chat_id, AAD fb-v1|sid|chat_id|agent) fehlte für
+# das Kappen-Flag JEDES Mal: die Kette bräche nach der ersten echten Nachricht
+# still (GCM-Tag-Mismatch = Verwurf ohne Logzeile).
+
+
+@pytest.mark.asyncio
+async def test_w29_g7_cron_enc_33_jobs_truncated_flag_state_b(tmp_path) -> None:
+    """>32 Jobs MIT gefüllter Wire-chat_id (Zustand B): der enc-Frame trägt
+    die ECHTE chat_id im Envelope (Kotlin-AAD-Rekonstruktion) und der
+    dekodierte ct-Payload trägt Cap 32 + jobs_truncated:true — die Kette
+    funktioniert NACH der ersten echten Nachricht genauso wie im
+    Frisch-Gerät-Zustand."""
+    a, ws = _make_crypto_adapter(tmp_path, {
+        "FLIPSI_CRON_JOBS_FILE": _f1_cron_store(
+            tmp_path, [_w29_cron_job(i) for i in range(33)])})
+    await a.connect()
+    peer = await _establish_session(a, ws)
+    assert a._crypto_session is not None
+    # Zustand B: nach der ersten echten Nachricht trägt die Session die
+    # Wire-chat_id (Adapter setzt sess.chat_id beim ersten echten Post) —
+    # emit_cron_status fächert dann mit wire = sess.chat_id auf.
+    wire_chat = "flipsi-wire-chat-77aabb"
+    a._crypto_session.chat_id = wire_chat
+    assert await a.emit_cron_status() is True
+    enc_frames = [f for f in _f1_cron_frames(ws) if f["type"] == CRON_ENC_FRAME]
+    assert enc_frames, "enc-Weg muss den gekappten Stand tragen (Zustand B)"
+    frame = enc_frames[-1]
+    assert frame.get("chat_id") == wire_chat, (
+        f"Envelope-chat_id fehlt/falsch (AAD-Kette bricht nach der ersten "
+        f"echten Nachricht STILL): {frame.get('chat_id')!r}")
+    payload = peer.decrypt_frame(frame)
+    assert len(payload["jobs"]) == 32, \
+        f"Cap 32 im enc-Payload verletzt (Zustand B): {len(payload['jobs'])}"
+    assert payload["jobs_truncated"] is True, \
+        "Kappen-Flag fehlt im ct-Payload des AAD-Zustands B (chat_id gefüllt)"
+    await a.disconnect()
+    print("OK W29-G7: enc gekappt + Flag im AAD-Zustand B (chat_id gefüllt)")
+
+
+@pytest.mark.asyncio
+async def test_w29_g7_cron_enc_24_jobs_full_no_flag_state_b(tmp_path) -> None:
+    """24-Job-Store (RC-4-Realität) MIT gefüllter Wire-chat_id (Zustand B):
+    ALLE 24 Zeilen im dekodierten Payload, das Flag bleibt WEG (nie false
+    im Wire) — der 24er-Beweis fehlte für den enc-Pfad komplett."""
+    a, ws = _make_crypto_adapter(tmp_path, {
+        "FLIPSI_CRON_JOBS_FILE": _f1_cron_store(
+            tmp_path, [_w29_cron_job(i) for i in range(24)])})
+    await a.connect()
+    peer = await _establish_session(a, ws)
+    assert a._crypto_session is not None
+    wire_chat = "flipsi-wire-chat-24jobs"
+    a._crypto_session.chat_id = wire_chat
+    assert await a.emit_cron_status() is True
+    enc_frames = [f for f in _f1_cron_frames(ws) if f["type"] == CRON_ENC_FRAME]
+    assert enc_frames, "enc-Weg muss den vollen 24er-Stand tragen (Zustand B)"
+    frame = enc_frames[-1]
+    assert frame.get("chat_id") == wire_chat, (
+        f"Envelope-chat_id fehlt/falsch (Zustand B): {frame.get('chat_id')!r}")
+    payload = peer.decrypt_frame(frame)
+    assert len(payload["jobs"]) == 24, \
+        f"24 Jobs müssen IM enc-Payload stehen: {len(payload['jobs'])}"
+    assert "jobs_truncated" not in payload, (
+        f"vollständige Liste trägt KEIN Flag (nie false im Wire): {payload}")
+    await a.disconnect()
+    print("OK W29-G7: enc 24 Jobs vollständig ohne Flag im AAD-Zustand B")
+
