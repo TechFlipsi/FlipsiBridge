@@ -5,6 +5,7 @@ import android.provider.Settings
 import android.util.Log
 import com.hermesandroid.bridge.BuildConfig
 import com.hermesandroid.bridge.wearcontract.TcpFrameCodec
+import com.hermesandroid.bridge.wearcontract.WearTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

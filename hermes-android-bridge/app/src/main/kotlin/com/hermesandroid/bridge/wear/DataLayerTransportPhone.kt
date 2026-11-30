@@ -8,6 +8,7 @@ import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
+import com.hermesandroid.bridge.wearcontract.WearTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,7 +110,11 @@ class DataLayerTransportPhone(context: Context) : WearTransport, WearConnectAwar
         updateReachable(info.nodes.isNotEmpty())
     }
 
-    private val channelListener = object : ChannelClient.ChannelListener {
+    // W30-M1B-Compile-Fix: ChannelClient.ChannelListener existiert in play-
+    // services-wearable 19.0.0 nicht mehr — ChannelClient.ChannelCallback ist
+    // der Nachfolger (javap-Beweis gegen die 19.0.0-AAR: onChannelOpened(Channel),
+    // onChannelClosed/onInputClosed/onOutputClosed(Channel, int, int)).
+    private val channelListener = object : ChannelClient.ChannelCallback() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
             // Datei-Kanal Diktat (Spec §3): fileId MIT Suffix direkt nutzbar;
             // OHNE Suffix (Lane-W-Empfangs-Form „/voice_up“) leert die id und
@@ -149,10 +154,10 @@ class DataLayerTransportPhone(context: Context) : WearTransport, WearConnectAwar
             .onFailure { Log.w(TAG, "MessageClient-Listener nicht registrierbar: ${it.message}") }
         runCatching { capabilityClient.addListener(capabilityListener, CAPABILITY_WEAR) }
             .onFailure { Log.w(TAG, "Capability-Listener nicht registrierbar: ${it.message}") }
-        runCatching { channelClient.registerChannelListener(channelListener) }
+        runCatching { channelClient.registerChannelCallback(channelListener) }
             .onFailure { Log.w(TAG, "Channel-Listener nicht registrierbar: ${it.message}") }
         scope.launch { queryReachability() }
-        Log.i(TAG, "DataLayer-Transport (Handy) gestartet — Frames „$FRAME_PATH“, Voice „$CHANNEL_VOICE_UP/\\$id“ / „$CHANNEL_VOICE_DOWN/\\$id“")
+        Log.i(TAG, "DataLayer-Transport (Handy) gestartet — Frames „$FRAME_PATH“, Voice „$CHANNEL_VOICE_UP/<fileId>“ / „$CHANNEL_VOICE_DOWN/<fileId>“")
     }
 
     override fun stop() {
@@ -160,7 +165,7 @@ class DataLayerTransportPhone(context: Context) : WearTransport, WearConnectAwar
         started = false
         runCatching { messageClient.removeListener(messageListener) }
         runCatching { capabilityClient.removeListener(capabilityListener) }
-        runCatching { channelClient.unregisterChannelListener(channelListener) }
+        runCatching { channelClient.unregisterChannelCallback(channelListener) }
         scope.cancel()
         updateReachable(false)
         Log.i(TAG, "DataLayer-Transport (Handy) gestoppt")
@@ -199,11 +204,15 @@ class DataLayerTransportPhone(context: Context) : WearTransport, WearConnectAwar
             if (nodes != null) {
                 for (node in nodes) {
                     val ok = runCatching {
-                        val result = Tasks.await(
-                            channelClient.sendChannelRequest(node.id, "$CHANNEL_VOICE_DOWN/$fileId"),
+                        // W30-M1B-Compile-Fix: sendChannelRequest existiert in
+                        // play-services-wearable 19.0.0 nicht — openChannel
+                        // liefert den Channel direkt (Task<Channel>, Watch-Muster
+                        // DataLayerTransportWatch.writeVoiceChannel); Öffnungs-
+                        // Fehler deckt runCatching ab (Tasks.await wirft).
+                        val channel = Tasks.await(
+                            channelClient.openChannel(node.id, "$CHANNEL_VOICE_DOWN/$fileId"),
                         )
-                        if (!result.status.isSuccess) return@runCatching false
-                        val stream = Tasks.await(channelClient.getOutputStream(result.channel))
+                        val stream = Tasks.await(channelClient.getOutputStream(channel))
                         stream.use { out ->
                             for (piece in com.hermesandroid.bridge.wearcontract.TcpFrameCodec.chunkForSocketWrite(bytes)) {
                                 out.write(piece)
