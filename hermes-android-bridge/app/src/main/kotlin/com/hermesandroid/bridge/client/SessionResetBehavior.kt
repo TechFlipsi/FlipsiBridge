@@ -75,3 +75,34 @@ fun sessionResetDecision(reason: String?): SessionResetDecision =
             startHandshakeNow = false,
         )
     }
+
+/**
+ * W29-G1 (SUB-G, Jäger-Befund „Reset-Broadcast statt gezielter Zustellung“):
+ * Zustellungs-Guard der App für crypto.session_reset — TRUE nur, wenn die
+ * genannte Session die EIGENE dieses Geräts ist:
+ *
+ * - [activeSessionId] = die Session-ID des aktiven Peers
+ *   (cryptoSessions ist je AGENT keyed — ein Frame mit einer FREMDEN
+ *   session_id eines ANDEREN Geräts desselben Agenten räumte sonst die
+ *   eigene LEBENDE E2E-Session ab + fegte ungelesene Nachrichten auf
+ *   „Fehlgeschlagen“),
+ * - oder die Session läuft als EIGENER Handshake ([pendingSessionIds]) —
+ *   ein gespoolter Reset für die gerade aufgebaute Session MUSS den
+ *   pending Peer räumen (SIRS-01: Neu-Handshake).
+ *
+ * Der Relay liefert Reset-Frames seit W29-G1 GEZIELT an das Gerät der
+ * Session (targets statt Broadcast) — dieser Guard ist die Defense-in-Depth
+ * gegen gespoolte Alt-Frames und Alt-Relays (Broadcast-Vergangenheit):
+ * leere/unbekannte Session-ID = fremd → false (fail-safe: NIE eine
+ * eigene Session auf einen fremden Beweis hin räumen).
+ */
+fun isOwnSessionReset(
+    frameSessionId: String?,
+    activeSessionId: String?,
+    pendingSessionIds: Set<String>,
+): Boolean {
+    val sid = frameSessionId?.trim().orEmpty()
+    if (sid.isEmpty()) return false
+    if (sid == activeSessionId?.trim().orEmpty()) return true
+    return sid in pendingSessionIds
+}

@@ -3424,7 +3424,28 @@ async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
     if not dead:
         return []
     now_ms = int(time.time() * 1000)
+    discarded = 0
     for sid, entry in dead:
+        # W29-G1 (SUB-G, Jäger minimax Fund 1): GEZIELT statt Broadcast.
+        # Vorher: die Session war VOR dem Push gepoppt → das session_id-
+        # Routing (B1) fand sie nie → Broadcast an ALLE Geräte — ein
+        # UNBETEILIGTES Gerät mit eigener LEBENDER Session desselben
+        # Agenten räumte seine E2E-Session ab (agentId-keyed Map, App
+        # entfernt cryptoSessions[agentId] + Ungelesen-Sweep) UND der
+        # Reset wurde gespoolt PERSISTENT in JEDE Gerät-Outbox. Jetzt:
+        # device_id am (vor dem Pop materialisierten) Entry = Ziel;
+        # targets=[device_id] umgeht das Session-Routing. KEINE device_id
+        # = VERWERFEN + Warnung (Steuer-Reset ist NIE Broadcast-Rahmen-
+        # wert; Heilung läuft über hello_ack-Ausbleiben/TTL-Prune).
+        target = entry.get("device_id") if isinstance(entry, dict) else None
+        if not target:
+            discarded += 1
+            logger.warning(
+                "W29-G1: Invalidierung der Session %s ohne Ziel-Gerät — "
+                "Reset-Push verworfen (kein Broadcast an alle Geräte; die "
+                "Session ist aus dem Broker geräumt)",
+                _log_id(str(sid)[:16]))
+            continue
         frame = {
             "type": "crypto.session_reset", "v": 1,
             "session_id": sid,
@@ -3432,16 +3453,18 @@ async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
             "reason": "agent-session-lost",
             "ts": now_ms,
         }
-        if entry.get("device_id"):
-            frame["device_id"] = str(entry["device_id"])
+        frame["device_id"] = str(target)
         # PH-4-T2-Parität: sensibler Steuerkanal → signiert.
         _relay_sign_meta(frame)
-        await _deliver_to_phone(state, frame)
+        await _deliver_to_phone(state, frame, targets=[str(target)])
     logger.warning(
         "W29 P-0a: %d E2E-Session(s) des Agenten %s invalidiert (%s) — "
-        "Reset-Push an Phones (App startet crypto.hello; Cleartext bis zur "
-        "nächsten hello erlaubt, Parität SIRS-01)",
-        len(dead), agent_id, origin)
+        "gezielter Reset-Push je an das Gerät der Session%s (App startet "
+        "crypto.hello; Cleartext bis zur nächsten hello erlaubt, "
+        "Parität SIRS-01)",
+        len(dead), agent_id, origin,
+        f", {discarded} Reset-Frame ohne device_id VERWORFEN"
+        if discarded else "")
     return dead
 
 
@@ -5994,7 +6017,21 @@ async def _handle_agent_session_reset(state: _RelayState, agent_id: str,
     # PH-4-T2: session_reset = Enrollment-/Pairing-Sensibel-Verband →
     # signiert (sensibler Steuerkanal in v1, offline belegbar).
     _relay_sign_meta(frame)
-    await _deliver_to_phone(state, frame)
+    # W29-G1 (SUB-G, Parität _invalidate_agent_sessions): GEZIELT an das
+    # Gerät der Session — der Pop lief VOR dem Push, das session_id-Routing
+    # fände die Session nie und kippte in den Broadcast an ALLE Geräte
+    # (unbeteiligte Geräte räumten ihre LEBENDE Session desselben Agenten).
+    # Ohne device_id: VERWERFEN statt Broadcast (Steuer-Reset ist nie
+    # Broadcast-Rahmenwert; die Session ist aus dem Broker geräumt, das
+    # Phone heilt über hello_ack-Ausbleiben/TTL).
+    if not session_device:
+        logger.warning(
+            "PH-3/W29-G1: session_reset für %s ohne Ziel-Gerät — "
+            "Reset-Push verworfen (kein Broadcast; Session aus dem Broker "
+            "geräumt)",
+            _log_id(session_id[:8]))
+        return
+    await _deliver_to_phone(state, frame, targets=[str(session_device)])
     logger.warning(
         "PH-3: Session %s auf Agenten-Verlangen zurückgesetzt (Agent %s, "
         "Reason %s) — Cleartext bis zur nächsten hello erlaubt",
@@ -8261,7 +8298,8 @@ async def _deliver_to_agent(state: _RelayState, agent_id: str, message: dict) ->
 
 async def _deliver_to_phone(state: _RelayState, message: dict,
                             claim: Optional[tuple[str, str]] = None,
-                            spool: bool = True) -> Optional[bool]:
+                            spool: bool = True,
+                            targets: Optional[list[str]] = None) -> Optional[bool]:
     """B1: Nachricht an die Geräte-Slots — Session-ROUTING + Fan-out.
 
     Routing (Kap. 2.2/3: Session-Broker = Routing-Wahrheit):
@@ -8272,6 +8310,12 @@ async def _deliver_to_phone(state: _RelayState, message: dict,
     - Frame OHNE session_id (Klar-Chat/Status/Presence) → Broadcast an JEDES
       bekannte Gerät (Registry ∪ Slots): live = send, offline = je Gerät
       EIGENE Outbox (spool) — oder bewusst verworfen (spool=False).
+    - W29-G1 (SUB-G): explizite targets überspringen das Session-Routing —
+      der Aufrufer hat die Ziel-Geräte VOR dem Broker-Pop materialisiert
+      (Steuer-Reset-Verband: _invalidate_agent_sessions/_handle_agent_
+      session_reset poppen die Session VOR dem Push, das session_id-Routing
+      fände sie nie und kippte in den Broadcast an ALLE Geräte — ein
+      UNBETEILIGTES Gerät räumte seine LEBENDE E2E-Session ab).
 
     SEC-W1 W1C-1: append + WS-Send + Pop laufen in EINER broker_lock-Sektion
     (Dubletten-Rennen Deliver × Flush, s. _deliver_to_agent).
@@ -8302,13 +8346,15 @@ async def _deliver_to_phone(state: _RelayState, message: dict,
                 state.chat_owner[chat_id] = (claiming_agent, time.time())
                 _cap_chat_owner(state)
         # ── B1-Routing: session_id → Ziel-Gerät, sonst Broadcast ────────────
+        # W29-G1: explizite targets (vom Aufrufer materialisiert) GEWINNEN —
+        # kein Routing-Rückfall, kein Broadcast.
         _prune_crypto_sessions(state)
-        session_id = message.get("session_id")
-        targets = None
-        if isinstance(session_id, str) and session_id:
-            session_entry = state.crypto_sessions.get(session_id)
-            if isinstance(session_entry, dict) and session_entry.get("device_id"):
-                targets = [str(session_entry["device_id"])]
+        if targets is None:
+            session_id = message.get("session_id")
+            if isinstance(session_id, str) and session_id:
+                session_entry = state.crypto_sessions.get(session_id)
+                if isinstance(session_entry, dict) and session_entry.get("device_id"):
+                    targets = [str(session_entry["device_id"])]
         delivered = await _deliver_locked(state, message, spool=spool,
                                           targets=targets)
     return True if delivered else False

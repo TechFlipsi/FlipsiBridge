@@ -3450,6 +3450,27 @@ object RelayClient {
     private fun handleCryptoSessionReset(json: JsonObject) {
         val sessionId = stringOf(json, "session_id") ?: return
         val agentId = stringOf(json, "agent_id") ?: return
+        // W29-G1 (SUB-G, Reset-Broadcast-Befund): NUR die EIGENE Session
+        // räumen — die Map ist je AGENT keyed, ein Reset mit FREMDER
+        // session_id (ein ANDERES Gerät desselben Agenten, gespoolter
+        // Alt-Frame, Alt-Relay-Broadcast) räumte sonst die eigene LEBENDE
+        // E2E-Session ab UND fegte ungelesene Nachrichten auf „Fehlge-
+        // schlagen“. Eigen = aktive Session des Agenten ODER eigener
+        // laufender Handshake (Regel JVM-testbar in SessionResetBehavior.
+        // isOwnSessionReset; der Relay liefert seit W29-G1 gezielt —
+        // das hier ist Defense-in-Depth).
+        if (!isOwnSessionReset(
+                sessionId,
+                cryptoSessions[agentId]?.sessionId,
+                pendingCryptoPeers.keys,
+            )) {
+            Log.i(
+                TAG,
+                "W29-G1: session_reset für fremde Session ${sessionId.take(8)} " +
+                    "(Agent ${agentId.take(24)}) ignoriert — eigene Session bleibt",
+            )
+            return
+        }
         val decision = sessionResetDecision(stringOf(json, "reason"))
         pendingCryptoPeers.remove(sessionId)
         cryptoSessions.remove(agentId)

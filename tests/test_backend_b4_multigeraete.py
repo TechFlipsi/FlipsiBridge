@@ -929,3 +929,75 @@ class TestSessionActiveOwnPerDevice:
                 assert alpha["session_active"] is True  # Global bleibt global
             await phone_a.close()
             await phone_b.close()
+
+
+# ── W29-G1 (SUB-G, Jäger minimax Fund 1): Reset-Push GEZIELT statt ────────────
+# Broadcast. Vorher: _invalidate_agent_sessions poppte die Session VOR dem
+# Push → das session_id-Routing (B1) fand sie nie → Broadcast an ALLE Geräte:
+# ein UNBETEILIGTES Gerät mit eigener LEBENDER Session desselben Agenten räumte
+# seine E2E-Session ab (agentId-keyed Map + Ungelesen-Sweep) — und der Reset
+# wurde PERSISTENT in jede Gerät-Outbox gespoolt. Jetzt: targets=[device_id]
+# je dead-Session (vor dem Pop materialisiert); ohne device_id = Verwurf.).
+
+
+class TestW29G1TargetedSessionReset:
+    """E2E-Beweis (Flagship, 2 Geräte / 1 Agent): der Reset für devA/sessA
+    erreicht NUR devA — devB behält seine lebende Session und bekommt KEINEN
+    Reset (vorher: Runtime-Proof des Jägers zeigte devB mit Reset-Broadcast)."""
+
+    def test_reset_targets_only_the_affected_device(self, tmp_path, monkeypatch):
+        base = _start(tmp_path, monkeypatch)
+
+        async def scenario():
+            async with aiohttp.ClientSession() as http:
+                phone_a, phone_b, agent_ws = await _connect_devices(
+                    http, base, port=PORT)
+                sess_a = "w29g1-sess-a-0001"
+                sess_b = "w29g1-sess-b-0002"
+                peer_a, _sa = await _handshake(
+                    http, base, agent_ws, phone_a, DEVICE_A, sess_a, "chat-a")
+                peer_b, _sb = await _handshake(
+                    http, base, agent_ws, phone_b, DEVICE_B, sess_b, "chat-b")
+
+                # Adapter meldet NUR sess-b (sess-a gilt agent-seitig als
+                # tot — derselbe Diff-Weg wie der echte Neustart):
+                await agent_ws.send_json({
+                    "type": "agent.sessions", "v": 1, "agent_id": "alpha",
+                    "count": 1, "sessions": [sess_b],
+                    "ts": int(time.time() * 1000)})
+
+                # devA bekommt den Reset GEZIELT (session_id + device_id):
+                reset_a = await _recv_until(
+                    phone_a, "crypto.session_reset", timeout=6)
+                assert reset_a["session_id"] == sess_a
+                assert reset_a["device_id"] == DEVICE_A, (
+                    "Broker-Wahrheit: der Reset trägt das Ziel-Gerät")
+                assert reset_a["reason"] == "agent-session-lost"
+
+                # devB: KEIN Reset (Negativ-Fenster) — die lebende Session
+                # derselben Agenten-Instanz bleibt unberührt:
+                saw_b = False
+                deadline = time.monotonic() + 1.5
+                while time.monotonic() < deadline:
+                    try:
+                        frame = await phone_b.receive_json(timeout=0.4)
+                    except asyncio.TimeoutError:
+                        break
+                    if frame.get("type") == "crypto.session_reset":
+                        saw_b = True
+                        break
+                assert not saw_b, (
+                    "BROADCAST-Rückfall: devB (lebende, gemeldete Session) "
+                    "bekam den Reset für devA/sessA")
+
+                # Broker-Wahrheit: tote Session weg, gemeldete bleibt:
+                import tools.android_relay as relay_mod
+                broker = relay_mod._relay_instance.crypto_sessions
+                assert sess_a not in broker
+                assert sess_b in broker and broker[sess_b]["acked"] is True
+
+                await phone_a.close()
+                await phone_b.close()
+                await agent_ws.close()
+
+        asyncio.run(scenario())

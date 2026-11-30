@@ -901,3 +901,96 @@ class TestW29G4HelloInFlightGrace:
         assert len(state.crypto_sessions) == 9, (
             "inkonsistente Meldung darf NICHTS invalidieren — alle 9 "
             "Sessions (auch die 8 bestätigten, nicht gemeldeten) bleiben")
+
+
+class TestW29G1TargetedResetUnit:
+    """W29-G1 (SUB-G, Jäger minimax Fund 1) — isolierter Runtime-Proof am
+    State: der Reset-Push einer invalidierten Session läuft GEZIELT an das
+    Gerät der Session (targets statt Broadcast). Vorher: die Session war VOR
+    dem Push gepoppt → das session_id-Routing fand sie nie → Broadcast an
+    ALLE Geräte — ein UNBETEILIGTES Gerät räumte seine LEBENDE Session ab
+    (App: cryptoSessions.remove(agentId) + Ungelesen-Sweep) UND der Reset
+    wurde PERSISTENT in JEDE Gerät-Outbox gespoolt."""
+
+    def _state(self):
+        import asyncio
+        from tools.android_relay import _RelayState
+        state = _RelayState(pairing_code="W29G1CD", port=19997)
+        state.broker_lock = asyncio.Lock()
+        return state
+
+    def _fake_device(self, state, device_id):
+        from tools.android_relay import _PhoneSlot
+
+        class _FakeWS:
+            def __init__(self):
+                self.sent = []
+                self.closed = False
+
+            async def send_json(self, frame):
+                self.sent.append(frame)
+
+            def force_close(self):
+                self.closed = True
+
+        ws = _FakeWS()
+        state.devices[device_id] = _PhoneSlot(ws, device_id)
+        return ws
+
+    def _session(self, state, sid, device_id, acked=True):
+        state.crypto_sessions[sid] = {
+            "agent_id": "alpha", "device_id": device_id,
+            "ts": time.time(), "acked": acked,
+        }
+
+    def _report(self, state, count, sessions):
+        import asyncio
+        from tools.android_relay import _handle_agent_sessions
+        asyncio.run(_handle_agent_sessions(
+            state, "alpha",
+            {"type": "agent.sessions", "v": 1, "agent_id": "alpha",
+             "count": count, "sessions": sessions}))
+
+    def test_reset_reaches_only_the_dead_sessions_device(self):
+        """2 Geräte / 1 Agent: Reset für devA/sessA geht NUR an devA —
+        devB (lebende, gemeldete Session) bekommt KEINEN Reset."""
+        state = self._state()
+        fake_a = self._fake_device(state, "dev-a")
+        fake_b = self._fake_device(state, "dev-b")
+        self._session(state, "sess-a", "dev-a")
+        self._session(state, "sess-b", "dev-b")
+        # Adapter meldet NUR sess-b (sess-a ist agent-seitig tot):
+        self._report(state, 1, ["sess-b"])
+        resets_a = [f for f in fake_a.sent if f.get("type") == "crypto.session_reset"]
+        resets_b = [f for f in fake_b.sent if f.get("type") == "crypto.session_reset"]
+        assert len(resets_a) == 1, (
+            f"devA muss den Reset für SEINE tote Session bekommen: {fake_a.sent}")
+        assert resets_a[0]["session_id"] == "sess-a"
+        assert resets_a[0]["device_id"] == "dev-a"
+        assert resets_a[0]["reason"] == "agent-session-lost"
+        assert not resets_b, (
+            f"BROADCAST-Rückfall: devB (lebende Session) bekam den Reset "
+            f"für devA mit: {fake_b.sent}")
+        # Broker-Wahrheit: die tote Session weg, die gemeldete bleibt:
+        assert "sess-a" not in state.crypto_sessions
+        assert "sess-b" in state.crypto_sessions
+
+    def test_reset_without_device_discarded_not_broadcast(self, caplog):
+        """Session OHNE device_id (Legacy-Eintrag): Reset-Push VERWORFEN +
+        Warnung — KEIN Broadcast an alle Geräte (Steuer-Reset ist nie
+        Broadcast-Rahmenwert)."""
+        import logging
+        state = self._state()
+        fake_a = self._fake_device(state, "dev-a")
+        fake_b = self._fake_device(state, "dev-b")
+        self._session(state, "sess-legacy", None)
+        with caplog.at_level(logging.WARNING, logger="android_relay"):
+            self._report(state, 0, [])
+        assert "sess-legacy" not in state.crypto_sessions, (
+            "die invalidierte Session muss aus dem Broker geräumt bleiben")
+        assert not fake_a.sent and not fake_b.sent, (
+            f"ohne Ziel-Gerät darf KEIN Reset an irgendjemanden gehen "
+            f"(Verwurf statt Broadcast): A={fake_a.sent} B={fake_b.sent}")
+        assert any("ohne Ziel-Gerät" in rec.getMessage()
+                   for rec in caplog.records), (
+            "der Verwurf muss sichtbar warnen (Betriebs-Blindheit)")

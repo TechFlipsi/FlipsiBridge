@@ -76,4 +76,73 @@ class SessionResetBehaviorTest {
         // Reason-Wert ist ein verhandeltes Wire-Format, keine freie Zeichenkette.
         assertEquals("agent-session-lost", REASON_AGENT_SESSION_LOST)
     }
+
+    // ═══ W29-G1 (SUB-G): Zustellungs-Guard — nur die EIGENE Session räumen ═══
+
+    @Test
+    fun ownSessionResetGuardAcceptsActiveSessionMatch() {
+        // 2 Geräte / 1 Agent: Reset für DIE eigene aktive Session → behandeln.
+        assertTrue(
+            isOwnSessionReset(
+                frameSessionId = "sess-dev-a-0001",
+                activeSessionId = "sess-dev-a-0001",
+                pendingSessionIds = emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun ownSessionResetGuardAcceptsOwnPendingHandshake() {
+        // Gespoolter Reset für die Session, deren Handshake HIER gerade läuft
+        // (kein Ack gesehen): pending Peer räumen + Neu-Handshake (SIRS-01).
+        assertTrue(
+            isOwnSessionReset(
+                frameSessionId = "sess-dev-b-0002",
+                activeSessionId = null,
+                pendingSessionIds = setOf("sess-dev-b-0002"),
+            ),
+        )
+    }
+
+    @Test
+    fun ownSessionResetGuardRejectsForeignSessionOfSameAgent() {
+        // DER Broadcast-Befund: devB (lebende Session sessB) erhält den Reset
+        // für devA/sessA — die Map ist agentId-keyed, der alte Handler räumte
+        // die EIGENE LEBENDE Session ab + fegte Ungelesene auf „Fehlgeschlagen“.
+        assertFalse(
+            isOwnSessionReset(
+                frameSessionId = "sess-dev-a-0001",
+                activeSessionId = "sess-dev-b-0002",
+                pendingSessionIds = setOf("sess-dev-b-0002"),
+            ),
+        )
+    }
+
+    @Test
+    fun ownSessionResetGuardRejectsUnknownAndBlankFrames() {
+        // Kein aktiver Peer + kein eigener Handshake = der Reset kann dieses
+        // Gerät nicht meinen (frisches Gerät, gespoolter Alt-Frame) —
+        // fail-safe: ignorieren statt „vorsorglich“ räumen.
+        assertFalse(
+            isOwnSessionReset(
+                frameSessionId = "sess-x",
+                activeSessionId = null,
+                pendingSessionIds = emptySet(),
+            ),
+        )
+        assertFalse(
+            isOwnSessionReset(
+                frameSessionId = null,
+                activeSessionId = "sess-dev-a-0001",
+                pendingSessionIds = emptySet(),
+            ),
+        )
+        assertFalse(
+            isOwnSessionReset(
+                frameSessionId = "   ",
+                activeSessionId = "sess-dev-a-0001",
+                pendingSessionIds = emptySet(),
+            ),
+        )
+    }
 }
