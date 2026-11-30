@@ -722,3 +722,68 @@ class TestNackLogCarriesFrameType:
                    and "ehrlicher NACK statt Fallback" in t
                    for t in texts), texts
         assert all("cron-Steuer" not in t for t in texts), texts
+
+
+# ── W29-G5 (SUB-G, Jäger D1/mistral): jobs_truncated am KLARTEXT-Pfad ─────────
+# Der Klartext-Handler _handle_agent_cron_status baute den Phone-Frame NEU und
+# ließ das Flag STILL fallen (grep=0 am ganzen Relay) — der App zeigte ein
+# gekappter Klartext-Stand als „vollständig“ und ihr Kappen-Merker wurde
+# GERAUMT (App-Vertrag: CronStatusRules.jobsTruncated → replaceAgentTruncated).
+# JETZT: strict-bool — NUR ein echtes JSON-true wandert in den Phone-Frame.
+
+
+class TestW29G5CronKlartextTruncated:
+    """Klartext-cron.status: gekappter Stand trägt das Flag an die App."""
+
+    def _two_jobs(self):
+        return [{"name": "Nightly", "status": "planned"},
+                {"name": "Hourly", "status": "running"}]
+
+    def test_truncated_flag_reaches_phone_klartext(self, running_relay):
+        """Echtes JSON-true im Agent-Frame → Flag im rebuilt Phone-Frame
+        (gekappter Klartext-Stand ist an der App nicht mehr „vollständig“)."""
+        import asyncio
+        import aiohttp
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone, agent = await _connect_phone_agent(session, 19955)
+                await agent.send_json({
+                    "type": "cron.status", "v": 1, "agent_id": "alpha",
+                    "jobs": self._two_jobs(), "jobs_truncated": True})
+                frame = await phone.receive_json(timeout=3)
+                assert frame["type"] == "cron.status"
+                assert len(frame["jobs"]) == 2
+                assert frame["jobs_truncated"] is True, (
+                    "Klartext-Verlust: Flag fiel im Relay-Rebuild STILL — "
+                    "die App räumt ihren Kappen-Merker („vollständig“-Lüge)")
+                await phone.close()
+                await agent.close()
+
+        asyncio.run(scenario())
+
+    def test_no_flag_without_truncation_and_strict_bool(self, running_relay):
+        """NIE false im Wire: ohne Flag bleibt das Feld WEG; ein String
+        „true“ (GSON-Koezion-Falle) zählt NICHT — strict-bool wie die App."""
+        import asyncio
+        import aiohttp
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone, agent = await _connect_phone_agent(session, 19955)
+                # 1) vollständig ohne Flag → Feld bleibt weg:
+                await agent.send_json({
+                    "type": "cron.status", "v": 1, "agent_id": "alpha",
+                    "jobs": self._two_jobs()})
+                frame = await phone.receive_json(timeout=3)
+                assert "jobs_truncated" not in frame, frame
+                # 2) String statt echtem true → strict-bool verwirft:
+                await agent.send_json({
+                    "type": "cron.status", "v": 1, "agent_id": "alpha",
+                    "jobs": self._two_jobs(), "jobs_truncated": "true"})
+                frame2 = await phone.receive_json(timeout=3)
+                assert "jobs_truncated" not in frame2, frame2
+                await phone.close()
+                await agent.close()
+
+        asyncio.run(scenario())

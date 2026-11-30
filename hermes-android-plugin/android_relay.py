@@ -6832,6 +6832,17 @@ async def _handle_agent_cron_status(state: _RelayState, agent_id: str,
         "jobs": jobs,
         "ts": int(time.time() * 1000),
     }
+    # W29-G5 (SUB-G, Jäger D1): der Klartext-Pfad baute den Phone-Frame
+    # NEU und ließ jobs_truncated STILL fallen (grep=0 am ganzen Relay) —
+    # ein gekappter Klartext-Stand (Alt-Adapter ohne Session, genau die
+    # Welt, die W29-P0a heilen soll) zeigte der App „vollständig“ und
+    # RÄUMTE ihren Kappen-Merker (App liest das Flag aus dem Frame,
+    # RelayClient → CronStatusRules.replaceAgentTruncated). Vertrags-
+    # Parität zum enc-Pfad (ct bleibt opak, das Flag wirkt im Payload):
+    # strict-bool — NUR ein echtes JSON-true kommt in den Frame (der
+    # Adapter sendet false NIE; Strings/Numbers/Objekte zählen nicht).
+    if data.get("jobs_truncated") is True:
+        frame["jobs_truncated"] = True
     delivered = await _deliver_to_phone(state, frame)
     if not delivered:
         logger.debug("Agent %s: cron.status keine Live-Zustellung (Phone offline)",
