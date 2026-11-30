@@ -4727,10 +4727,15 @@ async def _on_phone_message(state: _RelayState, raw: str,
             # ungeloggt, Rate-Gate bleibt). Sonst stirbt jeder Steuer-Frame
             # ohne request_id in einer type-losen Logzeile und der Journal-
             # grep auf den Frame-Namen ist strukturell taub (25.11.-Stummwurf).
+            # W29-G3 (SUB-G, Jäger F1): der Typname läuft durch _log_id
+            # (SEC-W1 B F-07) — Newlines werden escaped (Log-Forging: ein
+            # WS-authentifiziertes Gerät könnte sonst Journal-Zeilen fälschen)
+            # und überlange Typen auf 64 Zeichen gekappt (bis zu 2 MB × 10/s
+            # Log-Flood sonst). %s bleibt crash-sicher für Nicht-Strings.
             logger.warning(
                 "Phone message missing request_id (type=%s, len=%d) — "
                 "Inhalt nicht geloggt (PII-Regel)",
-                msg_type, len(raw))
+                _log_id(msg_type, 64), len(raw))
         return
 
     async with state.streams_lock:

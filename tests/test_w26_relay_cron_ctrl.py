@@ -619,6 +619,45 @@ class TestMissingRequestIdLog:
                      if "missing request_id" in rec.getMessage())
         assert n_logs == R._AGENT_LIGHT_FRAME_MAX_PER_SECOND, n_logs
 
+    def test_fallback_log_escapes_and_caps_frame_type(self, running_relay,
+                                                      caplog):
+        """W29-G3 (SUB-G, Jäger F1): der Typname am Fallback-Log läuft durch
+        _log_id — Newline-Typen werden ESCAPED (Log-Forging: sonst fälscht
+        ein WS-authentifiziertes Gerät Journal-Zeilen) und ein 2-MB-Typ wird
+        auf 64 Zeichen gekappt (Log-Flood: 2 MB × 10/s sonst)."""
+        import asyncio
+        import logging
+
+        forged = "ok\n2026-11-30 FAKE-WARNUNG\rinjected"
+        huge = "T" * (2 * 1024 * 1024)
+
+        async def scenario(state):
+            await R._on_phone_message(
+                state, json.dumps({"type": forged, "v": 1}), None)
+            await R._on_phone_message(
+                state, json.dumps({"type": huge, "v": 1}), "phone-x")
+
+        with caplog.at_level(logging.WARNING, logger="android_relay"):
+            asyncio.run(scenario(running_relay))
+        texts = [rec.getMessage() for rec in caplog.records
+                 if "missing request_id" in rec.getMessage()]
+        assert texts, "Fallback-Logzeile fehlt komplett"
+        # 1) Newline-Forging: die formatierte Zeile trägt NUR die escaped
+        #    Sequenz — keine echte Newline/CR mehr (Journal-Zeilen-Sicherheit).
+        forged_lines = [t for t in texts if "FAKE-WARNUNG" in t]
+        assert forged_lines, "Newline-Typ wurde gar nicht geloggt"
+        for t in forged_lines:
+            assert "ok\\n2026-11-30 FAKE-WARNUNG\\rinjected" in t, t
+            assert "\n" not in t and "\r" not in t, (
+                f"echte Newline in der Logzeile = Log-Forging: {t!r}")
+        # 2) 2-MB-Typ: gekappt auf exakt 64 Zeichen (keine MB-Zeilen je Frame).
+        huge_lines = [t for t in texts if "(type=" in t and "T" in t]
+        assert huge_lines, "Riesen-Typ wurde gar nicht geloggt"
+        for t in huge_lines:
+            assert t.count("T") == 64, (
+                f"Typ nicht auf 64 gekappt ({t.count('T')} T's): {t[:100]}")
+            assert len(t) < 200, f"Log-Flood-Zeile: {len(t)} Zeichen"
+
 
 # ── W29 (SUB-E F2, RC-3-Diagnose-Taubheit): die NACK-Logzeilen tragen je ───────
 # konkreten Frame-Typ (cron.remove/.pause/.resume/.add) statt dem generischen
