@@ -783,3 +783,74 @@ class TestW29G6StreakAging:
                 "nachladen — die Schwelle räumt den Zähler)")
 
         asyncio.run(scenario())
+
+
+class TestW29G4HelloInFlightGrace:
+    """W29-G4 (SUB-G, Jäger F2/deepseek): der agent.sessions-Diff darf
+    Hello-in-Flight-Sessions NICHT invalidieren — eine UNBESTÄTIGTE
+    Session (hello gespoolt/gesendet, hello_ack noch nicht verarbeitet)
+    kann der Adapter noch gar nicht kennen: der Relay flusht die Agent-
+    Queue beim Reconnect VOR dem Message-Loop, der Connect-Bericht läuft
+    also VOR der hello_ack-Verarbeitung. Grace = nur_acked (In-Flight-
+    Definition), plus Count-vs-Liste-Gate (konsistente Meldung sonst
+    fail-safe ohne Diff)."""
+
+    def _state(self):
+        import asyncio
+        from tools.android_relay import _RelayState
+        state = _RelayState(pairing_code="W29G4CD", port=19998)
+        state.broker_lock = asyncio.Lock()
+        return state
+
+    def _session(self, state, sid, acked, device_id):
+        state.crypto_sessions[sid] = {
+            "agent_id": "alpha", "device_id": device_id,
+            "ts": time.time(), "acked": acked,
+        }
+
+    def _report(self, state, count, sessions):
+        import asyncio
+        from tools.android_relay import _handle_agent_sessions
+        asyncio.run(_handle_agent_sessions(
+            state, "alpha",
+            {"type": "agent.sessions", "v": 1, "agent_id": "alpha",
+             "count": count, "sessions": sessions}))
+
+    def test_inflight_hello_survives_restart_report(self):
+        """Kern-Race: gespoolter hello im Broker (UNBESTÄTIGT), Adapter-
+        Restart-Bericht (count=0) — die alte BESTÄTIGTE Session fliegt
+        (P0a-Kernfall bleibt), die junge in-flight-Session bleibt."""
+        state = self._state()
+        self._session(state, "sess-old-acked", True, "devA")
+        self._session(state, "sess-new-inflight", False, "devB")
+        self._report(state, 0, [])
+        assert "sess-old-acked" not in state.crypto_sessions, (
+            "bestätigte, nicht mehr gemeldete Session muss invalidiert "
+            "bleiben (P0a-Kernfall)")
+        assert "sess-new-inflight" in state.crypto_sessions, (
+            "Hello-in-Flight-Grace verletzt: der Adapter kann die junge "
+            "Session noch nicht kennen — der Diff riss sie beim Reconnect "
+            "STILL (Phone verliert E2E, Handshake-Churn)")
+
+    def test_inflight_survives_partial_report_too(self):
+        """Bericht meldet die BESTÄTIGTE weiter (keep): beide leben —
+        die unbestätigte bleibt trotz fehlender Meldung (Grace)."""
+        state = self._state()
+        self._session(state, "sess-old-acked", True, "devA")
+        self._session(state, "sess-new-inflight", False, "devB")
+        self._report(state, 1, ["sess-old-acked"])
+        assert "sess-old-acked" in state.crypto_sessions
+        assert "sess-new-inflight" in state.crypto_sessions
+
+    def test_inconsistent_count_list_no_diff(self):
+        """Jäger-F2/D3-Gate: count != len(sessions) (gekappte Meldung) →
+        KEIN Diff — Über-Invalidierung ist fail-safe verboten."""
+        state = self._state()
+        for i in range(8):
+            self._session(state, f"sess-{i:02d}", True, f"dev{i}")
+        self._session(state, "sess-08", False, "dev8")
+        # count=9, aber nur 8 IDs gemeldet (D3-Report-Kappungs-Welt):
+        self._report(state, 9, [f"sess-{i:02d}" for i in range(8)])
+        assert len(state.crypto_sessions) == 9, (
+            "inkonsistente Meldung darf NICHTS invalidieren — alle 9 "
+            "Sessions (auch die 8 bestätigten, nicht gemeldeten) bleiben")

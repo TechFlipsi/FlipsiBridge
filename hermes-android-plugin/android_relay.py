@@ -3380,7 +3380,8 @@ async def _note_plaintext_downgrade_drop(state: _RelayState, agent_id: str,
 
 async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
                                      keep: frozenset = frozenset(),
-                                     origin: str = "") -> list:
+                                     origin: str = "",
+                                     only_acked: bool = False) -> list:
     """W29 P-0a: agent-seitig tote E2E-Sessions des Agenten invalidieren
     (Relay-Broker + Replay-Tracking räumen = Phone-Session-State) UND
     aktiven Reset-Push an die Phones: crypto.session_reset mit reason
@@ -3392,7 +3393,20 @@ async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
     invalidierten (session_id, entry)-Paare. Parität zum Agent-Vertrag
     (_handle_agent_session_reset): Cleartext ist bis zur nächsten hello
     erlaubt (SIRS-01), der Downgrade-Guard öffnet mit der Invalidierung.
-    """
+
+    W29-G4 (SUB-G, Jäger F2): Hello-in-Flight-Grace — der agent.sessions-
+    Diff ruft mit only_acked=True: NUR bestätigte Sessions (hello_ack vom
+    Agenten gesehen = der Adapter hat sie verarbeitet) gelten als
+    „der Adapter konnte sie kennen“; UNBESTÄTIGTE Einträge (hello in
+    flight / gespoolt, der Flush liefert es beim Reconnect VOR dem
+    Message-Loop) bleiben unberührt — sonst riss der Diff die frische
+    Session beim Adapter-Reconnect (Bericht läuft vor der hello_ack-
+    Verarbeitung), das Phone verlor die junge E2E-Session still und
+    re-hellte (Handshake-Churn). Die Grace-Schärfe „acked“ ist die
+    exakte In-Flight-Definition — robuster als eine Wanduhr-Differenz
+    (entry.ts = Anlegezeitpunkt bleibt am Eintrag dokumentiert).
+    Der Streak-/Reset-Pfad bleibt only_acked=False (Voll-Invalidierung
+    beabsichtigt: der Streak IST das Verlust-Signal)."""
     async with state.broker_lock:
         _prune_crypto_sessions(state)
         dead = []
@@ -3400,6 +3414,8 @@ async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
             if not isinstance(entry, dict) or entry.get("agent_id") != agent_id:
                 continue
             if sid in keep:
+                continue
+            if only_acked and not entry.get("acked"):
                 continue
             dead.append((sid, entry))
             state.crypto_sessions.pop(sid, None)
@@ -6026,8 +6042,21 @@ async def _handle_agent_sessions(state: _RelayState, agent_id: str,
             "Agent %s: agent.sessions ohne session-IDs (count=%d) — kein "
             "Diff möglich, Session bleibt unberührt", agent_id, count)
         return
+    # W29-G4 (SUB-G, Jäger F2/D3): Count-vs-Liste-Konsistenz — eine
+    # gekappte/inkonsistente Meldung (count != len(reported), z.B. eine
+    # künftige Report-Kappung oder ein korrumpierter Frame) würde den
+    # Diff ÜBER-invalidieren: Sessions, die der Adapter lebt hält,
+    # flögen aus dem Broker. Fail-safe Parität zum count>0-ohne-IDs-Fall:
+    # KEIN Diff, alle Sessions bleiben unberührt.
+    if count != len(reported):
+        logger.info(
+            "Agent %s: agent.sessions inkonsistent (count=%d, %d IDs) — "
+            "kein Diff möglich, Session bleibt unberührt (fail-safe)",
+            agent_id, count, len(reported))
+        return
     invalidated = await _invalidate_agent_sessions(
         state, agent_id, keep=frozenset(reported),
+        only_acked=True,
         origin="agent.sessions-Meldung" if reported
         else "agent.sessions-Meldung (Restart, count=0)")
     if invalidated:
