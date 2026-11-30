@@ -1103,3 +1103,136 @@ class TestW29G9DeliverSendTimeout:
             "verhungern lassen")
         assert neighbor.closed is False
         assert stuck.closed is True, "der Stecker selbst wird geschlossen"
+
+
+class TestW29B1FlushPhoneOutboxSendTimeout:
+    """W29-B1 (Jäger W29-B1, PRE-EXISTING — bewusst GEFIXT): _flush_phone_outbox
+    sendete UN GEBUNDEN unter dem broker_lock — der DRITTE HoL-Weg am selben
+    Lock (Replay-Fix d138a76 band den Session-Broker, G9/_deliver_locked die
+    Live-Delivery, der Flush-Loop blieb offen). Jetzt: wait_for
+    (_PHONE_DELIVER_SEND_TIMEOUT_S, Parität zum Live-Pfad) + force_close +
+    Rest INKLUSIVE des aktuellen Frames zurück in die Queue (Queue-Verbatim,
+    kein Spool-Verlust — Zustellung über den Reconnect-Flush)."""
+
+    def _state(self):
+        import asyncio
+        from tools.android_relay import _RelayState
+        state = _RelayState(pairing_code="W29B1CD", port=19997)
+        state.broker_lock = asyncio.Lock()
+        return state
+
+    @staticmethod
+    def _stuck_ws_cls():
+        import asyncio
+
+        class _StuckWS:
+            def __init__(self):
+                self.sent = []
+                self.force_closed = 0
+                self.closed = False
+                self.stuck_after = 0  # 0 = sofort steckend; N = erst ab N+1. Send
+
+            async def send_json(self, frame):
+                if self.stuck_after == 0 or len(self.sent) >= self.stuck_after:
+                    # steckender Socket: druckt NIE (Volldruck-Verstopfung) —
+                    # der Frame ist danach NIE 'rausgegangen'.
+                    await asyncio.sleep(3600)
+                self.sent.append(frame)
+
+            def force_close(self):
+                self.force_closed += 1
+                self.closed = True
+
+        return _StuckWS
+
+    def _seed(self, state, device_id=None, n=3):
+        from tools import android_relay as relay
+        bucket = (relay._device_bucket(state, device_id)
+                  if device_id is not None else state.fallback_outbox)
+        for i in range(n):
+            bucket.append((time.time(), {
+                "type": "chat.event.enc", "v": 1, "msg_id": f"m{i}"}))
+        return bucket
+
+    def _slot(self, state, device_id, ws):
+        from tools.android_relay import _PhoneSlot
+        state.devices[device_id] = _PhoneSlot(ws, device_id)
+
+    def test_stuck_socket_times_out_force_close_queue_verbatim(self, monkeypatch):
+        import asyncio
+        from tools import android_relay as relay
+        monkeypatch.setattr(relay, "_PHONE_DELIVER_SEND_TIMEOUT_S", 0.05)
+        state = self._state()
+        ws = self._stuck_ws_cls()()
+        self._slot(state, "dev-stuck", ws)
+        self._seed(state, "dev-stuck", n=3)
+
+        started = time.monotonic()
+        asyncio.run(relay._flush_phone_outbox(state, "dev-stuck"))
+        elapsed = time.monotonic() - started
+        assert elapsed < 2.0, (
+            f"steckender Socket blockierte den Flush {elapsed:.1f}s — "
+            "HoL am broker_lock (vor dem Fix: unbegrenzt)")
+        assert ws.force_closed == 1 and ws.closed, (
+            "Timeout MUSS den steckenden Socket force-closen (fail-secure)")
+        # Queue-Verbatim: Rest INKLUSIVE des aktuellen Frames bleibt, FIFO-
+        # Reihenfolge erhalten (Spool-Verlust ausgeschlossen).
+        bucket = state.device_outbox.get("dev-stuck")
+        assert [msg for _ts, msg in bucket] == [
+            {"type": "chat.event.enc", "v": 1, "msg_id": "m0"},
+            {"type": "chat.event.enc", "v": 1, "msg_id": "m1"},
+            {"type": "chat.event.enc", "v": 1, "msg_id": "m2"},
+        ], f"gespoolte Frames verloren/re-sortiert: {bucket}"
+
+    def test_live_prefix_drains_timeout_requeues_current_and_rest(
+            self, monkeypatch):
+        import asyncio
+        from tools import android_relay as relay
+        monkeypatch.setattr(relay, "_PHONE_DELIVER_SEND_TIMEOUT_S", 0.05)
+        state = self._state()
+        ws = self._stuck_ws_cls()()  # m0 läuft, ab m1 steckend
+        ws.stuck_after = 1
+        self._slot(state, "dev-stuck", ws)
+        self._seed(state, "dev-stuck", n=3)
+
+        asyncio.run(relay._flush_phone_outbox(state, "dev-stuck"))
+        assert [msg for msg in ws.sent if msg.get("msg_id")] == [
+            {"type": "chat.event.enc", "v": 1, "msg_id": "m0"}], (
+            "nur das Live-Front darf rausgehen")
+        assert ws.force_closed == 1, "steckender Socket wird force-closed"
+        bucket = state.device_outbox.get("dev-stuck")
+        assert [msg.get("msg_id") for _ts, msg in bucket] == ["m1", "m2"], (
+            "Timeout-Zweig muss INKLUSIVE des aktuellen Frames (m1) und den "
+            "Rest (m2) zurücklegen — FIFO erhalten")
+
+    def test_fallback_bucket_path_same_binding(self, monkeypatch):
+        """Parität: der Fallback-Bucket-Weg (device_id=None, state.phone_ws)
+        trägt denselben Timeout + Re-Queue-Verbatim."""
+        import asyncio
+        from tools import android_relay as relay
+        monkeypatch.setattr(relay, "_PHONE_DELIVER_SEND_TIMEOUT_S", 0.05)
+        state = self._state()
+        ws = self._stuck_ws_cls()()
+        state.phone_ws = ws
+        self._seed(state, device_id=None, n=2)
+
+        started = time.monotonic()
+        asyncio.run(relay._flush_phone_outbox(state))
+        elapsed = time.monotonic() - started
+        assert elapsed < 2.0, "Fallback-Weg: unbegrenztes Await nach dem Fix"
+        assert ws.force_closed == 1 and ws.closed
+        remaining = [msg.get("msg_id") for _ts, msg in state.fallback_outbox]
+        assert remaining == ["m0", "m1"], (
+            f"Fallback-Verbatim: beide Frames bleiben gespoolt, got {remaining}")
+
+    def test_flush_send_source_is_bound(self):
+        """Statischer Spiegel-Beweis: der Flush-Loop ruft NOCH immer den ts-
+        Refresh UND ist jetzt wait_for-gebunden an _PHONE_DELIVER_SEND_TIMEOUT_S."""
+        import inspect
+        from tools import android_relay as relay
+        src = inspect.getsource(relay._flush_phone_outbox)
+        assert "_refresh_enc_frame_ts" in src, "ts-Refresh bleibt (J3)"
+        assert "asyncio.wait_for" in src, "Send ist wait_for-gebunden (B1)"
+        assert "_PHONE_DELIVER_SEND_TIMEOUT_S" in src, (
+            "Parität zum Live-Pfad: derselbe Timeout-Horizont")
+        assert "force_close" in src, "Timeout → force_close (fail-secure)"

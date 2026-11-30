@@ -2662,6 +2662,9 @@ _AGENT_REPLAY_SEND_TIMEOUT_S = 2.0
 # Mobil-Netz-Reserve, weit jenseits jeder echten Zustellung; ein Consumer,
 # der 5 s lang nicht druckt, ist als Socket tot (fail-secure: force_close,
 # der Outbox-Eintrag bleibt = Spool-Verlust ausgeschlossen).
+# W29-B1: der Spool-Flush (_flush_phone_outbox, Agent→App) trägt denselben
+# Horizont — alle DREI Send-Awaits am broker_lock (Session-Broker d138a76,
+# Live-Delivery G9, Spool-Flush) sind jetzt wait_for-gebunden.
 _PHONE_DELIVER_SEND_TIMEOUT_S = 5.0
 # W4-FIX-JAG2 (S6): chat_status-Cap — die 24-h-Retention (_prune_chat_status)
 # hilft nicht gegen einen Flood FRISCHER msg_ids binnen der Retention (RAM-
@@ -8447,6 +8450,13 @@ async def _flush_phone_outbox(state: _RelayState,
 
     SEC-W1 W1C-1: Flush läuft komplett unter broker_lock — Deliver und Flush
     können dasselbe Frame nicht mehr doppelt senden.
+
+    W29-B1: JE Send im Flush-Loop ist wait_for-gebunden
+    (_PHONE_DELIVER_SEND_TIMEOUT_S, Parität zum Live-Pfad _deliver_locked und
+    zum Replay-Pfad d138a76) — der ungebundene Await wäre der dritte HoL-Weg
+    am broker_lock. Timeout → force_close des steckenden Sockets (fail-
+    secure, Reconnect-Welt) + Rest INKLUSIVE des aktuellen Frames zurück in
+    die Queue (kein Spool-Verlust).
     """
     async with state.broker_lock:
         if device_id is not None:
@@ -8474,7 +8484,32 @@ async def _flush_phone_outbox(state: _RelayState,
                 # JÄGER J3: enc-Spool-Frames bekommen beim Flush eine frische
                 # ts — sonst verwirft das Phone (PhoneCryptoPeer.decryptFrame)
                 # alles >10 min STILL, obwohl der Chip 'delivered' sagt.
-                await ws.send_json(_refresh_enc_frame_ts(message))
+                #
+                # W29-B1 (Jäger W29-B1): Send MIT Timeout-Horizont (Parität
+                # zum Live-Pfad G9/_deliver_locked und zum Replay-Pfad
+                # d138a76) — der UNGEBUNDENE send_json-Await war der DRITTE
+                # HoL-Weg am selben broker_lock (Session-Broker, Live-
+                # Delivery und Spool-Flush).
+                await asyncio.wait_for(
+                    ws.send_json(_refresh_enc_frame_ts(message)),
+                    _PHONE_DELIVER_SEND_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                rest = pending[index:]
+                # Rest VORNE wieder einreihen (FIFO-Reihenfolge erhalten) —
+                # INKLUSIVE des aktuellen Frames (Queue-Verbatim, kein Spool-
+                # Verlust; Zustellung über den Reconnect-Flush).
+                queue.extendleft(reversed(rest))
+                logger.warning(
+                    "Phone-Spool-Auslieferung an Gerät %s über %.1f-s-Send-"
+                    "Timeout — steckender Socket force-closed, %d Frame(s) "
+                    "bleiben gespoolt (Broker-Verband bleibt frei)",
+                    _mask_id(device_id) if device_id is not None else "<fallback>",
+                    _PHONE_DELIVER_SEND_TIMEOUT_S, len(rest))
+                try:
+                    ws.force_close()
+                except Exception:
+                    pass
+                return
             except Exception as exc:
                 rest = pending[index:]
                 # Rest VORNE wieder einreihen (FIFO-Reihenfolge erhalten).
