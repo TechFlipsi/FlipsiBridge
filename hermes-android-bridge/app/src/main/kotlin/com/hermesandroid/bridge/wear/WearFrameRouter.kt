@@ -1,0 +1,60 @@
+package com.hermesandroid.bridge.wear
+
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.hermesandroid.bridge.wearcontract.W2PPlaybackRequest
+import com.hermesandroid.bridge.wearcontract.W2PReadUp
+import com.hermesandroid.bridge.wearcontract.W2PTextSend
+import com.hermesandroid.bridge.wearcontract.W2PVoiceSend
+
+/**
+ * W30 M1 (Lane P) — Gson-Frame-Router der Handy-Seite (Karte §10: „kleiner
+ * Frame-Router (Pattern when(frametype) analog RelayClient)“; Design-SSOT §2).
+ *
+ * :wearcontract bleibt serialisierungs-frei (Karte §5): JE App ein Gson —
+ * hier genau EIN [Gson]-Default; Gson serialisiert/deserialisiert über die
+ * Feldnamen der data classes = die VERBINDLICHEN Contract-Feldnamen
+ * (clientMsgId/serverMsgId/hashBase64/…) reisen EXAKT so im JSON.
+ *
+ * Diskriminator ist das Feld `type` (je Frame TYPE-Konstante des Contractes);
+ * ankommende Typen sind NUR die W2P-Frames (Uhr→Handy) — P2W-Frames und
+ * Fremd-Typen der Handy-Seite verworfen (null), kein Doppel-Verband.
+ */
+object WearFrameRouter {
+
+    private const val FIELD_TYPE = "type"
+
+    private val gson = Gson()
+
+    /** Serialisiert einen P2W-Frame (Phone→Watch) in den Contract-JSON. */
+    fun toJson(frame: Any): String = gson.toJson(frame)
+
+    /**
+     * Dekodiert einen ankommenden JSON-Frame (Watch→Phone): die geparste
+     * W2P-Data-Class; null = unbekannter/kaputter Frame (Aufrufer loggt
+     * ehrlich und verwirft — KEINE Exception-Kette am Empfangs-Pfad).
+     */
+    fun fromJson(json: String): Any? {
+        val obj = parseObject(json) ?: return null
+        val type = runCatching { obj.get(FIELD_TYPE)?.takeIf { it.isJsonPrimitive }?.asString }
+            .getOrNull() ?: return null
+        return when (type) {
+            W2PTextSend.TYPE -> gsonParse(obj, W2PTextSend::class.java)
+            W2PVoiceSend.TYPE -> gsonParse(obj, W2PVoiceSend::class.java)
+            W2PPlaybackRequest.TYPE -> gsonParse(obj, W2PPlaybackRequest::class.java)
+            W2PReadUp.TYPE -> gsonParse(obj, W2PReadUp::class.java)
+            else -> null
+        }
+    }
+
+    private fun parseObject(json: String): JsonObject? =
+        runCatching { JsonParser.parseString(json) }
+            .getOrNull()
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject
+
+    /** Gson-Nachbau je Frame-Typ; null = verworfen (Feld-Fehler/Typ-Bruch). */
+    private fun <T> gsonParse(obj: JsonObject, clazz: Class<T>): T? =
+        runCatching { gson.fromJson(obj, clazz) }.getOrNull()
+}

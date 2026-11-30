@@ -149,6 +149,33 @@ sealed class PinChangeResult {
 }
 
 /**
+ * W30 M1 (Lane P): Weiche Material-Quelle für den Uhr-PIN-Spiegel
+ * (Design-SSOT §2, P2WPinConfig; Karte §4/§10 — offener Punkt „PIN-Export
+ * unversiegelt"). Die Implementierung ist [AppLockManager.exportForWear] —
+ * die Wear-Sync-Engine konsumiert sie PIN-agnostisch: KEINE Klartext-PIN,
+ * KEIN Keystore-Berührungspunkt jenseits dieser Methode, KEINE neue
+ * Persistenz (das Material reist aus dem bestehenden Prefs+Keystore-Verband).
+ */
+interface WearPinMaterialSource {
+    /** Material fürs P2WPinConfig-Frame; null = kein nutzbares Material (fail-soft). */
+    fun exportForWear(): WearPinMaterial?
+}
+
+/**
+ * Verifikations-Material für den LOAKLEN Uhr-Verifizier-Pfad (Contract §2 —
+ * die Uhr verifiziert PIN-Eingaben LOAKAL mit derselben PBKDF2-Parametrierung
+ * wie der Handy-AppLock): entsiegelter PBKDF2-Hash + Salt (beide Base64
+ * RFC 4648 standard) + Iterationszahl. NIEMALS die Klartext-PIN. active=false
+ * = keine Sperre eingerichtet (Material leer).
+ */
+data class WearPinMaterial(
+    val active: Boolean,
+    val hashBase64: String?,
+    val saltBase64: String?,
+    val iterations: Int,
+)
+
+/**
  * Manager der App-Sperre. Produktionszugriff: [init] + [get]; Tests injizieren
  * prefs/engine/clock/iterations direkt über den Konstruktor.
  */
@@ -157,7 +184,7 @@ class AppLockManager internal constructor(
     private val crypto: LockCryptoEngine,
     private val clock: () -> Long,
     private val iterations: Int = PBKDF2_ITERATIONS,
-) {
+) : WearPinMaterialSource {
 
     // ── PIN-Verwaltung ─────────────────────────────────────────────────────
 
@@ -182,6 +209,7 @@ class AppLockManager internal constructor(
             .putInt(KEY_LOCKOUT_LEVEL, 0)
             .remove(KEY_LOCKOUT_UNTIL)
             .apply()
+        bumpPinEpoch() // W30 M1: Material geändert → Uhr-Spiegel (P2WPinConfig) aktualisieren
         return PinChangeResult.Ok
     }
 
@@ -209,7 +237,56 @@ class AppLockManager internal constructor(
             .apply()
         unlocked = false
         _gateVisible.value = false
+        bumpPinEpoch() // W30 M1: Material entfernt → Uhr-Spiegel (inaktiv) aktualisieren
         return true
+    }
+
+    // ── W30 M1 (Lane P): Wear-PIN-Spiegel (P2WPinConfig) ────────────────────
+
+    private val _pinEpoch = MutableStateFlow(0)
+
+    /**
+     * Inkrement je Änderung des PIN-Verifikations-Materials (setPin /
+     * clearPin / migrateLegacyHash) — die Wear-Sync-Engine spiegelt ein
+     * frisches P2WPinConfig je Sprung (Design-SSOT §2: „bei Änderung +
+     * Connect“). Start-0-Wert = kein Änderungs-Ereignis (der Start-Spiegel
+     * geht über den Transport-Connect).
+     */
+    val pinEpoch: StateFlow<Int> = _pinEpoch.asStateFlow()
+
+    private fun bumpPinEpoch() {
+        _pinEpoch.value = _pinEpoch.value + 1
+    }
+
+    /**
+     * W30 M1 (Lane P) — PIN-Export für den Uhr-Spiegel (Design-SSOT §2,
+     * P2WPinConfig, Karte §4/§10): ENTSIEGELTER PBKDF2-Hash + Salt + die zum
+     * Titel passende Iterationszahl — NIE die Klartext-PIN und NIE der
+     * versiegelte Blob (die Uhr verifiziert LOAKAL mit denselben Parametern
+     * im PinVerifyRules-Verband). Entiegelung läuft INNERHALB der bestehenden
+     * storedHash-Logik (AES/GCM-Wrapper, AndroidKeystoreEngine); keine neue
+     * Persistenz. Fail-soft: Keystore-Verband kaputt (unseal → null) oder
+     * fehlender Salt → null — der Sync-Spiegel sendet dann KEINEN halben
+     * Titel. Base64 = RFC 4648 standard (mit +/ und Padding) — dieselbe
+     * Dekodier-Variante wie [com.hermesandroid.bridge.wearcontract.PinVerifyRules.isBase64].
+     */
+    override fun exportForWear(): WearPinMaterial? {
+        if (!isPinSet()) {
+            return WearPinMaterial(active = false, hashBase64 = null, saltBase64 = null, iterations = 0)
+        }
+        val hash = runCatching { storedHash() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        val saltBase64 = runCatching { prefs.getString(KEY_SALT, null) }
+            .getOrNull()
+            ?.takeIf { !it.isNullOrBlank() }
+            ?: return null
+        val iterationsUsed = runCatching { prefs.getInt(KEY_ITERATIONS, PBKDF2_ITERATIONS) }
+            .getOrDefault(PBKDF2_ITERATIONS)
+        return WearPinMaterial(
+            active = true,
+            hashBase64 = Base64.getEncoder().encodeToString(hash),
+            saltBase64 = saltBase64,
+            iterations = iterationsUsed,
+        )
     }
 
     // ── Verifikation + Rate-Limit ──────────────────────────────────────────
@@ -436,6 +513,7 @@ class AppLockManager internal constructor(
             .putString(KEY_SALT, Base64.getEncoder().encodeToString(salt))
             .putInt(KEY_ITERATIONS, PBKDF2_ITERATIONS)
             .apply()
+        bumpPinEpoch() // W30 M1: Material (frischer Salt/Hash) geändert → Uhr-Spiegel aktualisieren
     }
 
     companion object {

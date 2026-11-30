@@ -41,6 +41,10 @@ class BridgeApplication : Application() {
         // hält KEINE Activity-Referenz (Leak-Fix R11).
         com.hermesandroid.bridge.ui.BridgeStatus.init()
         RelayClient.autoConnect()
+        // W30 M1 (Lane P): Wear-Sync-Engine (Mitgelt-Modus) — Snapshot/Delta/
+        // PIN-Spiegel + Transporte (DataLayer/Tcp-Drill). Fail-soft wie der
+        // AssistantBubbleService-Zweig: ein Wear-Fehler hält den App-Start nie.
+        runCatching { com.hermesandroid.bridge.wear.WearSyncEngine.start(applicationContext) }
         // W16 (Fixliste-Punkt 26): Update-Check beim App-Start (kein Download/
         // Install mehr — nur Info-Push; intern 24h-Fenster + Dedupe je Version).
         com.hermesandroid.bridge.files.UpdateCheck.afterAppStart(this)
