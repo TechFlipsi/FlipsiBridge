@@ -1,6 +1,7 @@
 package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
+import com.hermesandroid.bridge.ui.dashboard.DashboardRules
 
 /**
  * W29-App (SUB-F): Regeln des cron.status-Kappen-Verbands — rein,
@@ -60,6 +61,23 @@ object CronStatusRules {
         }
         return next
     }
+
+    /**
+     * W29-G2 (SUB-G, ehrlicher App-Truncation-Marker): ODER-Verknüpfung
+     * jeder Kappungs-Ursache — Adapter-Flag ([jobsTruncated] am Frame/ct)
+     * ODER die EIGENE App-Kappung (jobs > [DashboardRules.CRON_ROW_CAP]:
+     * die App speichert ALLE Frame-Zeilen, zeigt aber gedeckelt). Vorher
+     * zeigte die App Zeilen 17..32 still OHNE Hinweis, wenn das Adapter-
+     * Flag fehlte (Adapter-Cap 32 > App-Anzeige-Cap 16 = Cross-Layer-Lücke).
+     * Nur die ANGEZEIGTEN Zeilen zählen für die „mehr da“-Aussage: ein
+     * Frame mit jobs > Cap erzeugt IMMER den Merker (die Zahl der Kappung
+     * ist wie beim Adapter KEIN Inhalt — nur das DASS).
+     */
+    fun effectiveTruncated(
+        frameFlag: Boolean,
+        jobsSize: Int,
+        cap: Int = DashboardRules.CRON_ROW_CAP,
+    ): Boolean = frameFlag || jobsSize > cap
 
     /**
      * W29 (SUB-F, F6): Ausgang der cron-Steuer-Verben

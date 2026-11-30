@@ -4700,9 +4700,13 @@ object RelayClient {
         // W29 (SUB-F): jobs_truncated strikt lesen + je Agent persistieren
         // (TRUE = Merker, Abwesenheit = Merker weg — REPLACE in derselben
         // Faser wie replaceAgentJobs; CronStatusRules.jobsTruncated).
+        // W29-G2: ODER-Verknüpfung mit der EIGENEN App-Kappung — auch ohne
+        // Adapter-Flag heißt jobs > CRON_ROW_CAP ehrlich „Weitere Jobs
+        // vorhanden“ (Cross-Layer-Lücke: Adapter-Cap 32, App zeigte 16).
         _cronTruncatedAgents.value = CronStatusRules.replaceAgentTruncated(
             _cronTruncatedAgents.value, agentKey,
-            CronStatusRules.jobsTruncated(json),
+            CronStatusRules.effectiveTruncated(
+                CronStatusRules.jobsTruncated(json), jobs.size),
         )
         _cronJobs.value = CronScreenRules.flattenJobs(_cronJobsByAgent.value)
         // W23-11-App (TEIL 2): frischer Stand räumt Warten-Merker erledigter
@@ -4751,9 +4755,12 @@ object RelayClient {
         // W29 (SUB-F): das Flag wirkt je ct-Payload (AAD-unabhängig,
         // Backend-Vertrag W29) — DIESELBE Faser wie der Klartext-Pfad
         // (Träger = der Agent der Session).
+        // W29-G2: ODER-Verknüpfung mit der EIGENEN App-Kappung (s. Klartext-
+        // Pfad): jobs > CRON_ROW_CAP erzeugt den Merker auch ohne Flag.
         _cronTruncatedAgents.value = CronStatusRules.replaceAgentTruncated(
             _cronTruncatedAgents.value, agentId,
-            CronStatusRules.jobsTruncated(payload),
+            CronStatusRules.effectiveTruncated(
+                CronStatusRules.jobsTruncated(payload), jobs.size),
         )
         _cronJobs.value = CronScreenRules.flattenJobs(_cronJobsByAgent.value)
         // W23-11-App (TEIL 2): dieselbe Warten-Räumung wie der Klartext-Pfad.

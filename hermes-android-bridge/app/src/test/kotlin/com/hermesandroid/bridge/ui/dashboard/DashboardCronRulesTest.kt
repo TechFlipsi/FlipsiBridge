@@ -160,12 +160,61 @@ class DashboardCronRulesTest {
     }
 
     @Test
-    fun rowsAreCappedAtSixteen() {
+    fun rowsRespectAdapterParityCap() {
+        // W29-G2: der App-Cap folgt dem Adapter-Frame-Cap (32, Parität
+        // _CRON_STATUS_JOBS_MAX) — 30 Jobs sind ALLE sichtbar (vorher schnitt
+        // der 16er-App-Cap 14 Zeilen STILL ab).
         val jobs = (1..30).map {
             DashboardRules.CronJobItem(
                 "Job-$it", DashboardRules.CronJobState.PLANNED, t0 + it * MIN)
         }
-        assertEquals(16, DashboardRules.cronSortedRows(jobs, t0).size)
+        assertEquals(30, DashboardRules.cronSortedRows(jobs, t0).size)
+        // >32: gekappt auf exakt CRON_ROW_CAP (der Merker dazu lebt in
+        // CronStatusRules.effectiveTruncated, s. CronStatusRulesTest).
+        val big = (1..40).map {
+            DashboardRules.CronJobItem(
+                "Big-$it", DashboardRules.CronJobState.PLANNED, t0 + it * MIN)
+        }
+        assertEquals(DashboardRules.CRON_ROW_CAP, DashboardRules.cronSortedRows(big, t0).size)
+    }
+
+    @Test
+    fun liveReality24JobsAllVisible() {
+        // Der W29-Realfall: der Live-Store hielt 24 Jobs — vorher zeigte die
+        // App 16 (8 unsichtbar, nicht steuerbar), JETZT alle 24.
+        val jobs = (1..24).map {
+            DashboardRules.CronJobItem(
+                "Live-$it", DashboardRules.CronJobState.PLANNED, t0 + it * MIN)
+        }
+        val rows = DashboardRules.cronSortedRows(jobs, t0)
+        assertEquals(24, rows.size)
+        assertEquals(24, DashboardRules.cronVisibleCount(jobs))
+    }
+
+    // ── cronVisibleCount (W29-G2 Zähler-Parität) ─────────────────────────────
+
+    @Test
+    fun visibleCountMatchesDisplayedRowsNotStored() {
+        // Der Zähler-Widerspruch (Dashboard zeigte 24 = gespeicherte, der
+        // CronScreen-Gruppenkopf 16 = angezeigte): BEIDE zählen jetzt die
+        // Sicht-Zeilen über EINE Faser.
+        val stored = (1..24).map {
+            DashboardRules.CronJobItem(
+                "Job-$it", DashboardRules.CronJobState.PLANNED, t0 + it * MIN)
+        }
+        assertEquals(
+            DashboardRules.cronVisibleCount(stored),
+            DashboardRules.cronSortedRows(stored, t0).size,
+        )
+        val big = (1..40).map {
+            DashboardRules.CronJobItem(
+                "Job-$it", DashboardRules.CronJobState.PLANNED, t0 + it * MIN)
+        }
+        assertEquals(
+            DashboardRules.cronVisibleCount(big),
+            DashboardRules.cronSortedRows(big, t0).size,
+        )
+        assertEquals(DashboardRules.CRON_ROW_CAP, DashboardRules.cronVisibleCount(big))
     }
 
     // ── cronCardVisible (Leerzustand-Gate, W19-Muster) ────────────────────────

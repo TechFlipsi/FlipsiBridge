@@ -218,7 +218,10 @@ fun DashboardScreen(
                         e2eActive = e2eSessions.containsKey(entry.agentId),
                         // W26: Cron-Zähler je agent_id + Cap-Anzeige je
                         // agent.info + der Sprung in den Agent-Kontext.
-                        cronCount = cronJobsByAgent[entry.agentId].orEmpty().size,
+                        // W29-G2: Zähler = ANGEZEIGTE Zeilen (Parität zum
+                        // CronScreen-Gruppenkopf, vorher gespeicherte).
+                        cronCount = DashboardRules.cronVisibleCount(
+                            cronJobsByAgent[entry.agentId].orEmpty()),
                         managesCron = AgentInfoRules.managesCron(agentCaps[entry.agentId]?.caps),
                         nowMs = nowMs,
                         onOpen = { onOpenAgentChat(entry.agentId) },
@@ -278,7 +281,10 @@ fun DashboardScreen(
                         e2eActive = e2eSessions.containsKey(entry.agentId),
                         // W26: Cron-Zähler je agent_id + Cap-Anzeige je
                         // agent.info + der Sprung in den Agent-Kontext.
-                        cronCount = cronJobsByAgent[entry.agentId].orEmpty().size,
+                        // W29-G2: Zähler = ANGEZEIGTE Zeilen (Parität zum
+                        // CronScreen-Gruppenkopf, vorher gespeicherte).
+                        cronCount = DashboardRules.cronVisibleCount(
+                            cronJobsByAgent[entry.agentId].orEmpty()),
                         managesCron = AgentInfoRules.managesCron(agentCaps[entry.agentId]?.caps),
                         nowMs = nowMs,
                         onOpen = { onOpenAgentChat(entry.agentId) },

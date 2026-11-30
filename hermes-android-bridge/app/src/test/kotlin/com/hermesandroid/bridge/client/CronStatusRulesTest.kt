@@ -1,6 +1,7 @@
 package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
+import com.hermesandroid.bridge.ui.dashboard.DashboardRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -78,5 +79,37 @@ class CronStatusRulesTest {
     @Test fun `leerer Träger (Fallback-Gruppen-Eimer) ist erlaubter Merker`() {
         val next = CronStatusRules.replaceAgentTruncated(emptySet(), "", true)
         assertEquals(setOf(""), next)
+    }
+
+    // ── effectiveTruncated (W29-G2, ODER-Verknüpfung je Kappungs-Ursache) ────
+
+    @Test fun `Adapter-Flag allein markiert ehrlich`() =
+        assertTrue(CronStatusRules.effectiveTruncated(frameFlag = true, jobsSize = 5))
+
+    @Test fun `App-Kappung allein markiert ehrlich (Cross-Layer-Lücke zu)`() {
+        // DER Fund: Adapter sendet 40 (Cap-Flag erst oberhalb 32 am ADAPTER-
+        // Store), die APP kappt die Anzeige — vorher blieb der Hinweis aus.
+        assertTrue(CronStatusRules.effectiveTruncated(frameFlag = false, jobsSize = 33))
+    }
+
+    @Test fun `24-Job-Realfall bleibt ohne Merker (alles sichtbar)`() =
+        assertFalse(CronStatusRules.effectiveTruncated(frameFlag = false, jobsSize = 24))
+
+    @Test fun `Grenzfall exakt Cap bleibt ohne Merker`() =
+        assertFalse(CronStatusRules.effectiveTruncated(frameFlag = false, jobsSize = 32))
+
+    @Test fun `beide Ursachen zusammen bleiben ein Merker (idempotent)`() =
+        assertTrue(CronStatusRules.effectiveTruncated(frameFlag = true, jobsSize = 40))
+
+    @Test fun `Cap ist ableitbar aus DashboardRules.CRON_ROW_CAP (Kopplung)`() {
+        assertEquals(
+            DashboardRules.CRON_ROW_CAP,
+            32,
+            "App-Cap muss am Adapter-Frame-Cap (_CRON_STATUS_JOBS_MAX=32) hängen",
+        )
+        assertTrue(CronStatusRules.effectiveTruncated(
+            frameFlag = false, jobsSize = DashboardRules.CRON_ROW_CAP + 1))
+        assertFalse(CronStatusRules.effectiveTruncated(
+            frameFlag = false, jobsSize = DashboardRules.CRON_ROW_CAP))
     }
 }

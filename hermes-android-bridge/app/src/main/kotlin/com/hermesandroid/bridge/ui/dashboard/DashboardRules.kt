@@ -138,6 +138,18 @@ object DashboardRules {
     // mit den Sub-Slots: die Cron-Karte ist EIN app-globales Gebilde (nicht je
     // Agent, keine Sub-Slot-Elemente) — sie steht SOLO nach den Agenten-Slots.
 
+    /**
+     * W29-G2 (SUB-G, Jäger minimax Fund 2): App-Zeilen-Cap der Cron-Liste —
+     * PARITÄT zum Adapter-Frame-Cap (_CRON_STATUS_JOBS_MAX = 32,
+     * contrib/hermes-chat-plugin/adapter.py). Vorher stand hier 16: der
+     * Adapter sendete 32 Zeilen, die App SPEICHERTE alle 32, zeigte aber nur
+     * 16 — die Zeilen 17..32 verschwanden STILL ohne jobs_truncated-Hinweis
+     * (der Live-Store hielt 24 Jobs: 8 waren unsichtbar und nicht steuerbar).
+     * EINE Konstante für Karte UND CronScreen-Gruppen (die Zähler-Konsistenz
+     * hängt an ihr, s. [cronVisibleCount]).
+     */
+    const val CRON_ROW_CAP = 32
+
     /** Sichtbarer Job-Zustand (Protokoll-Werte des cron.status-Frames). */
     enum class CronJobState { RUNNING, PLANNED, PAUSED }
 
@@ -231,13 +243,14 @@ object DashboardRules {
     /**
      * Sortierung der Karten-Zeilen: laufende zuerst, dann geplante nach
      * nächster Ausführung (verpasste ganz vorn — drängen sich nach vorn, weil
-     * sie Aufmerksamkeit wollen), pausiert zuletzt; Zeilen-Cap 16 (Parität zum
-     * Adapter-Frame-Cap _CRON_STATUS_JOBS_MAX). W23-11-App: die CronScreen-
-     * Gruppen rechen dieselbe Sortier-Faser (EINE Zeit-Eimer-Regel, kein
-     * zweites Zeit-Mechanik-Doppel).
+     * sie Aufmerksamkeit wollen), pausiert zuletzt. W29-G2: Zeilen-Cap
+     * [CRON_ROW_CAP] (32, Parität zum Adapter-Frame-Cap _CRON_STATUS_JOBS_MAX
+     * — vorher 16: stiller Cross-Layer-Bruch, s. Konstanten-KDoc). W23-11-App:
+     * die CronScreen-Gruppen rechen dieselbe Sortier-Faser (EINE Zeit-Eimer-
+     * Regel, kein zweites Zeit-Mechanik-Doppel).
      */
     fun cronSortedRows(jobs: List<CronJobItem>, nowMs: Long): List<CronJobView> {
-        val views = jobs.take(16).map { cronJobView(it.name, it.state, it.nextAtMs, nowMs, it.cronId) }
+        val views = jobs.take(CRON_ROW_CAP).map { cronJobView(it.name, it.state, it.nextAtMs, nowMs, it.cronId) }
         return views.sortedWith(
             compareBy(
                 { row -> when {
@@ -261,4 +274,15 @@ object DashboardRules {
      * „keine geplanten“-Geraffel, keine Titelzeile ohne Inhalt).
      */
     fun cronCardVisible(jobs: List<CronJobItem>): Boolean = jobs.isNotEmpty()
+
+    /**
+     * W29-G2 (SUB-G, Zähler-Widerspruch): die ANGEZEIGTE Zeilenzahl je
+     * Agent — EINE Faser für BEIDE Zähler-Stellen. Vorher zählte die
+     * CronScreen-Gruppenkopf die angezeigten Zeilen (16) und die Dashboard-
+     * Karte die GESPEICHERTEN Jobs (24, App speichert alle Frame-Zeilen) —
+     * derselbe Agent zeigte „24 Aufgaben“ im Dashboard und „16“ im Cron-
+     * Tab. Beide zählen jetzt die Sicht-Zeilen (min(size, [CRON_ROW_CAP])).
+     */
+    fun cronVisibleCount(jobs: List<CronJobItem>): Int =
+        minOf(jobs.size, CRON_ROW_CAP)
 }
