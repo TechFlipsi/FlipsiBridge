@@ -142,6 +142,10 @@ fun CronScreen(
     // ── Live-Daten (vorhandene RelayClient-Flows, kein neuer Endpunkt) ──────
     val jobsByAgent by RelayClient.cronJobsByAgent.collectAsState()
     val agents by RelayClient.agents.collectAsState()
+    // W29 (SUB-F): jobs_truncated-Merker je Agent (REPLACE je cron.status-
+    // (-enc)-Frame, CronStatusRules.replaceAgentTruncated) — die Gruppen-
+    // Köpfe zeigen den ehrlichen Kappen-Hinweis je Merker.
+    val cronTruncatedAgents by RelayClient.cronTruncatedAgents.collectAsState()
     // W23-11-App (TEIL 2): cron.remove-Verband — ausstehende Lösch-Läufe
     // (der Zeilen-Knopf liest sie als aus), letzte Adapter-Antwort (Snack).
     val removePending by RelayClient.cronRemovePending.collectAsState()
@@ -418,6 +422,10 @@ fun CronScreen(
                     val groupCaps = agentCaps[group.agentKey]?.caps
                     AgentCronGroupCard(
                         group = group,
+                        // W29 (SUB-F): der Kappen-Merker DES Agenten — der
+                        // Hinweis zeigt NUR DAS DASS (CronStatusRules-Vertrag),
+                        // nie eine erfundene Zahl.
+                        truncated = group.agentKey in cronTruncatedAgents,
                         expanded = expanded[group.agentKey] ?: (index == 0),
                         onExpandedChange = { open -> expanded[group.agentKey] = open },
                         removePending = removePending,
@@ -623,6 +631,11 @@ private fun EmptyCronCard() {
 @Composable
 private fun AgentCronGroupCard(
     group: CronScreenRules.AgentCronGroup,
+    // W29 (SUB-F): jobs_truncated-Merker dieses Agenten — TRUE = der
+    // cron.status-Frame trägt GEKAPPTEN Stand (Backend-Cap je Frame); der
+    // Kopf zeigt NUR DAS DASS („Weitere Jobs vorhanden“), die Zahl der
+    // Kappung ist kein Frame-Inhalt (KEIN erfundenes „+N“).
+    truncated: Boolean,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     // W23-11-App (TEIL 2): ausstehende Lösch-Läufe (cron_id-Merkel je Lauf)
@@ -684,6 +697,18 @@ private fun AgentCronGroupCard(
                     if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = FlipsiColors.TextSecondary,
+                )
+            }
+            // W29 (SUB-F): der ehrliche Kappen-Hinweis am Gruppen-Kopf —
+            // EIN Ort (nur hier lebt die Liste, kein Doppel in der App):
+            // der Kopf-Zähler selbst hält die GESENDETEN Zeilen, das Flag
+            // sagt, dass ES mehr gibt (nie wie viele).
+            if (truncated) {
+                Text(
+                    stringResource(R.string.cron_truncated_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FlipsiColors.TextSecondary,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                 )
             }
             if (expanded) {

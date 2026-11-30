@@ -772,6 +772,10 @@
     <string name="cron_toggle_error_snack">Pausieren/Fortsetzen fehlgeschlagen (%1$s).</string>
     <string name="cron_toggle_send_failed_snack">Aktion nicht gesendet — keine Verbindung zum Relay.</string>
     <string name="cron_no_answer_snack">Keine Antwort vom Gateway — kein Wiederholversuch.</string>
+    <!-- W29-App (SUB-F): Kappen-Hinweis am Cron-Gruppen-Kopf — jobs_truncated
+         sagt nur DASS gekappt wurde (Backend-Cap je Frame), nie wie viele:
+         KEIN erfundenes „+N“. -->
+    <string name="cron_truncated_hint">Weitere Jobs vorhanden</string>
     <string name="cron_add_a11y">Aufgabe anlegen</string>
     <string name="cron_add_dialog_title">Aufgabe anlegen</string>
     <string name="cron_add_agent_label">Ziel-Agent</string>

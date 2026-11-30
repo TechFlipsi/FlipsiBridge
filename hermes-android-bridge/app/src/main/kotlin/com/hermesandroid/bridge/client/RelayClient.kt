@@ -1278,6 +1278,20 @@ object RelayClient {
         _cronJobsByAgent.asStateFlow()
 
     /**
+     * W29-App (SUB-F): jobs_truncated-Merker je Agent (Backend-Vertrag W29 —
+     * CronStatusRules-KDoc, adapter.py §W29-Header): ein gekappter
+     * cron.status-Frame markiert den Agenten, ein Frame OHNE Flag räumt
+     * seinen Merker (REPLACE je Frame — CronStatusRules
+     * .replaceAgentTruncated). CronScreen zeigt am Gruppen-Kopf den ehrlichen
+     * Kappen-Hinweis. Räumung an denselben 3 Verbindungspunkten wie
+     * [cronJobsByAgent] (Verband — ohne Verbindung ist „gekappt“ gelogen).
+     */
+    private val _cronTruncatedAgents =
+        MutableStateFlow<Set<String>>(emptySet())
+    val cronTruncatedAgents: StateFlow<Set<String>> =
+        _cronTruncatedAgents.asStateFlow()
+
+    /**
      * W26-App (agent.info-Verband, w26-brief-adapter.md TEIL 3): die
      * Adapter-Caps je Agent ({agent_id, display_name, adapter_caps[]}, je
      * Connect/Reconnect/Handshake — Parität cron.status-Feuerstellen). Die UI
@@ -1644,6 +1658,9 @@ object RelayClient {
         _cronJobs.value = emptyList()
         // W23-11-App (TEIL 1): der PRO-AGENT-Stand gehört zum selben Verband.
         _cronJobsByAgent.value = emptyMap()
+        // W29-App (SUB-F): der Kappen-Merker gehört zum selben Verband —
+        // ohne Verbindung ist „gekappt“ gelogen (Parität der Räumung).
+        _cronTruncatedAgents.value = emptySet()
         // W26-App: der agent.info-Cap-Stand gehört zum selben Verband.
         _agentCaps.value = emptyMap()
         // W23-11-App (TEIL 2): Warten-Merker des Lösch-Kanals ebenso.
@@ -1936,6 +1953,9 @@ object RelayClient {
                 // W23-11-App (TEIL 1): der PRO-AGENT-Stand gehört zum selben
                 // Verband (Parität — Räumung an JEDEM der 3 Punkte).
                 _cronJobsByAgent.value = emptyMap()
+                // W29-App (SUB-F): der Kappen-Merker gehört zum selben
+                // Verband (Parität — Räumung an JEDEM der 3 Punkte).
+                _cronTruncatedAgents.value = emptySet()
                 // W26-App: der agent.info-Cap-Stand gehört zum selben Verband
                 // (Parität — Räumung an JEDEM der 3 Punkte).
                 _agentCaps.value = emptyMap()
@@ -2011,6 +2031,9 @@ object RelayClient {
                 // W23-11-App (TEIL 1): der PRO-AGENT-Stand gehört zum selben
                 // Verband (Parität — Räumung an JEDEM der 3 Punkte).
                 _cronJobsByAgent.value = emptyMap()
+                // W29-App (SUB-F): der Kappen-Merker gehört zum selben
+                // Verband (Parität — Räumung an JEDEM der 3 Punkte).
+                _cronTruncatedAgents.value = emptySet()
                 // W26-App: der agent.info-Cap-Stand gehört zum selben Verband
                 // (Parität — Räumung an JEDEM der 3 Punkte).
                 _agentCaps.value = emptyMap()
@@ -4647,6 +4670,13 @@ object RelayClient {
         _cronJobsByAgent.value = CronScreenRules.replaceAgentJobs(
             _cronJobsByAgent.value, agentKey, jobs,
         )
+        // W29 (SUB-F): jobs_truncated strikt lesen + je Agent persistieren
+        // (TRUE = Merker, Abwesenheit = Merker weg — REPLACE in derselben
+        // Faser wie replaceAgentJobs; CronStatusRules.jobsTruncated).
+        _cronTruncatedAgents.value = CronStatusRules.replaceAgentTruncated(
+            _cronTruncatedAgents.value, agentKey,
+            CronStatusRules.jobsTruncated(json),
+        )
         _cronJobs.value = CronScreenRules.flattenJobs(_cronJobsByAgent.value)
         // W23-11-App (TEIL 2): frischer Stand räumt Warten-Merker erledigter
         // Lösch-Läufe (Job fort = erledigt — der Fresh-Verband ist das
@@ -4690,6 +4720,13 @@ object RelayClient {
         val jobs = parseCronJobs(payload)
         _cronJobsByAgent.value = CronScreenRules.replaceAgentJobs(
             _cronJobsByAgent.value, agentId, jobs,
+        )
+        // W29 (SUB-F): das Flag wirkt je ct-Payload (AAD-unabhängig,
+        // Backend-Vertrag W29) — DIESELBE Faser wie der Klartext-Pfad
+        // (Träger = der Agent der Session).
+        _cronTruncatedAgents.value = CronStatusRules.replaceAgentTruncated(
+            _cronTruncatedAgents.value, agentId,
+            CronStatusRules.jobsTruncated(payload),
         )
         _cronJobs.value = CronScreenRules.flattenJobs(_cronJobsByAgent.value)
         // W23-11-App (TEIL 2): dieselbe Warten-Räumung wie der Klartext-Pfad.

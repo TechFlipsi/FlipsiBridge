@@ -780,6 +780,10 @@
     <string name="cron_toggle_error_snack">Pause/resume failed (%1$s).</string>
     <string name="cron_toggle_send_failed_snack">Requested action was not sent — no relay connection.</string>
     <string name="cron_no_answer_snack">No reply from the gateway — no retry.</string>
+    <!-- W29-App (SUB-F): Kappen-Hinweis am Cron-Gruppen-Kopf — jobs_truncated
+         sagt nur DASS gekappt wurde (Backend-Cap je Frame), nie wie viele:
+         KEIN erfundenes „+N“. -->
+    <string name="cron_truncated_hint">More jobs available</string>
     <string name="cron_add_a11y">Create task</string>
     <string name="cron_add_dialog_title">Create task</string>
     <string name="cron_add_agent_label">Target agent</string>
