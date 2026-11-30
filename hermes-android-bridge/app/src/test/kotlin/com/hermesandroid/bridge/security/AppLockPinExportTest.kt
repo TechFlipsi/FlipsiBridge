@@ -165,10 +165,16 @@ class AppLockPinExportTest {
         assertEquals(PinChangeResult.Ok, m.setPin("1234"))
         assertEquals(1, m.pinEpoch.value)
         assertEquals(PinChangeResult.Ok, m.changePin("1234", "5678"))
-        assertEquals(2, m.pinEpoch.value)
-        assertEquals(PinChangeResult.WrongCurrentPin, m.changePin("9999", "1234"))
-        assertEquals(2, m.pinEpoch.value)
-        assertTrue(m.clearPin("5678"))
+        // manager(iterations=1_000) erzeugt bewusst LEGACY-Material: changePin
+        // verifiziert zuerst den alten Hash → löst die W16-P25-Hash-MIGRATION
+        // aus (bumpPinEpoch, AppLockManager Z.517: frischer Salt/Hash = neues
+        // Uhr-Spiegel-Material) UND setzt danach den neuen Pin (bump) = 2
+        // Sprünge. Koordinator-Entscheidung W30 (Lane-B-Befund): PROD folgt
+        // seinem dokumentierten Vertrag — die Testerwartung war der Bug.
         assertEquals(3, m.pinEpoch.value)
+        assertEquals(PinChangeResult.WrongCurrentPin, m.changePin("9999", "1234"))
+        assertEquals(3, m.pinEpoch.value)
+        assertTrue(m.clearPin("5678"))
+        assertEquals(4, m.pinEpoch.value)
     }
 }
