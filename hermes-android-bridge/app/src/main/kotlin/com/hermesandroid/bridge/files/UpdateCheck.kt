@@ -107,8 +107,14 @@ object UpdateCheck {
         }
         val installed = parseTriplet(BuildConfig.VERSION_NAME) ?: return
 
-        // installierte vs. neueste — nur eine WIRKLICH neuere Version meldet.
-        if (newest[0] <= installed[0] && newest[1] <= installed[1] && newest[2] <= installed[2]) return
+        // installierte vs. neueste — nur eine WIRKLICH neuere Version meldet
+        // (lexikografische Kette je UpdateVersionRules.isNewer — W29-P2d: der
+        // alte UND-Vergleich verglich KEIN lexikografisches „neuer“: bei
+        // installed 2.1.0 vs. newest 2.0.9 hielt patch 9 <= 0 die Kette NICHT
+        // zusammen → meldeten ein Update trotz ÄLTERER Version (false-
+        // positive am Down); bei newest == installed meldete er dagegen korrekt
+        // still. Neu: major/minor/patch GETRENNT in einer Kette).
+        if (!UpdateVersionRules.isNewer(newest, installed)) return
 
         // Dedupe je Version: dieselbe „verfügbar“-Version nagt NICHT jeden Tag.
         val key = "${newest[0]}.${newest[1]}.${newest[2]}"
