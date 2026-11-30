@@ -2629,8 +2629,16 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # /model-Befehl VOR der eigenen Nachricht (Referenz-UX: der Chip am
         # Komposer schaltet das Modell der Chat-Sitzung). Danach normale
         # Zustellung der Nachricht selbst.
-        if self._composer_meta.get(chat_id):
-            self._schedule(self._apply_composer_switch(chat_id))
+        # W29-Fix: SYNCHRONER Aufruf statt _schedule-Wrap. _apply_composer_
+        # switch ist def (Rückgabe None) — der Wrap lieferte create_task(None)
+        # → TypeError → jede Chip-M-Nachricht wurde verworfen (Drill seit
+        # 93cd865). Kein async-def nötig: die Methode awaitet selbst nichts;
+        # ihr einziger async-Pfad (UNDER_HERMES: _handle_and_ack) plant sie
+        # INTERN via create_task — und findet hier den Loop, weil _dispatch_
+        # frame vom Loop-Thread der Frame-Loop ausgeführt wird (ohne Loop
+        # fail-soft: Warning im try/except der Methode). Reihenfolge bleibt:
+        # Switch VOR _deliver_inbound.
+        self._apply_composer_switch(chat_id)
         # PH2-FIX (Jäger B4): chat.read erst NACH der Verarbeitung — vorher
         # wurde der Read schon beim bloßen Frame-Empfang bestätigt (Lüge:
         # 'gelesen', bevor der Text überhaupt angekommen war).
