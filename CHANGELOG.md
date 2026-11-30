@@ -1,3 +1,7 @@
+# Changelog
+
+All notable changes to this project are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/); this project adheres to Conventional Commits.
+
 ## [0.18.2] - 2026-11-25
 versionCode 60 (github) / 123 (play).
 ### Hinzugefügt
@@ -266,6 +270,14 @@ versionCode 60 (github) / 123 (play).
 ### Behoben
 - **Composer-Chip als Kürzel A/M (W18, Schrumpf-Fix):** der Composer-Chip zeigt statt „Auto · <Modell>“ nur mehr die Kürzel **A** (kein explizites Modell = Agenten-/Config-Standard) und **M** (Manuel = abweichendes Modell für diesen Chat) — die lange Chip-Beschriftung blähte die Composer-Pill auf und ließ die Nachrichten-Zeile schrumpfen; Modell-Details bleiben im Modell- und Denken-Sheet, TalkBack-Klartext in composer_chip_*_a11y (je values/values-de/values-en). versionCode 50 (github) / 113 (play).
 - **Home-Kanal-Hinweis wird nie im Chat zugestellt (W18):** der Adapter wirft den /sethome-Hinweis immer still weg (statt nur im 24-h-Fenster) — der Hinweis landet nie im Agent-Chat (test_fw2_b3_home_notice.py grün).
+
+## [0.16.6] - 2026-11-17
+### Behoben
+- **WS-Client TLS: handshake-Killer behoben (Device-Key vs Conscrypt-Digest)** — das Android-Keystore-Device-Verband (KeyPair setDigests(SHA256)) brach im TLS 1.3-ClientAuth-Verband mit „Incompatible digest" (-13) zusammen; der Handshake starb, bevor das Client-Zertifikat versendet wurde (serverseitig therefore `verify=NONE`) → Endlosschleife Enroll/Verbinden. Der mTLS-WebSocket-Client spricht jetzt bewusst TLS 1.2 (SHA256-ClientAuth kompatibel zum bestehenden Key — kein Re-Enroll nötig). Zukünftige Device-Keys erzeugen mit SHA256+SHA384+SHA512.
+- mTLS-Kette = Server-Device-Zert aus dem Enrollment (W17-Fix db996cb, mitgeliefert).
+### Serverseite
+- `/agent_ws` über Reverse-Proxy (Stufe-2-Map): Freipfad für Agent-Adapter-Lane (Token-Auth am Relay, kein Client-Zert) — der Adatper-WS-Pfad wurde mit der Stufe-2-Wiederherstellung versehentlich 421-gesperrt.
+
 ## [0.16.5] - 2026-11-17
 ### Behoben
 - **mTLS-Client-Kette (W17-Fix, Handy-Befund „Enroll-Loop, keine Verbindung"):** der
@@ -526,10 +538,6 @@ versionCode 60 (github) / 123 (play).
 - **Generelles Löschen** (Freigabe 21.09.): /files_delete akzeptiert path ODER paths[] (max 200/Call). Ordner bleiben gesperrt.
 - UpdateInstaller sendet Pairing-Code als Bearer (RelayClient.pairingCode zuerst), Relay /apk/latest akzeptiert Token auch als Query-Param.
 
-# Changelog
-
-All notable changes to this project are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/); this project adheres to Conventional Commits.
-
 ## [0.9.2-flipsi] - 21.09.2026
 ### Kritisch
 - **CapabilityGate.init() wurde NIE aufgerufen** — SharedPreferences blieb null: alle Agent-Fähigkeiten-Schalter waren funktionslos (das 403-Gate konnte nie offen sein) und alles fiel nach App-Neustart auf AUS zurück. Jetzt korrekt in BridgeApplication.onCreate initialisiert.
@@ -641,9 +649,3 @@ All notable changes to this project are documented here. Format based on [Keep a
 [0.4.0]: https://github.com/TechFlipsi/FlipsiBridge/releases/tag/v0.4.0
 [0.3.0]: https://github.com/TechFlipsi/FlipsiBridge/releases/tag/v0.3.0
 
-## [0.16.6] - 2026-11-17
-### Behoben
-- **WS-Client TLS: handshake-Killer behoben (Device-Key vs Conscrypt-Digest)** — das Android-Keystore-Device-Verband (KeyPair setDigests(SHA256)) brach im TLS 1.3-ClientAuth-Verband mit „Incompatible digest" (-13) zusammen; der Handshake starb, bevor das Client-Zertifikat versendet wurde (serverseitig therefore `verify=NONE`) → Endlosschleife Enroll/Verbinden. Der mTLS-WebSocket-Client spricht jetzt bewusst TLS 1.2 (SHA256-ClientAuth kompatibel zum bestehenden Key — kein Re-Enroll nötig). Zukünftige Device-Keys erzeugen mit SHA256+SHA384+SHA512.
-- mTLS-Kette = Server-Device-Zert aus dem Enrollment (W17-Fix db996cb, mitgeliefert).
-### Serverseite
-- `/agent_ws` über Reverse-Proxy (Stufe-2-Map): Freipfad für Agent-Adapter-Lane (Token-Auth am Relay, kein Client-Zert) — der Adatper-WS-Pfad wurde mit der Stufe-2-Wiederherstellung versehentlich 421-gesperrt.
