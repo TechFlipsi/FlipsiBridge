@@ -11,6 +11,19 @@ robolectric = "4.11.1"
 composeBom = "2024.09.03"
 healthConnect = "1.1.0"
 lifecycle = "2.7.0"
+# ── W30 M0 (Lane 1): :wear-Modul ────────────────────────────────────────────
+# wearCompose 1.4.1 = neueste STABLE der 1.4-Linie (Google-Maven, 12.02.2025;
+# 1.4.0 war September-2024). Bewusst NICHT 1.5+/1.6/1.7: diese Linien ziehen
+# Compose 1.8+ nach (Google-Maven-Befund: wear-compose-foundation 1.5.1 →
+# androidx.compose.foundation 1.8.0) und brauchen neuere Kotlin-Metadaten —
+# das Projekt hält Kotlin 2.0.21 + compose-BOM 2024.09.03 (Compose 1.7.3)
+# fest. 1.4.1 ist die letzte Metadaten-kompatible Stufe (Bugfix: Crash-Guard
+# beim reducemotion-Setting, androidx-Release-Note 12.02.2025).
+wearCompose = "1.4.1"
+# play-services-wearable: Brief-Pin (M0) — DataLayer-API (MessageClient/
+# CapabilityClient) identisch auf Uhr- und Handy-Seite; 19.0.0 ist die einzige
+# 19.x (Google-Maven-Metadaten, geprüft 30.11.2026).
+playServicesWearable = "19.0.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -39,3 +52,12 @@ gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 junit = { module = "junit:junit", version.ref = "junit" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# ── W30 M0 (Lane 1): Wear-OS-Anbindung (:wear-Modul + Handy-Seite) ──────────
+# Brief-Alias „wear-compose-ui-tooling-preview" existiert als Wear-Artikel NICHT
+# (Google-Maven 404, geprüft 30.11.2026): der reale Artikel heißt
+# androidx.wear.compose:compose-ui-tooling — Alias-NAME laut Brief, Modulname
+# laut Realität (Abweichung im M0-Report dokumentiert).
+wear-compose-material = { module = "androidx.wear.compose:compose-material", version.ref = "wearCompose" }
+wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
+wear-compose-ui-tooling-preview = { module = "androidx.wear.compose:compose-ui-tooling", version.ref = "wearCompose" }
+play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }

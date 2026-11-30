@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  W30 M0 (Lane 1): Handy-App deklariert die Wear-Capability "flipsibridge_phone" —
+  die Uhr-App (:wear-Modul) fragt sie ab. Quer-Kommentar: die Uhr-Seite deklariert
+  "flipsibridge_wear" (wear/src/main/res/values/wear.xml). M1 extrahiert beide
+  Namen in das :wearcontract-Modul.
+  EINE Datei (kein values-de/values-en): string-array ist sprachneutral
+  (Brief M0-Lane1 §C).
+-->
+<resources>
+    <string-array name="android_wear_capabilities">
+        <item>flipsibridge_phone</item>
+    </string-array>
+</resources>

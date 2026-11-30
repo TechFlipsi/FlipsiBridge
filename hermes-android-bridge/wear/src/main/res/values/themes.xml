@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- W30 M0 (Lane 1): minimal-valides Wear-Theme (DeviceDefault = Wear-Fassung);
+     Compose zeichnet den Screen selbst — kein Handy-spezifisches Styling hier. -->
+<resources>
+    <style name="Theme.FlipsiBridgeWear" parent="android:Theme.DeviceDefault" />
+</resources>

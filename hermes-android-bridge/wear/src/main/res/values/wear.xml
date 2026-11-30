@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  W30 M0 (Lane 1): Uhr-Seite deklariert die Wear-Capability "flipsibridge_wear" —
+  die Handy-App fragt sie ab (app/src/main/kotlin/com/hermesandroid/bridge/wear/
+  WearLinkManager.kt). Quer-Kommentar: die Handy-Seite deklariert
+  "flipsibridge_phone" (app/src/main/res/values/wear.xml). M1 extrahiert beide
+  Namen in das :wearcontract-Modul.
+-->
+<resources>
+    <string-array name="android_wear_capabilities">
+        <item>flipsibridge_wear</item>
+    </string-array>
+</resources>

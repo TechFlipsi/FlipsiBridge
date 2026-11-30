@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  W30 M0 (Lane 1): strings.xml — DEUTSCHE Basis wie im App-Modul (values/ = Deutsch,
+  values-de = explizite DE-Quelle, values-en = Übersetzung). Die beiden Pflichttexte
+  aus Roadmap-WEAROS-v3 §5 (Erste-Öffnung-Zeile + Verbunden-Zeile); dazu die
+  Debug-Zeile für den letzten Hello-Ping (Format-Parameter %1$s) und die beiden
+  Richtungs-Labels.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <!-- Statuszeile (verbunden / mit Handy-Wartung) -->
+    <string name="wear_status_connected">Mit FlipsiBridge-Handy verbunden</string>
+    <string name="wear_status_waiting">Starte zuerst FlipsiBridge auf deinem Handy.</string>
+    <!-- Debug-Zeile: letzter Hello-Ping (Richtung + Zeit) -->
+    <string name="wear_debug_last_ping">Letzter Hello-Ping: %1$s</string>
+    <string name="wear_ping_sent">gesendet</string>
+    <string name="wear_ping_received">empfangen</string>
+</resources>

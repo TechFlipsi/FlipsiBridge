@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  W30 M0 (Lane 1): Wear-OS-Manifest — minimal-valide (Vorbild: App-Manifest,
+  OHNE die Handy-spezifischen Permissions/Services; der DataLayer braucht für
+  /hello-Handshake keine eigene Permission, nur die Wear-Bindung).
+  M1 (Uhr-Chat) erweitert NUR diesen Block, nicht die Handy-App.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Geräte-Typ: die Uhr-App läuft NUR auf Watch-Hardware (Wear OS 5/OnePlus
+         Watch 3 + Emulator-Paar); required impliziert Play-Store-Filter Richtung Uhr. -->
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.FlipsiBridgeWear">
+
+        <!-- EIN Einstieg (Uhr-UI-Regel §3: ein Bildschirm, keine Menüs, keine
+             Unterseiten) — MainActivity zeichnet den M0-Gerüst-Screen. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

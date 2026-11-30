@@ -176,6 +176,14 @@ dependencies {
     // Health Connect (Gesundheitsdaten, read-only; 1.1.0 verlangt compileSdk 36)
     implementation(libs.health.connect.client)
 
+    // W30 M0 (Lane 1): Wear-DataLayer für die Handy-seitige Wear-Anbindung
+    // (app/src/main/kotlin/com/hermesandroid/bridge/wear/ WearLinkManager.kt).
+    // Abweichung zum Brief, im M0-Report dokumentiert: Der Brief §C sah nur
+    // wear.xml + Manager-Datei vor — ohne diese Abhängigkeit wäre das App-Modul
+    // NICHT compilierbar (unresolved MessageClient/CapabilityClient). Der M1-
+    // Sync-Layer baut darauf weiter auf.
+    implementation(libs.play.services.wearable)
+
     // Supporter-IAP (PH-9-Route, 11.11.2026): NUR im play-Flavor —
     // die GitHub-Edition hat keine Play-Billing-Abhängigkeit (kein APK-Ballast,
     // keine API-Referenz). Produkt = einmaliger „Unterstützer"-Badge (2,99 €,
