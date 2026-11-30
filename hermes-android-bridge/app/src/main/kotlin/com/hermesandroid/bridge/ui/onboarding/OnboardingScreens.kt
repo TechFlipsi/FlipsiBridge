@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,6 +68,8 @@ import com.hermesandroid.bridge.server.ServerProfileRules
 import com.hermesandroid.bridge.ui.BridgeStatus
 import com.hermesandroid.bridge.ui.FlipsiColors
 import com.hermesandroid.bridge.ui.FlipsiType
+import com.hermesandroid.bridge.ui.rules.LocalWindowSizeClass
+import com.hermesandroid.bridge.ui.rules.WindowFoldRules
 import com.hermesandroid.bridge.ui.settings.DeviceRules
 
 /**
@@ -348,561 +351,584 @@ fun OnboardingScreens(
         ServerProfiles.connectViaProfile(context, p.id)
     }
 
-    Column(
+    // W24b (Tablet-Befund 30.11.2026): der Wizard blieb in der Tablet-Welle
+    // unbekappt — die fillMaxWidth-Knöpfe zogen auf die volle Tablet-Breite.
+    // Gleiche Lane-C-Faltung wie Settings/Cron (EINE Breiten-Fibel): EIN
+    // Content-Cap je EXPANDED über [WindowFoldRules.onboardingContentCapDp],
+    // kompakt/medium (und fail-soft null) = offene Breite = Bestand exakt.
+    // Die Steps bleiben einspaltig — Setup ist EINE lineare Bahn.
+    val fold = LocalWindowSizeClass.current?.let {
+        WindowFoldRules.compose(it.widthSizeClass, it.heightSizeClass)
+    }
+    val contentCapDp = fold?.let { WindowFoldRules.onboardingContentCapDp(it) }
+    // W28 (Lane G, Jäger-F4 (MITTEL)): Inset-Schutz des Wizards — die
+    // Vollbild-Fläche saß direkt am Fenster (kein Scaffold, keine
+    // Leiste): auf Android 15+ (erzwungenes edge-to-edge) lag der
+    // Titel UNTER dem Clock-Band, die Schritt-Knöpfe in der Gesture-
+    // Säule. systemBarsPadding rückt Status-Zeile + Säule frei
+    // (github-34: Insets ≡ 0 dp → 0-dp-Delta, Optik unverändert).
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(FlipsiColors.Void)
-            // W28 (Lane G, Jäger-F4 (MITTEL)): Inset-Schutz des Wizards — der
-            // Vollbild-Column saß direkt am Fenster (kein Scaffold, keine
-            // Leiste): auf Android 15+ (erzwungenes edge-to-edge) lag der
-            // Titel UNTER dem Clock-Band, die Schritt-Knöpfe in der Gesture-
-            // Säule. systemBarsPadding rückt Status-Zeile + Säule frei
-            // (github-34: Insets ≡ 0 dp → 0-dp-Delta, Optik unverändert).
             .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Text(
-            stringResource(R.string.onb_title),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        when (step) {
-            // ── Schritt 0: SPRACHE (Welle 13, P3 — vor allem anderen) ────────
-            OnboardingStep.SPRACHE.ordinal -> {
-                Text(
-                    stringResource(R.string.onb_lang_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = FlipsiColors.SignalAmber,
+        Column(
+            modifier = Modifier
+                .then(
+                    if (contentCapDp != null) {
+                        Modifier.widthIn(max = contentCapDp.dp)
+                    } else {
+                        Modifier
+                    },
                 )
-                Text(
-                    stringResource(R.string.onb_lang_text),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FlipsiColors.TextSecondary,
-                )
-                // Live-Wert aus dem i18n-SSOT: AppLanguage.current ist eine
-                // Compose-State — set() re-wrappt den Baum sofort (kein
-                // Recreate), die Zeilen darunter lesen NEU, inkl. dieser.
-                val lang = AppLanguage.current.value
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OnbLanguageTile(
-                        label = stringResource(R.string.onb_lang_de),
-                        selected = lang == AppLanguage.DE,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        AppLanguage.set(context, AppLanguage.DE)
-                    }
-                    OnbLanguageTile(
-                        label = stringResource(R.string.onb_lang_en),
-                        selected = lang == AppLanguage.EN,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        AppLanguage.set(context, AppLanguage.EN)
-                    }
-                }
-                TextButton(
-                    onClick = { AppLanguage.set(context, AppLanguage.SYSTEM) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                stringResource(R.string.onb_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            when (step) {
+                // ── Schritt 0: SPRACHE (Welle 13, P3 — vor allem anderen) ────────
+                OnboardingStep.SPRACHE.ordinal -> {
                     Text(
-                        stringResource(R.string.onb_lang_system),
+                        stringResource(R.string.onb_lang_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FlipsiColors.SignalAmber,
+                    )
+                    Text(
+                        stringResource(R.string.onb_lang_text),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = FlipsiColors.TextSecondary,
                     )
+                    // Live-Wert aus dem i18n-SSOT: AppLanguage.current ist eine
+                    // Compose-State — set() re-wrappt den Baum sofort (kein
+                    // Recreate), die Zeilen darunter lesen NEU, inkl. dieser.
+                    val lang = AppLanguage.current.value
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OnbLanguageTile(
+                            label = stringResource(R.string.onb_lang_de),
+                            selected = lang == AppLanguage.DE,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            AppLanguage.set(context, AppLanguage.DE)
+                        }
+                        OnbLanguageTile(
+                            label = stringResource(R.string.onb_lang_en),
+                            selected = lang == AppLanguage.EN,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            AppLanguage.set(context, AppLanguage.EN)
+                        }
+                    }
+                    TextButton(
+                        onClick = { AppLanguage.set(context, AppLanguage.SYSTEM) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            stringResource(R.string.onb_lang_system),
+                            color = FlipsiColors.TextSecondary,
+                        )
+                    }
+                    WizardButton(
+                        label = stringResource(R.string.onb_next),
+                        enabled = true,
+                    ) {
+                        step = OnboardingStep.RECHTLICHES.ordinal
+                    }
                 }
-                WizardButton(
-                    label = stringResource(R.string.onb_next),
-                    enabled = true,
-                ) {
-                    step = OnboardingStep.RECHTLICHES.ordinal
-                }
-            }
 
-            // ── Schritt 1: RECHTLICHES (Welle 13, P7 — Accept-Gate) ──────────
-            // PH8-T6 (W22, Lane E): EIN Gate-Knoten, zwei Modi.
-            //  - GATE (echter Erststart: Flag nie gesetzt UND kein Verlauf/
-            //    Kopplung): drei legal_*-Karten + Buttons „Akzeptieren“/
-            //    „Ablehnen“ — Akzeptieren persistiert SOFORT (P7-Verband) und
-            //    geht weiter; Ablehnen öffnet den klaren Hinweis-Dialog,
-            //    Bestätigen beendet die App sauber (finishAffinity).
-            //  - Lese-Modus (Flag akzeptiert ODER Fail-Safe-Verband, z. B.
-            //    Upgrade oder Resume nach Akzeptieren): dieselben Karten +
-            //    „Weiter“ — die Zustimmung wird NICHT erneut eingefordert
-            //    („nie wiederkehrend“; [AgbAcceptanceRules.mustAsk] ist die
-            //    eine Entschcheidungsstelle, JVM-getestet).
-            OnboardingStep.RECHTLICHES.ordinal -> {
-                Text(
-                    stringResource(R.string.onb_step_header_legal),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = FlipsiColors.SignalAmber,
-                )
-                Text(
-                    stringResource(R.string.onb_step_text_legal),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FlipsiColors.TextSecondary,
-                )
-                OnbLegalExpander(
-                    title = stringResource(R.string.legal_imprint_title),
-                    text = stringResource(R.string.legal_imprint_body),
-                )
-                OnbLegalExpander(
-                    title = stringResource(R.string.legal_privacy_title),
-                    text = stringResource(R.string.legal_privacy_body),
-                )
-                OnbLegalExpander(
-                    title = stringResource(R.string.legal_terms_title),
-                    text = stringResource(R.string.legal_terms_body),
-                )
-                // ORIGINAL Activity über den AppLanguageGate-Verband (der
-                // wrapped Context ist kein Activity-Context) — für das
-                // saubere Beenden bei „Ablehnen“. Compose-Zeit-Read, KEIN
-                // Click-Zeit-Read (CompositionLocal-Pflicht).
-                val activity = AppLanguage.LocalAppActivity.current
-                // mustAsk-Reads (Prefs/Profiles/Relay/Pairing) ein Mal je Step-
-                // Eintritt cachen — remember hält die Entscheidung stabil über
-                // Recompositions (funktional identisch: je Step-Eintritt neu).
-                val mustAsk = remember {
-                    AgbAcceptanceRules.mustAsk(
-                        storedFlag = OnboardingLegalPrefs.isAccepted(context),
-                        hasProfiles = ServerProfiles.profiles.value.isNotEmpty(),
-                        hasLegacyPairing = AgbAcceptanceRules.hasLegacyPairing(
-                            RelayClient.serverUrl,
-                            PairingManager.getCode(),
-                        ),
+                // ── Schritt 1: RECHTLICHES (Welle 13, P7 — Accept-Gate) ──────────
+                // PH8-T6 (W22, Lane E): EIN Gate-Knoten, zwei Modi.
+                //  - GATE (echter Erststart: Flag nie gesetzt UND kein Verlauf/
+                //    Kopplung): drei legal_*-Karten + Buttons „Akzeptieren“/
+                //    „Ablehnen“ — Akzeptieren persistiert SOFORT (P7-Verband) und
+                //    geht weiter; Ablehnen öffnet den klaren Hinweis-Dialog,
+                //    Bestätigen beendet die App sauber (finishAffinity).
+                //  - Lese-Modus (Flag akzeptiert ODER Fail-Safe-Verband, z. B.
+                //    Upgrade oder Resume nach Akzeptieren): dieselben Karten +
+                //    „Weiter“ — die Zustimmung wird NICHT erneut eingefordert
+                //    („nie wiederkehrend“; [AgbAcceptanceRules.mustAsk] ist die
+                //    eine Entschcheidungsstelle, JVM-getestet).
+                OnboardingStep.RECHTLICHES.ordinal -> {
+                    Text(
+                        stringResource(R.string.onb_step_header_legal),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FlipsiColors.SignalAmber,
                     )
+                    Text(
+                        stringResource(R.string.onb_step_text_legal),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FlipsiColors.TextSecondary,
+                    )
+                    OnbLegalExpander(
+                        title = stringResource(R.string.legal_imprint_title),
+                        text = stringResource(R.string.legal_imprint_body),
+                    )
+                    OnbLegalExpander(
+                        title = stringResource(R.string.legal_privacy_title),
+                        text = stringResource(R.string.legal_privacy_body),
+                    )
+                    OnbLegalExpander(
+                        title = stringResource(R.string.legal_terms_title),
+                        text = stringResource(R.string.legal_terms_body),
+                    )
+                    // ORIGINAL Activity über den AppLanguageGate-Verband (der
+                    // wrapped Context ist kein Activity-Context) — für das
+                    // saubere Beenden bei „Ablehnen“. Compose-Zeit-Read, KEIN
+                    // Click-Zeit-Read (CompositionLocal-Pflicht).
+                    val activity = AppLanguage.LocalAppActivity.current
+                    // mustAsk-Reads (Prefs/Profiles/Relay/Pairing) ein Mal je Step-
+                    // Eintritt cachen — remember hält die Entscheidung stabil über
+                    // Recompositions (funktional identisch: je Step-Eintritt neu).
+                    val mustAsk = remember {
+                        AgbAcceptanceRules.mustAsk(
+                            storedFlag = OnboardingLegalPrefs.isAccepted(context),
+                            hasProfiles = ServerProfiles.profiles.value.isNotEmpty(),
+                            hasLegacyPairing = AgbAcceptanceRules.hasLegacyPairing(
+                                RelayClient.serverUrl,
+                                PairingManager.getCode(),
+                            ),
+                        )
+                    }
+                    if (mustAsk) {
+                        var declineDialogOpen by remember { mutableStateOf(false) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { declineDialogOpen = true },
+                                // Touch-Ziel ≥48dp (QA-Klasse), Wichtung: die
+                                // Ablehnen-Fläche ist sichtbar, aber sekundär.
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) {
+                                Text(stringResource(R.string.agb_decline_btn))
+                            }
+                            Button(
+                                onClick = {
+                                    // Persist SOFORT (P7-Verband: ein Absturz nach
+                                    // dem Tipp verliert die Einlösung nicht) —
+                                    // dann weiter zur Kopplung.
+                                    OnboardingLegalPrefs.accept(context)
+                                    step = OnboardingStep.RELAY_URL.ordinal
+                                },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FlipsiColors.Ember,
+                                    contentColor = FlipsiColors.OnEmber,
+                                ),
+                            ) {
+                                Text(
+                                    stringResource(R.string.agb_accept_btn),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        if (declineDialogOpen) {
+                            AlertDialog(
+                                onDismissRequest = { declineDialogOpen = false },
+                                title = {
+                                    Text(
+                                        stringResource(R.string.agb_decline_title),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        stringResource(R.string.agb_decline_text),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            declineDialogOpen = false
+                                            // AgbAcceptanceRules.declineEndsApp:
+                                            // sauber beenden — alle Activities der
+                                            // Task-Wurzel mit finishAffinity; ohne
+                                            // Activity-Verband (nie im MainActivity-
+                                            // Pfad) bleibt der Wizard offen statt
+                                            // stillen Crash zu riskieren.
+                                            activity?.let { a ->
+                                                runCatching { a.finishAffinity() }
+                                            }
+                                        },
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.agb_decline_exit),
+                                            color = FlipsiColors.SignalRedText,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { declineDialogOpen = false }) {
+                                        Text(stringResource(R.string.agb_decline_stay))
+                                    }
+                                },
+                            )
+                        }
+                    } else {
+                        // Lese-Modus (bereits akzeptiert oder Upgrade-Fail-Safe).
+                        WizardButton(
+                            label = stringResource(R.string.onb_next),
+                            enabled = true,
+                        ) {
+                            step = OnboardingStep.RELAY_URL.ordinal
+                        }
+                    }
                 }
-                if (mustAsk) {
-                    var declineDialogOpen by remember { mutableStateOf(false) }
+
+                OnboardingStep.RELAY_URL.ordinal -> {
+                    Text(
+                        stringResource(R.string.onb_step_header_url),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FlipsiColors.SignalAmber,
+                    )
+                    Text(
+                        stringResource(R.string.onb_step_text_url),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FlipsiColors.TextSecondary,
+                    )
+                    OutlinedTextField(
+                        value = urlText,
+                        onValueChange = {
+                            urlText = it
+                            urlError = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        isError = urlError,
+                        label = { Text(stringResource(R.string.onb_url_label)) },
+                        placeholder = { Text(stringResource(R.string.onb_url_hint)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                    if (urlError) {
+                        Text(
+                            stringResource(R.string.onb_url_blank_error),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FlipsiColors.SignalRedText,
+                        )
+                    }
+                    WizardButton(
+                        label = stringResource(R.string.onb_next),
+                        enabled = true,
+                    ) {
+                        if (OnboardingRules.relayUrlProblem(urlText, BuildConfig.DEBUG)) {
+                            urlError = true
+                        } else {
+                            urlText = urlText.trim().trimEnd('/')
+                            urlError = false
+                            step = OnboardingStep.BRIDGE_CODE.ordinal
+                        }
+                    }
+                }
+
+                OnboardingStep.BRIDGE_CODE.ordinal -> {
+                    Text(
+                        stringResource(R.string.onb_step_header_code),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FlipsiColors.SignalAmber,
+                    )
+                    Text(
+                        stringResource(R.string.onb_step_text_code),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FlipsiColors.TextSecondary,
+                    )
+                    PassCodeField(
+                        value = codeText,
+                        onValueChange = {
+                            codeText = it
+                            codeError = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (codeError) {
+                        Text(
+                            stringResource(R.string.onb_code_blank_error),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FlipsiColors.SignalRedText,
+                        )
+                    }
+                    // W17-F2: Passwortfeld NUR, wenn das Relay Code UND Passwort
+                    // verlangt (403-Abweisung am Kopplungs-Handshake). Speichern
+                    // geht in den Profil-Vault; der Connect trägt es als Header.
+                    val pwNeeded by RelayClient.pairingPasswordNeeded.collectAsState()
+                    if (pwNeeded) {
+                        PassCodeField(
+                            value = pwText,
+                            onValueChange = { pwText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = stringResource(R.string.onb_pw_label),
+                        )
+                        Text(
+                            stringResource(R.string.onb_pw_needed_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FlipsiColors.TextSecondary,
+                        )
+                    }
+                    val waiting = signal == OnboardingSignal.WAITING
+                    val connected = signal == OnboardingSignal.CONNECTED
+                    val helpKind = if (pwNeeded) {
+                        // Passwort-Tor ≠ Code falsch: statt der 401-Hilfe („Code
+                        // ist falsch“) DIESE Hilfe (der Code war korrekt).
+                        OnboardingHelpKind.PASSWORD_REQUIRED
+                    } else {
+                        OnboardingRules.helpFor(signal, RelayClient.lastFailureHttpCode)
+                    }
+                    WizardButton(
+                        label = stringResource(R.string.onb_connect),
+                        enabled = !waiting && !connected,
+                    ) {
+                        if (pwNeeded
+                            && pwText.isNotBlank()
+                            && PairingHandshakePolicy.passwordAllowed(pwText)) {
+                            // Profil upsert (URL+Code je Vault), Passwort in den
+                            // JE-Profil-Vault, dann bewusstes connect (Bearer-Code
+                            // + X-Pairing-Password im Handshake).
+                            val p = ServerProfiles.upsertFromOnboarding(urlText, codeText.trim())
+                            ServerProfiles.writePassword(p.id, pwText)
+                            ServerProfiles.connectViaProfile(context, p.id)
+                        } else {
+                            connectCodeEntry()
+                        }
+                    }
+                    if (waiting || connected) {
+                        OnboardingInfoBox(stringResource(R.string.onb_connecting))
+                    }
+                    // Fehlerhilfe je Schritt (401 / Passwort-Tor / Timeout / Netz / Sperre).
+                    when (helpKind) {
+                        OnboardingHelpKind.CODE_REJECTED -> OnboardingHelpCard(
+                            title = stringResource(R.string.onb_help_code_title),
+                            text = stringResource(R.string.onb_help_code_text),
+                        )
+                        OnboardingHelpKind.PASSWORD_REQUIRED -> OnboardingHelpCard(
+                            title = stringResource(R.string.onb_pw_needed_title),
+                            text = stringResource(R.string.onb_pw_needed_text),
+                        )
+                        OnboardingHelpKind.UNREACHABLE -> OnboardingHelpCard(
+                            title = stringResource(R.string.onb_help_unreachable_title),
+                            text = stringResource(R.string.onb_help_unreachable_text),
+                        )
+                        OnboardingHelpKind.RELAY_BLOCKED -> OnboardingHelpCard(
+                            title = stringResource(R.string.onb_help_blocked_title),
+                            text = stringResource(R.string.onb_help_blocked_text),
+                        )
+                        null -> {}
+                    }
+                }
+
+                OnboardingStep.FINGERPRINT.ordinal -> {
+                    val session = e2eSessions.values.firstOrNull()
+                    Text(
+                        stringResource(R.string.onb_step_header_fp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FlipsiColors.SignalAmber,
+                    )
+                    Text(
+                        stringResource(R.string.onb_step_text_fp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FlipsiColors.TextSecondary,
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = FlipsiColors.Panel),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            session?.let { s ->
+                                Text(
+                                    stringResource(R.string.onb_fp_phone_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = FlipsiColors.TextSecondary,
+                                )
+                                Text(s.fingerprintDisplay, style = FlipsiType.Code)
+                                Text(
+                                    stringResource(R.string.onb_fp_agent_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = FlipsiColors.TextSecondary,
+                                )
+                                Text(s.agentFingerprintDisplay, style = FlipsiType.Code)
+                            }
+                            if (session == null) {
+                                // W13-P2 (Jäger-Befund): leeres spk_pub vom Relay NIE
+                                // mehr still in der Warte-Box versinken — nach
+                                // aufgebrauchtem Retry-Budget steht hier eine klare
+                                // Fehlerzeile mit Handlungshinweis.
+                                val prekeyText = prekeyError
+                                if (prekeyText != null) {
+                                    OnboardingHelpCard(
+                                        title = stringResource(R.string.onb_help_prekey_title),
+                                        text = prekeyText,
+                                    )
+                                } else {
+                                    OnboardingInfoBox(stringResource(R.string.onb_fp_waiting))
+                                }
+                            }
+                        }
+                    }
+                    OnboardingInfoBox(stringResource(R.string.onb_fp_hint))
+                    WizardButton(
+                        label = stringResource(R.string.onb_confirm),
+                        // W4-FIX-JAG2 (S8): Bestätigen nur MIT bestehender E2E-
+                        // Session — davor war der Knopf immer enabled und der
+                        // Nutzer konnte den Abgleich ohne gelieferten Fingerprint
+                        // „bestätigen“. Gate: session != null = beide
+                        // Fingerprints liegen vor, der Nutzer kann abgleichen; ohne
+                        // Session bleibt der Knopf deaktiviert (Warten-Box leitet).
+                        // Rotation-bewusst KEIN extra saveable — session kommt ohnehin
+                        // aus dem RelayClient-StateFlow.
+                        // Welle 13: der Knopf schließt NICHT mehr den Erststart ab,
+                        // sondern führt zum Schritt BERECHTIGUNGEN — komplettiert
+                        // wird erst „Fertigstellen“ am letzten Schritt.
+                        enabled = session != null,
+                    ) {
+                        // W23-9 (TEIL b): nach der E2E-Bestätigung die FREIWILLIGE
+                        // Geräte-Namens-Abfrage (nicht blockierend, mit Skip).
+                        step = OnboardingStep.GERAETENAME.ordinal
+                    }
+                }
+
+                // ── Schritt 5: GERAETENAME (W23-9, TEIL b) — freiwillig ──────────
+                // NACH der ersten Kopplung (Fingerprint steht) fragt der Wizard
+                // NICHT-blockierend nach einem Geräte-Namen: Vorschlagsfeld LEER,
+                // Skip-Button bleibt immer wirksam, „Speichern“ sendet das
+                // pairing.device_alias-Frame (VERTRAGS-KORREKTUR: request_id-
+                // Handle der EIGENEN relay.state-Kachel als PRIMARY-Ziel, Maske
+                // nur Info). Ohne eindeutige eigene Kachel wird BEWUSST nicht
+                // gesendet (never-wrong; fail-soft) — der Name lässt sich später
+                // in Einstellungen › Geräte setzen; fehlgeschlagener WS-Send ist
+                // ebenfalls fail-soft (kein Block, kein Loop).
+                OnboardingStep.GERAETENAME.ordinal -> {
+                    Text(
+                        stringResource(R.string.onb_step_header_name),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FlipsiColors.SignalAmber,
+                    )
+                    Text(
+                        stringResource(R.string.onb_step_text_name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FlipsiColors.TextSecondary,
+                    )
+                    OutlinedTextField(
+                        value = nameText,
+                        onValueChange = { nameText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.device_alias_label)) }, // reuse
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedButton(
-                            onClick = { declineDialogOpen = true },
-                            // Touch-Ziel ≥48dp (QA-Klasse), Wichtung: die
-                            // Ablehnen-Fläche ist sichtbar, aber sekundär.
+                            onClick = { step = OnboardingStep.BERECHTIGUNGEN.ordinal },
+                            // Touch-Ziel ≥48dp (QA-Klasse); Skip = nicht blockierend.
                             modifier = Modifier.weight(1f).height(48.dp),
                         ) {
-                            Text(stringResource(R.string.agb_decline_btn))
+                            Text(stringResource(R.string.onb_device_name_skip))
                         }
                         Button(
                             onClick = {
-                                // Persist SOFORT (P7-Verband: ein Absturz nach
-                                // dem Tipp verliert die Einlösung nicht) —
-                                // dann weiter zur Kopplung.
-                                OnboardingLegalPrefs.accept(context)
-                                step = OnboardingStep.RELAY_URL.ordinal
+                                // Senden best-effort (fire-and-forget); die
+                                // Antwort-Kette (device_alias_ok) läuft wie in
+                                // Einstellungen über die Zustands-Flows — der
+                                // Wizard wartet NICHT (nicht blockierend, kein
+                                // Loop) und lässt den Schritt sauber hinter sich.
+                                val target = DeviceRules.ownAliasTarget(
+                                    RelayClient.devices.value,
+                                    PairingManager.deviceId(),
+                                )
+                                if (target != null) {
+                                    RelayClient.sendDeviceAlias(
+                                        target.requestId,
+                                        nameText,
+                                        target.deviceIdMasked,
+                                    )
+                                }
+                                step = OnboardingStep.BERECHTIGUNGEN.ordinal
                             },
+                            enabled = nameText.isNotBlank(),
                             modifier = Modifier.weight(1f).height(48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FlipsiColors.Ember,
                                 contentColor = FlipsiColors.OnEmber,
                             ),
                         ) {
-                            Text(
-                                stringResource(R.string.agb_accept_btn),
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Text(stringResource(R.string.device_alias_save)) // reuse
                         }
                     }
-                    if (declineDialogOpen) {
-                        AlertDialog(
-                            onDismissRequest = { declineDialogOpen = false },
-                            title = {
-                                Text(
-                                    stringResource(R.string.agb_decline_title),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            },
-                            text = {
-                                Text(
-                                    stringResource(R.string.agb_decline_text),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        declineDialogOpen = false
-                                        // AgbAcceptanceRules.declineEndsApp:
-                                        // sauber beenden — alle Activities der
-                                        // Task-Wurzel mit finishAffinity; ohne
-                                        // Activity-Verband (nie im MainActivity-
-                                        // Pfad) bleibt der Wizard offen statt
-                                        // stillen Crash zu riskieren.
-                                        activity?.let { a ->
-                                            runCatching { a.finishAffinity() }
-                                        }
-                                    },
-                                ) {
-                                    Text(
-                                        stringResource(R.string.agb_decline_exit),
-                                        color = FlipsiColors.SignalRedText,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { declineDialogOpen = false }) {
-                                    Text(stringResource(R.string.agb_decline_stay))
-                                }
-                            },
-                        )
+                }
+
+                // ── Schritt 6: BERECHTIGUNGEN (Welle 13, P4) + Fertigstellen ─────
+                OnboardingStep.BERECHTIGUNGEN.ordinal -> {
+                    Text(
+                        stringResource(R.string.onb_step_header_perm),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = FlipsiColors.SignalAmber,
+                    )
+                    Text(
+                        stringResource(R.string.onb_step_text_perm),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FlipsiColors.TextSecondary,
+                    )
+                    ONB_PERMISSIONS.forEach { info ->
+                        OnbPermissionRow(info)
                     }
-                } else {
-                    // Lese-Modus (bereits akzeptiert oder Upgrade-Fail-Safe).
                     WizardButton(
-                        label = stringResource(R.string.onb_next),
+                        label = stringResource(R.string.onb_finish),
                         enabled = true,
                     ) {
-                        step = OnboardingStep.RELAY_URL.ordinal
+                        // Erststart-Flag (A6-Verband): ab hier NIE wieder Wizard,
+                        // außer alle Profile werden gelöscht (Er-Start-Detect).
+                        // Welle 13: Abschluss bewusst hier (nicht mehr am Finger-
+                        // print) — der Nutzer hat die Rechte-Zeilen gesehen, bevor
+                        // die App zum Chat entlässt.
+                        ServerProfiles.completeOnboarding()
+                        onComplete()
                     }
                 }
             }
-
-            OnboardingStep.RELAY_URL.ordinal -> {
-                Text(
-                    stringResource(R.string.onb_step_header_url),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = FlipsiColors.SignalAmber,
-                )
-                Text(
-                    stringResource(R.string.onb_step_text_url),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FlipsiColors.TextSecondary,
-                )
-                OutlinedTextField(
-                    value = urlText,
-                    onValueChange = {
-                        urlText = it
-                        urlError = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    isError = urlError,
-                    label = { Text(stringResource(R.string.onb_url_label)) },
-                    placeholder = { Text(stringResource(R.string.onb_url_hint)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-                if (urlError) {
-                    Text(
-                        stringResource(R.string.onb_url_blank_error),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = FlipsiColors.SignalRedText,
-                    )
-                }
-                WizardButton(
-                    label = stringResource(R.string.onb_next),
-                    enabled = true,
-                ) {
-                    if (OnboardingRules.relayUrlProblem(urlText, BuildConfig.DEBUG)) {
-                        urlError = true
-                    } else {
-                        urlText = urlText.trim().trimEnd('/')
-                        urlError = false
-                        step = OnboardingStep.BRIDGE_CODE.ordinal
+            // Welle 12b: „Überspringen auf Wunsch" — der Assistent ist in
+            // JEDEM Schritt abortierbar; die Entscheidung wird dauerhaft gemerkt
+            // (kein Zwang-Neustart beim nächsten Kaltstart) und lässt sich über
+            // die Server-Liste (Resume-Karte) rückgängig machen.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (step > OnboardingStep.SPRACHE.ordinal) {
+                    TextButton(onClick = { step = step - 1 }) {
+                        Text(stringResource(R.string.onb_back))
                     }
+                } else {
+                    Spacer(Modifier.size(1.dp))
                 }
-            }
-
-            OnboardingStep.BRIDGE_CODE.ordinal -> {
-                Text(
-                    stringResource(R.string.onb_step_header_code),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = FlipsiColors.SignalAmber,
-                )
-                Text(
-                    stringResource(R.string.onb_step_text_code),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FlipsiColors.TextSecondary,
-                )
-                PassCodeField(
-                    value = codeText,
-                    onValueChange = {
-                        codeText = it
-                        codeError = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (codeError) {
+                TextButton(onClick = {
+                    ServerProfiles.skipOnboarding()
+                    // W15 (Fixliste 8): Skip ≠ Abschluss — der EIGENE onSkip-
+                    // Callback startet auf dem STATUS-DASHBOARD (Route 0), nie
+                    // im Chat; nur der Wizard-Abschluss geht über onComplete.
+                    onSkip()
+                }) {
                     Text(
-                        stringResource(R.string.onb_code_blank_error),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = FlipsiColors.SignalRedText,
-                    )
-                }
-                // W17-F2: Passwortfeld NUR, wenn das Relay Code UND Passwort
-                // verlangt (403-Abweisung am Kopplungs-Handshake). Speichern
-                // geht in den Profil-Vault; der Connect trägt es als Header.
-                val pwNeeded by RelayClient.pairingPasswordNeeded.collectAsState()
-                if (pwNeeded) {
-                    PassCodeField(
-                        value = pwText,
-                        onValueChange = { pwText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = stringResource(R.string.onb_pw_label),
-                    )
-                    Text(
-                        stringResource(R.string.onb_pw_needed_note),
-                        style = MaterialTheme.typography.bodySmall,
+                        stringResource(R.string.onb_skip),
                         color = FlipsiColors.TextSecondary,
                     )
                 }
-                val waiting = signal == OnboardingSignal.WAITING
-                val connected = signal == OnboardingSignal.CONNECTED
-                val helpKind = if (pwNeeded) {
-                    // Passwort-Tor ≠ Code falsch: statt der 401-Hilfe („Code
-                    // ist falsch“) DIESE Hilfe (der Code war korrekt).
-                    OnboardingHelpKind.PASSWORD_REQUIRED
-                } else {
-                    OnboardingRules.helpFor(signal, RelayClient.lastFailureHttpCode)
-                }
-                WizardButton(
-                    label = stringResource(R.string.onb_connect),
-                    enabled = !waiting && !connected,
-                ) {
-                    if (pwNeeded
-                        && pwText.isNotBlank()
-                        && PairingHandshakePolicy.passwordAllowed(pwText)) {
-                        // Profil upsert (URL+Code je Vault), Passwort in den
-                        // JE-Profil-Vault, dann bewusstes connect (Bearer-Code
-                        // + X-Pairing-Password im Handshake).
-                        val p = ServerProfiles.upsertFromOnboarding(urlText, codeText.trim())
-                        ServerProfiles.writePassword(p.id, pwText)
-                        ServerProfiles.connectViaProfile(context, p.id)
-                    } else {
-                        connectCodeEntry()
-                    }
-                }
-                if (waiting || connected) {
-                    OnboardingInfoBox(stringResource(R.string.onb_connecting))
-                }
-                // Fehlerhilfe je Schritt (401 / Passwort-Tor / Timeout / Netz / Sperre).
-                when (helpKind) {
-                    OnboardingHelpKind.CODE_REJECTED -> OnboardingHelpCard(
-                        title = stringResource(R.string.onb_help_code_title),
-                        text = stringResource(R.string.onb_help_code_text),
-                    )
-                    OnboardingHelpKind.PASSWORD_REQUIRED -> OnboardingHelpCard(
-                        title = stringResource(R.string.onb_pw_needed_title),
-                        text = stringResource(R.string.onb_pw_needed_text),
-                    )
-                    OnboardingHelpKind.UNREACHABLE -> OnboardingHelpCard(
-                        title = stringResource(R.string.onb_help_unreachable_title),
-                        text = stringResource(R.string.onb_help_unreachable_text),
-                    )
-                    OnboardingHelpKind.RELAY_BLOCKED -> OnboardingHelpCard(
-                        title = stringResource(R.string.onb_help_blocked_title),
-                        text = stringResource(R.string.onb_help_blocked_text),
-                    )
-                    null -> {}
-                }
-            }
-
-            OnboardingStep.FINGERPRINT.ordinal -> {
-                val session = e2eSessions.values.firstOrNull()
-                Text(
-                    stringResource(R.string.onb_step_header_fp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = FlipsiColors.SignalAmber,
-                )
-                Text(
-                    stringResource(R.string.onb_step_text_fp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FlipsiColors.TextSecondary,
-                )
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = FlipsiColors.Panel),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        session?.let { s ->
-                            Text(
-                                stringResource(R.string.onb_fp_phone_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = FlipsiColors.TextSecondary,
-                            )
-                            Text(s.fingerprintDisplay, style = FlipsiType.Code)
-                            Text(
-                                stringResource(R.string.onb_fp_agent_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = FlipsiColors.TextSecondary,
-                            )
-                            Text(s.agentFingerprintDisplay, style = FlipsiType.Code)
-                        }
-                        if (session == null) {
-                            // W13-P2 (Jäger-Befund): leeres spk_pub vom Relay NIE
-                            // mehr still in der Warte-Box versinken — nach
-                            // aufgebrauchtem Retry-Budget steht hier eine klare
-                            // Fehlerzeile mit Handlungshinweis.
-                            val prekeyText = prekeyError
-                            if (prekeyText != null) {
-                                OnboardingHelpCard(
-                                    title = stringResource(R.string.onb_help_prekey_title),
-                                    text = prekeyText,
-                                )
-                            } else {
-                                OnboardingInfoBox(stringResource(R.string.onb_fp_waiting))
-                            }
-                        }
-                    }
-                }
-                OnboardingInfoBox(stringResource(R.string.onb_fp_hint))
-                WizardButton(
-                    label = stringResource(R.string.onb_confirm),
-                    // W4-FIX-JAG2 (S8): Bestätigen nur MIT bestehender E2E-
-                    // Session — davor war der Knopf immer enabled und der
-                    // Nutzer konnte den Abgleich ohne gelieferten Fingerprint
-                    // „bestätigen“. Gate: session != null = beide
-                    // Fingerprints liegen vor, der Nutzer kann abgleichen; ohne
-                    // Session bleibt der Knopf deaktiviert (Warten-Box leitet).
-                    // Rotation-bewusst KEIN extra saveable — session kommt ohnehin
-                    // aus dem RelayClient-StateFlow.
-                    // Welle 13: der Knopf schließt NICHT mehr den Erststart ab,
-                    // sondern führt zum Schritt BERECHTIGUNGEN — komplettiert
-                    // wird erst „Fertigstellen“ am letzten Schritt.
-                    enabled = session != null,
-                ) {
-                    // W23-9 (TEIL b): nach der E2E-Bestätigung die FREIWILLIGE
-                    // Geräte-Namens-Abfrage (nicht blockierend, mit Skip).
-                    step = OnboardingStep.GERAETENAME.ordinal
-                }
-            }
-
-            // ── Schritt 5: GERAETENAME (W23-9, TEIL b) — freiwillig ──────────
-            // NACH der ersten Kopplung (Fingerprint steht) fragt der Wizard
-            // NICHT-blockierend nach einem Geräte-Namen: Vorschlagsfeld LEER,
-            // Skip-Button bleibt immer wirksam, „Speichern“ sendet das
-            // pairing.device_alias-Frame (VERTRAGS-KORREKTUR: request_id-
-            // Handle der EIGENEN relay.state-Kachel als PRIMARY-Ziel, Maske
-            // nur Info). Ohne eindeutige eigene Kachel wird BEWUSST nicht
-            // gesendet (never-wrong; fail-soft) — der Name lässt sich später
-            // in Einstellungen › Geräte setzen; fehlgeschlagener WS-Send ist
-            // ebenfalls fail-soft (kein Block, kein Loop).
-            OnboardingStep.GERAETENAME.ordinal -> {
-                Text(
-                    stringResource(R.string.onb_step_header_name),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = FlipsiColors.SignalAmber,
-                )
-                Text(
-                    stringResource(R.string.onb_step_text_name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FlipsiColors.TextSecondary,
-                )
-                OutlinedTextField(
-                    value = nameText,
-                    onValueChange = { nameText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.device_alias_label)) }, // reuse
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { step = OnboardingStep.BERECHTIGUNGEN.ordinal },
-                        // Touch-Ziel ≥48dp (QA-Klasse); Skip = nicht blockierend.
-                        modifier = Modifier.weight(1f).height(48.dp),
-                    ) {
-                        Text(stringResource(R.string.onb_device_name_skip))
-                    }
-                    Button(
-                        onClick = {
-                            // Senden best-effort (fire-and-forget); die
-                            // Antwort-Kette (device_alias_ok) läuft wie in
-                            // Einstellungen über die Zustands-Flows — der
-                            // Wizard wartet NICHT (nicht blockierend, kein
-                            // Loop) und lässt den Schritt sauber hinter sich.
-                            val target = DeviceRules.ownAliasTarget(
-                                RelayClient.devices.value,
-                                PairingManager.deviceId(),
-                            )
-                            if (target != null) {
-                                RelayClient.sendDeviceAlias(
-                                    target.requestId,
-                                    nameText,
-                                    target.deviceIdMasked,
-                                )
-                            }
-                            step = OnboardingStep.BERECHTIGUNGEN.ordinal
-                        },
-                        enabled = nameText.isNotBlank(),
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FlipsiColors.Ember,
-                            contentColor = FlipsiColors.OnEmber,
-                        ),
-                    ) {
-                        Text(stringResource(R.string.device_alias_save)) // reuse
-                    }
-                }
-            }
-
-            // ── Schritt 6: BERECHTIGUNGEN (Welle 13, P4) + Fertigstellen ─────
-            OnboardingStep.BERECHTIGUNGEN.ordinal -> {
-                Text(
-                    stringResource(R.string.onb_step_header_perm),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = FlipsiColors.SignalAmber,
-                )
-                Text(
-                    stringResource(R.string.onb_step_text_perm),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = FlipsiColors.TextSecondary,
-                )
-                ONB_PERMISSIONS.forEach { info ->
-                    OnbPermissionRow(info)
-                }
-                WizardButton(
-                    label = stringResource(R.string.onb_finish),
-                    enabled = true,
-                ) {
-                    // Erststart-Flag (A6-Verband): ab hier NIE wieder Wizard,
-                    // außer alle Profile werden gelöscht (Er-Start-Detect).
-                    // Welle 13: Abschluss bewusst hier (nicht mehr am Finger-
-                    // print) — der Nutzer hat die Rechte-Zeilen gesehen, bevor
-                    // die App zum Chat entlässt.
-                    ServerProfiles.completeOnboarding()
-                    onComplete()
-                }
-            }
-        }
-        // Welle 12b: „Überspringen auf Wunsch" — der Assistent ist in
-        // JEDEM Schritt abortierbar; die Entscheidung wird dauerhaft gemerkt
-        // (kein Zwang-Neustart beim nächsten Kaltstart) und lässt sich über
-        // die Server-Liste (Resume-Karte) rückgängig machen.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (step > OnboardingStep.SPRACHE.ordinal) {
-                TextButton(onClick = { step = step - 1 }) {
-                    Text(stringResource(R.string.onb_back))
-                }
-            } else {
-                Spacer(Modifier.size(1.dp))
-            }
-            TextButton(onClick = {
-                ServerProfiles.skipOnboarding()
-                // W15 (Fixliste 8): Skip ≠ Abschluss — der EIGENE onSkip-
-                // Callback startet auf dem STATUS-DASHBOARD (Route 0), nie
-                // im Chat; nur der Wizard-Abschluss geht über onComplete.
-                onSkip()
-            }) {
-                Text(
-                    stringResource(R.string.onb_skip),
-                    color = FlipsiColors.TextSecondary,
-                )
             }
         }
     }
@@ -927,11 +953,6 @@ private fun OnbLanguageTile(
         ),
         shape = MaterialTheme.shapes.large,
         modifier = modifier
-            // W15c (KLEIN A, Jäger): heightIn statt height — die Sprach-Kachel
-            // war auf exakt 72 dp NAGELT; mit großer Systemschrift (Schrift-
-            // Skalierung) floss der Inhalt über. min = Grundgröße bleibt,
-            // mehr Inhalt darf die Kachel wachsen lassen.
-            .heightIn(min = 72.dp)
             .then(
                 if (selected) {
                     Modifier.border(2.dp, FlipsiColors.Ember, MaterialTheme.shapes.large)
@@ -942,7 +963,17 @@ private fun OnbLanguageTile(
             .clickable(onClick = onClick),
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            // W15c-Folgefehler (Tablet-Befund 30.11.2026): heightIn(min) an
+            // der Card + fillMaxSize-Inhalt bricht in der scrollbaren Wizard-
+            // Spalte — unter unbeschränkter Höhe ist fillMaxHeight ein No-Op,
+            // der Text umhüllte EINE Zeile und klebte OBEN in der 72-dp-
+            // Kachel (Leerraum unten, auf JEDEM Gerät, nicht nur Tablet).
+            // Die min-Höhe sitzt jetzt INNERHALB: die Box zentriert in ihrem
+            // eigenen 72-dp-Körper und wächst weiter bei großer System-
+            // schrift (W15c bleibt: Grundgröße als Minimum statt Nagel).
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

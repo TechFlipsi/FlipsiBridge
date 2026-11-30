@@ -13,7 +13,7 @@ import org.junit.Test
  * W24 (Lane A): Verband-Matrix der Falt-Logik — Table-Tests JE Kante:
  * alle 9 width×height-Verwebungen (3 Material-Klassen × 3 Material-Klassen)
  * je Handy- und Tablet-Situation benannt, die Route-Faltungen (Chat/Call/
- * Settings/Cron) je Verband nachgefaltet. Pure JVM — die Material-Klassen
+ * Settings/Cron/Onboarding) je Verband nachgefaltet. Pure JVM — die Material-Klassen
  * sind value-classes ohne Android-Framework-Zwang (KEIN Robolectric nötig).
  */
 class WindowFoldRulesTest {
@@ -104,7 +104,8 @@ class WindowFoldRulesTest {
                 fold.expandedContentCapDp == edge.contentCapDp &&
                 WindowFoldRules.chatTwoPane(fold) == edge.chatTwoPane &&
                 WindowFoldRules.settingsContentCapDp(fold) == edge.contentCapDp &&
-                WindowFoldRules.cronContentCapDp(fold) == edge.contentCapDp
+                WindowFoldRules.cronContentCapDp(fold) == edge.contentCapDp &&
+                WindowFoldRules.onboardingContentCapDp(fold) == edge.contentCapDp
         }
         assertTrue(
             "Verband-Kanten verletzt: " + broken.joinToString("\n  ") { (edge, fold) ->
@@ -202,6 +203,35 @@ class WindowFoldRulesTest {
         assertEquals(640, WindowFoldRules.settingsContentCapDp(expanded))
         assertEquals(640, WindowFoldRules.cronContentCapDp(expanded))
         assertTrue(WindowFoldRules.EXPANDED_CONTENT_CAP_DP in 600..720)
+    }
+
+    /**
+     * W24b: Onboarding-Cap = dieselbe EINE Breiten-Fibel wie Settings/Cron —
+     * null je kompakt/medium (Bestand am Handy exakt), 640 je Expanded über
+     * JEDE Height-Kante (der Wizard blieb in der Tablet-Welle unbekappt;
+     * Table-Foto-Befund 30.11.2026: überbreite Knöpfe).
+     */
+    @Test
+    fun onboardingCapMirrorsSettingsCronWithinBriefBand() {
+        for (width in listOf(WindowWidthSizeClass.Compact, WindowWidthSizeClass.Medium)) {
+            assertNull(
+                WindowFoldRules.onboardingContentCapDp(
+                    WindowFoldRules.compose(width, WindowHeightSizeClass.Compact),
+                ),
+            )
+        }
+        for (height in listOf(
+            WindowHeightSizeClass.Compact,
+            WindowHeightSizeClass.Medium,
+            WindowHeightSizeClass.Expanded,
+        )) {
+            assertEquals(
+                WindowFoldRules.EXPANDED_CONTENT_CAP_DP,
+                WindowFoldRules.onboardingContentCapDp(
+                    WindowFoldRules.compose(WindowWidthSizeClass.Expanded, height),
+                ),
+            )
+        }
     }
 
     /**

@@ -44,7 +44,8 @@ import androidx.compose.ui.unit.dp
 object WindowFoldRules {
 
     /**
-     * Content-Cap für die einspaltigen Routen (Settings/Cron) je EXPANDED:
+     * Content-Cap für die einspaltigen Routen (Settings/Cron/Onboarding) je
+     * EXPANDED:
      * Beweis-Einheit der Brief-Bandbreite „600–720dp" — 640 = Band-Mitte
      * (Lesbarkeit der Zeilen statt maximale Breite). Handy/expanded-frei
      * bleibt die Breite offen (null).
@@ -62,7 +63,7 @@ object WindowFoldRules {
         val useRail: Boolean,
         /** Zwei-Spalt-Fähigkeit — NUR je EXPANDED-Width (Height faltet nicht mit). */
         val useTwoPane: Boolean,
-        /** Content-Cap je expanded (Settings/Cron); null = offene Breite. */
+        /** Content-Cap je expanded (Settings/Cron/Onboarding); null = offene Breite. */
         val expandedContentCapDp: Int?,
     )
 
@@ -198,6 +199,15 @@ object WindowFoldRules {
 
     /** Cron-Faltung: einspaltig — gleiche Kappe wie Settings (EINE Breiten-Fibel). */
     fun cronContentCapDp(fold: Fold): Int? = fold.expandedContentCapDp
+
+    /**
+     * W24b (Tablet-Befund 30.11.2026): Onboarding-Faltung — einspaltig, die
+     * gleiche Kappe wie Settings/Cron (EINE Breiten-Fibel). Der Wizard blieb
+     * in der Tablet-Welle unbekappt: die fillMaxWidth-Knöpfe zogen auf die
+     * volle Tablet-Breite. Die Kappe faltet NUR die Breite — die Steps
+     * bleiben EINE lineare Bahn (kein Zwei-Spalt-Wizard).
+     */
+    fun onboardingContentCapDp(fold: Fold): Int? = fold.expandedContentCapDp
 }
 
 /**
