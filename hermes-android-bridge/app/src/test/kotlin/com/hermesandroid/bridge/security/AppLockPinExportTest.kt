@@ -175,6 +175,11 @@ class AppLockPinExportTest {
         assertEquals(PinChangeResult.WrongCurrentPin, m.changePin("9999", "1234"))
         assertEquals(3, m.pinEpoch.value)
         assertTrue(m.clearPin("5678"))
-        assertEquals(4, m.pinEpoch.value)
+        // setPin-im-changePin schreibt wieder LEGACY-Material (Konstruktor-
+        // iterations=1_000) — der clearPin-verify löst die ZWEITE Migration
+        // aus (Bump; frischer Salt/Hash = neues Uhr-Spiegel-Material) UND
+        // clearPin bumped das entfernte Material = +2. Prod folgt seinem
+        // dokumentierten W16-P25-Vertrag (Migration = Materialänderung).
+        assertEquals(5, m.pinEpoch.value)
     }
 }
