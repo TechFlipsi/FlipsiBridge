@@ -1,0 +1,585 @@
+"""W29 P-0a (30.11.2026): E2E-Session-Re-Establishment — Relay + Adapter.
+
+Root-Cause (Beweis 29.11.): Der Adapter hält E2E-Session-Keys nur IN-MEMORY —
+Gateway-Neustart → Keys weg. Phone + Relay-Broker halten die Session weiter →
+Adapter sendet ALLES in Klartext, der Relay-Downgrade-Guard verwirft → App
+blind (113 Drops agent.status/cron.status am PROD). KEIN Klartext-Fallback.
+
+Fix-Verband (diese Tests pinnen ihn In-Process, echte WS + echter Relay):
+- agent.sessions: der Adapter meldet nach (Neu)Start seine bekannten
+  Sessions (nach Restart = 0). Der Relay invalidiert die agent-seitig toten
+  Broker-Sessions UND pusht den BENIGNEN crypto.session_reset (reason
+  'agent-session-lost') an die Phones → App startet sofort crypto.hello
+  (SIRS-01-Vertrag, SessionResetBehavior: kein MitM-Banner).
+- §ENC-AAD-ZWEI-ZUSTANDS-PROBE: enc-Frames-Nachweis für BEIDE AAD-Zustände
+  (vor/nach der ersten echten Nachricht: Session-Wire-chat_id leer/gefüllt)
+  — der Neustart-Heilungs-Beweis reicht nur dann über die erste echte
+  Nachricht hinaus.
+- Streak-Heuristik (Same-Day-Pfad für ALT-Adapter): N Klartext-Drops bei
+  aktiver E2E-Session → Invalidierung + Reset-Push, rate-limited (Cooldown).
+"""
+
+import json
+import os as _w29_os
+import sys as _w29_sys
+import time
+
+import pytest
+
+from tools.android_relay import start_relay, stop_relay
+
+_W29_SYS_PATH = _w29_os.path.join(
+    _w29_os.path.dirname(_w29_os.path.abspath(__file__)),
+    "..", "contrib", "hermes-chat-plugin")
+if _W29_SYS_PATH not in _w29_sys.path:
+    _w29_sys.path.insert(0, _W29_SYS_PATH)
+_w29_sys.modules.setdefault("gateway", None)
+import adapter as _ph3_adapter  # noqa: E402  (contrib/hermes-chat-plugin/adapter.py)
+
+
+@pytest.fixture(autouse=True)
+def _reset_relay():
+    yield
+    stop_relay()
+
+
+# Fixe Agent-Identity (RFC-7748-Bob, Parität TestPh3CryptoE2E / SIRS-Fixtures).
+IK_A_PRIV = "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+IK_A_PUB = "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"
+SPK_A_PRIV = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+SPK_A_PUB = "52a5524b0c32e8a47f239ab6ca8e42c3b9316a54cae4854ecdb5889311cc9a7e"
+
+
+def _write_config(tmp_path, token):
+    cfg = tmp_path / "relay-config.json"
+    data = {
+        "ANDROID_AGENT_TOKEN_ALPHA": token,
+        "ANDROID_AGENT_DISPLAY_ALPHA": "Alpha",
+        "CHAT_RATE_PER_SECOND": 50,
+        "ANDROID_AGENT_IDENTITY_ALPHA": IK_A_PUB,
+        "ANDROID_AGENT_PREKEY_ALPHA": SPK_A_PUB,
+        "ANDROID_AGENT_FINGERPRINT_ALPHA":
+            _ph3_adapter.fingerprint_of_pub(bytes.fromhex(IK_A_PUB)),
+    }
+    cfg.write_text(json.dumps(data), encoding="utf-8")
+    return str(cfg)
+
+
+async def _drain_phone_state_frame(ws, expected=1):
+    frames = []
+    for _ in range(expected):
+        frame = await ws.receive_json(timeout=2)
+        assert frame.get("type") == "relay.state", (
+            f"erster Phone-Frame sollte relay.state sein, kam aber: {frame}")
+        frames.append(frame)
+    return frames[0]
+
+
+async def _recv_until(ws, frame_type, timeout=6.0):
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        assert remaining > 0, f"Frame {frame_type!r} kam nicht"
+        frame = await ws.receive_json(timeout=max(0.1, remaining))
+        if frame.get("type") == frame_type:
+            return frame
+
+
+class TestW29SessionReEstablishment:
+    """P-0a: Neustart-Simulation → agent.sessions → Reset → frische
+    Session → enc-Frames wieder zustellbar (BEIDE AAD-Zustände)."""
+
+    PORT = 19960
+    CODE = "W29CD01"
+    TOKEN = "w29-agent-token-alpha"
+    SESSION_ID = "w29-e2e-session-0001"
+
+    @property
+    def identity(self):
+        return {"identity_priv": IK_A_PRIV, "identity_pub": IK_A_PUB,
+                "prekey_priv": SPK_A_PRIV, "prekey_pub": SPK_A_PUB}
+
+    async def _handshake(self, session, base, headers, phone, agent,
+                         session_id):
+        """E2E-Handshake: hello → Agent → ack → Phone; liefert die
+        AGENT-seitige Session (In-Memory-Keys des 'Adapters') zurück."""
+        peer = _ph3_adapter.PhoneCryptoPeer("alpha", IK_A_PUB, SPK_A_PUB)
+        hello = peer.make_hello(session_id)
+        resp = await session.post(f"{base}/crypto_hello", json=hello,
+                                 headers=headers)
+        assert resp.status == 200
+        hello_frame = await agent.receive_json(timeout=6)
+        assert hello_frame["type"] == "crypto.hello"
+        sess, ack = _ph3_adapter.AgentCryptoSession.respond_to_hello(
+            hello_frame, self.identity)
+        await agent.send_json(ack)
+        await _recv_until(phone, "crypto.hello_ack", timeout=6)
+        peer.consume_ack(ack)
+        return peer, sess
+
+    def test_adapter_restart_invalidates_and_re_establishes(
+            self, tmp_path, monkeypatch):
+        """E2E-Beweis (Flagship): Handshake → Adapter-Neustart-Simulation
+        (In-Memory-Keys weg, agent.sessions count=0) → Phone kriegt den
+        benignen Reset → frischer Handshake → enc-Frames NACHWEISBAR wieder
+        zustellbar, in BEIDEN AAD-Zuständen (§ENC-AAD-ZWEI-ZUSTANDS-PROBE).
+        """
+        import asyncio
+        import aiohttp
+
+        monkeypatch.setenv("ANDROID_RELAY_CONFIG",
+                           _write_config(tmp_path, self.TOKEN))
+        start_relay(pairing_code=self.CODE, port=self.PORT)
+        base = f"http://127.0.0.1:{self.PORT}"
+        headers = {"Authorization": f"Bearer {self.CODE}"}
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT}/ws", headers=headers)
+                await _drain_phone_state_frame(phone)
+                agent = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT}/agent_ws",
+                    headers={"Authorization": f"Bearer {self.TOKEN}"})
+                await _recv_until(phone, "relay.state", timeout=6)
+
+                # ── Zustand A: frische Session, KEINE echte Nachricht →
+                # Session-Wire-chat_id LEER (AAD chat_id '').
+                peer, sess = await self._handshake(
+                    session, base, headers, phone, agent, self.SESSION_ID)
+                assert getattr(sess, "chat_id", None) is None
+
+                # enc-Nachweis Zustand A: agent.status.enc mit wire chat_id=''
+                # (Parität adapter.emit_agent_status → _enc_fanout_frames:
+                # wire = sess.chat_id or '').
+                mirror_a = {"working": True, "started_at": int(time.time() * 1000),
+                            "label": "Sucht im Web"}
+                frame_a = sess.encrypt_frame(
+                    "agent.status.enc", "", dict(mirror_a), clear=dict(mirror_a))
+                await agent.send_json(frame_a)
+                got_a = await _recv_until(phone, "agent.status.enc", timeout=6)
+                assert got_a["session_id"] == self.SESSION_ID
+                assert got_a["chat_id"] == ""
+                payload_a = peer.decrypt_frame(got_a)
+                assert payload_a["working"] is True
+
+                # ── ADAPTER-NEUSTART-Simulation: In-Memory-Keys weg
+                # (Gateway-Prozess neu) — der neue Adapter-Prozess meldet
+                # count=0 via agent.sessions (adapter._emit_agent_sessions).
+                del sess
+                await agent.send_json({
+                    "type": "agent.sessions", "v": 1,
+                    "agent_id": "alpha", "count": 0, "sessions": [],
+                    "ts": int(time.time() * 1000)})
+
+                # Relay invalidiert die tote Session + benigner Reset-Push.
+                reset = await _recv_until(phone, "crypto.session_reset", timeout=6)
+                assert reset["session_id"] == self.SESSION_ID
+                assert reset["agent_id"] == "alpha"
+                assert reset["reason"] == "agent-session-lost", (
+                    "Reset MUSS benign sein (SIRS-01) — sonst riefe die App "
+                    "MitM statt eines neuen Handshakes")
+
+                # ── Phone (App-Vertrag: benign → sofortiger Neu-Handshake)
+                # → frische Session.
+                new_session_id = "w29-e2e-session-0002"
+                peer2, sess2 = await self._handshake(
+                    session, base, headers, phone, agent, new_session_id)
+
+                # ── Zustand B: nach der ersten echten Nachricht trägt die
+                # Session die Wire-chat_id (adapter setzt sess.chat_id beim
+                # ersten echten Post) → AAD chat_id GEFÜLLT.
+                wire_chat = "flipsi-phone-aabbccdd"
+                sess2.chat_id = wire_chat
+                mirror_b = {"working": False, "started_at": int(time.time() * 1000)}
+                frame_b = sess2.encrypt_frame(
+                    "agent.status.enc", wire_chat, dict(mirror_b),
+                    clear=dict(mirror_b))
+                await agent.send_json(frame_b)
+                got_b = await _recv_until(phone, "agent.status.enc", timeout=6)
+                assert got_b["session_id"] == new_session_id
+                assert got_b["chat_id"] == wire_chat, (
+                    "Relay muss die Wire-chat_id im Klartext-Envelope "
+                    "durchreichen (J4-Fund 1: Kotlin-AAD fb-v1|sid|chat_id|"
+                    "agent_id) — sonst bricht die Kette nach der ersten "
+                    "echten Nachricht STILL")
+                payload_b = peer2.decrypt_frame(got_b)
+                assert payload_b["working"] is False
+
+                # enc-Nachweis Cron-Verband (zustellbar mit frischer Session,
+                # payload NUR im ct — KEIN Klartext-Fallback):
+                payload_c = {"jobs": [{"name": "taeglich", "status": "planned"}]}
+                frame_c = sess2.encrypt_frame(
+                    "cron.status.enc", wire_chat, dict(payload_c))
+                await agent.send_json(frame_c)
+                got_c = await _recv_until(phone, "cron.status.enc", timeout=6)
+                assert got_c["session_id"] == new_session_id
+                payload_c2 = peer2.decrypt_frame(got_c)
+                assert payload_c2["jobs"][0]["name"] == "taeglich"
+
+                # Streak-Zähler der Neu-Session unberührt: Invalidierung
+                # räumt den Drop-Zähler des Agenten NICHT mit (nur Cooldown
+                # schützt) — ein plaintext agent.status darf jetzt wieder
+                # durch (keine Session mehr? NEIN — die frische lebt):
+                # Downgrade-Guard verwirft weiterhin (enc-first bleibt).
+                mirror_d = {"working": True, "started_at": int(time.time() * 1000)}
+                frame_d = sess2.encrypt_frame(
+                    "agent.status.enc", wire_chat, dict(mirror_d),
+                    clear=dict(mirror_d))
+                await agent.send_json(frame_d)
+                got_d = await _recv_until(phone, "agent.status.enc", timeout=6)
+                assert peer2.decrypt_frame(got_d)["working"] is True
+
+                await agent.close()
+                await phone.close()
+
+        asyncio.run(scenario())
+
+    def test_agent_sessions_keeps_live_sessions_no_reset(
+            self, tmp_path, monkeypatch):
+        """agent.sessions mit der LIVE Session-ID = KEINE Invalidierung
+        (gleicher Prozess nach Reconnect — In-Memory-Keys leben weiter):
+        kein Reset-Push, enc-Kette bleibt unberührt."""
+        import asyncio
+        import aiohttp
+
+        monkeypatch.setenv("ANDROID_RELAY_CONFIG",
+                           _write_config(tmp_path, self.TOKEN))
+        start_relay(pairing_code=self.CODE, port=self.PORT + 1)
+        base = f"http://127.0.0.1:{self.PORT + 1}"
+        headers = {"Authorization": f"Bearer {self.CODE}"}
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT + 1}/ws", headers=headers)
+                await _drain_phone_state_frame(phone)
+                agent = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT + 1}/agent_ws",
+                    headers={"Authorization": f"Bearer {self.TOKEN}"})
+                await _recv_until(phone, "relay.state", timeout=6)
+
+                peer, sess = await self._handshake(
+                    session, base, headers, phone, agent, self.SESSION_ID)
+
+                # Reconnect-Signatur des SELBEN Prozesses: die Session-ID
+                # wird gemeldet → der Relay diff't und behält sie.
+                await agent.send_json({
+                    "type": "agent.sessions", "v": 1,
+                    "agent_id": "alpha", "count": 1,
+                    "sessions": [self.SESSION_ID],
+                    "ts": int(time.time() * 1000)})
+
+                # KEIN Reset innerhalb 1,5 s; danch enc-Frame NACHWEISBAR
+                # (Session lebt weiter — Invalidierung hätte sie getötet).
+                saw_reset = False
+                deadline = time.monotonic() + 1.5
+                while time.monotonic() < deadline:
+                    try:
+                        frame = await phone.receive_json(timeout=0.5)
+                    except asyncio.TimeoutError:
+                        break
+                    if frame.get("type") == "crypto.session_reset":
+                        saw_reset = True
+                        break
+                assert not saw_reset, (
+                    "agent.sessions mit LIVE Session-ID darf NIE einen "
+                    "Reset-Push auslösen")
+
+                mirror = {"working": True, "started_at": int(time.time() * 1000)}
+                frame = sess.encrypt_frame(
+                    "agent.status.enc", "", dict(mirror), clear=dict(mirror))
+                await agent.send_json(frame)
+                got = await _recv_until(phone, "agent.status.enc", timeout=6)
+                assert peer.decrypt_frame(got)["working"] is True
+
+                await agent.close()
+                await phone.close()
+
+        asyncio.run(scenario())
+
+    def test_agent_sessions_invalid_payload_fail_soft(
+            self, tmp_path, monkeypatch):
+        """Kaputter agent.sessions-Frame (count fehlt) = Verwurf + KEIN
+            Crash (Guard-Aufrufer-Verband); die Session bleibt intakt."""
+        import asyncio
+        import aiohttp
+
+        monkeypatch.setenv("ANDROID_RELAY_CONFIG",
+                           _write_config(tmp_path, self.TOKEN))
+        start_relay(pairing_code=self.CODE, port=self.PORT + 2)
+        base = f"http://127.0.0.1:{self.PORT + 2}"
+        headers = {"Authorization": f"Bearer {self.CODE}"}
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT + 2}/ws", headers=headers)
+                await _drain_phone_state_frame(phone)
+                agent = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT + 2}/agent_ws",
+                    headers={"Authorization": f"Bearer {self.TOKEN}"})
+                await _recv_until(phone, "relay.state", timeout=6)
+                peer, sess = await self._handshake(
+                    session, base, headers, phone, agent, self.SESSION_ID)
+
+                # count fehlt → Verwurf (Warning), Agent-WS bleibt offen.
+                await agent.send_json({
+                    "type": "agent.sessions", "v": 1,
+                    "agent_id": "alpha", "sessions": []})
+
+                # Session UNBERÜHRT: enc-Frame liefert weiter.
+                mirror = {"working": True, "started_at": int(time.time() * 1000)}
+                frame = sess.encrypt_frame(
+                    "agent.status.enc", "", dict(mirror), clear=dict(mirror))
+                await agent.send_json(frame)
+                got = await _recv_until(phone, "agent.status.enc", timeout=6)
+                assert peer.decrypt_frame(got)["working"] is True
+
+                await agent.close()
+                await phone.close()
+
+        asyncio.run(scenario())
+
+
+class TestW29PlaintextStreakHeuristic:
+    """P-0a Same-Day-Pfad: Klartext-Drops bei aktiver E2E-Session zählen
+    je Agent; N=10 → Invalidierung + benigner Reset-Push; Cooldown =
+    Rate-Limit (kein zweiter Reset-Sturm im Fenster)."""
+
+    PORT = 19965
+    CODE = "W29CD02"
+    TOKEN = "w29-agent-token-beta"
+    SESSION_ID = "w29-e2e-session-0003"
+
+    @property
+    def identity(self):
+        return {"identity_priv": IK_A_PRIV, "identity_pub": IK_A_PUB,
+                "prekey_priv": SPK_A_PRIV, "prekey_pub": SPK_A_PUB}
+
+    async def _handshake(self, session, base, headers, phone, agent,
+                         session_id):
+        """E2E-Handshake (Parität zur Re-Establishment-Klasse): hello →
+        Agent → ack → Phone; liefert Phone-Peer + AGENT-Session zurück."""
+        peer = _ph3_adapter.PhoneCryptoPeer("alpha", IK_A_PUB, SPK_A_PUB)
+        hello = peer.make_hello(session_id)
+        resp = await session.post(f"{base}/crypto_hello", json=hello,
+                                 headers=headers)
+        assert resp.status == 200
+        hello_frame = await agent.receive_json(timeout=6)
+        assert hello_frame["type"] == "crypto.hello"
+        sess, ack = _ph3_adapter.AgentCryptoSession.respond_to_hello(
+            hello_frame, self.identity)
+        await agent.send_json(ack)
+        await _recv_until(phone, "crypto.hello_ack", timeout=6)
+        peer.consume_ack(ack)
+        return peer, sess
+
+    def test_streak_triggers_reset_and_cooldown_rate_limits(
+            self, tmp_path, monkeypatch):
+        import asyncio
+        import aiohttp
+
+        monkeypatch.setenv("ANDROID_RELAY_CONFIG",
+                           _write_config(tmp_path, self.TOKEN))
+        start_relay(pairing_code=self.CODE, port=self.PORT)
+        base = f"http://127.0.0.1:{self.PORT}"
+        headers = {"Authorization": f"Bearer {self.CODE}"}
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT}/ws", headers=headers)
+                await _drain_phone_state_frame(phone)
+                agent = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT}/agent_ws",
+                    headers={"Authorization": f"Bearer {self.TOKEN}"})
+                await _recv_until(phone, "relay.state", timeout=6)
+
+                peer, _sess = await self._handshake(
+                    session, base, headers, phone, agent, self.SESSION_ID)
+
+                # ALT-Adapter-Simulation: N-1 Klartext-agent.status-Drops
+                # (Downgrade-Guard verwirft, Streak zählt) — noch KEIN Reset.
+                def status_frame():
+                    return {"type": "agent.status", "v": 1, "agent_id": "alpha",
+                            "working": True,
+                            "started_at": int(time.time() * 1000)}
+
+                for i in range(9):
+                    await agent.send_json(status_frame())
+                reset = None
+                deadline = time.monotonic() + 1.5
+                while time.monotonic() < deadline:
+                    try:
+                        frame = await phone.receive_json(timeout=0.4)
+                    except asyncio.TimeoutError:
+                        break
+                    if frame.get("type") == "crypto.session_reset":
+                        reset = frame
+                        break
+                assert reset is None, (
+                    "9 Drops (< Schwelle 10) dürfen NOCH keinen Reset auslösen")
+
+                # 10. Drop = Schwelle → Invalidierung + benigner Reset-Push.
+                await agent.send_json(status_frame())
+                reset = await _recv_until(phone, "crypto.session_reset", timeout=6)
+                assert reset["session_id"] == self.SESSION_ID
+                assert reset["reason"] == "agent-session-lost"
+
+                # Heilungsnachweis (Parität SIRS-01: 'Cleartext bis zur
+                # nächsten hello erlaubt'): nach der Invalidierung ist der
+                # Downgrade-Guard OFFEN (keine Session mehr) → Klartext-
+                # Status kommt an der App an — die Blindheit ist beendet,
+                # OHNE Klartext-Fallback für enc-Pflicht-Frames.
+                await agent.send_json(status_frame())
+                got = await _recv_until(phone, "agent.status", timeout=6)
+                assert got["working"] is True
+
+                # ── Cooldown-Beweis (Reset-DoS-Gegenmittel): FRISCHER
+                # Handshake (Session 2), dann 15 weitere Klartext-Drops —
+                # der Streak würde die Schwelle erneut reißen, der Cooldown
+                # blockt die zweite Invalidierung im 60-s-Fenster.
+                new_session_id = "w29-e2e-session-0004"
+                peer2, sess2 = await self._handshake(
+                    session, base, headers, phone, agent, new_session_id)
+                for _ in range(15):
+                    await agent.send_json(status_frame())
+                saw_second = False
+                deadline = time.monotonic() + 1.5
+                while time.monotonic() < deadline:
+                    try:
+                        frame = await phone.receive_json(timeout=0.4)
+                    except asyncio.TimeoutError:
+                        break
+                    if frame.get("type") == "crypto.session_reset":
+                        saw_second = True
+                        break
+                assert not saw_second, (
+                    "Cooldown verletzt — Invalidierung darf im 60-s-Fenster "
+                    "nicht erneut feuern (Reset-DoS-Gegenmittel)")
+
+                # Und die frische Session ÜBERLEBT den Drop-Sturm: enc-Frame
+                # (Label-Wechsel = Transition, geht durch den Dedup-Band)
+                # nachweisbar am Phone.
+                mirror = {"working": True, "started_at": int(time.time() * 1000),
+                          "label": "Cooldown-Probelauf"}
+                enc = sess2.encrypt_frame(
+                    "agent.status.enc", "", dict(mirror), clear=dict(mirror))
+                await agent.send_json(enc)
+                got_enc = await _recv_until(phone, "agent.status.enc", timeout=6)
+                assert got_enc["session_id"] == new_session_id
+                assert peer2.decrypt_frame(got_enc)["working"] is True
+
+                await agent.close()
+                await phone.close()
+
+        asyncio.run(scenario())
+
+
+class TestW29AdapterSessionsEmit:
+    """Adapter-Seite: _emit_agent_sessions meldet die In-Memory-Wahrheit
+    (Mock-WS genügt hier — der Relay-Weg ist oben In-Process bewiesen)."""
+
+    def _make_adapter(self):
+        # _cfg liest Lowercase-Keys (extra.get(env_var.lower()))
+        adapter = _ph3_adapter.FlipsiBridgeChatAdapter({
+            "flipsi_relay_url": "ws://127.0.0.1:1/x",
+            "flipsi_agent_token": "t",
+            "flipsi_agent_id": "alpha",
+            "flipsi_allowed_devices": "",
+        })
+        sent = []
+
+        class _FakeWS:
+            async def send_str(self, raw):
+                sent.append(json.loads(raw))
+
+        adapter._ws = _FakeWS()
+        adapter._connected = True
+        return adapter, sent
+
+    def test_fresh_adapter_reports_zero_sessions(self):
+        """Neustart-Fall: leere Session-Map → count=0, sessions=[]."""
+        import asyncio
+
+        adapter, sent = self._make_adapter()
+        asyncio.run(adapter._emit_agent_sessions())
+        assert len(sent) == 1
+        env = sent[0]
+        assert env["type"] == "agent.sessions"
+        assert env["agent_id"] == "alpha"
+        assert env["count"] == 0
+        assert env["sessions"] == []
+
+    def test_adapter_with_session_reports_it(self):
+        """Laufender Prozess: etablierte Session wird mit ihrer ID gemeldet
+        (der Relay behält sie dann — kein falscher Reset je Reconnect)."""
+        import asyncio
+
+        adapter, sent = self._make_adapter()
+        hello = {
+            "type": "crypto.hello", "v": 1,
+            "session_id": "sess-emit-0001", "agent_id": "alpha",
+            "ik_pub": "11" * 32, "ek_pub": "22" * 32, "spk_pub": "33" * 32,
+        }
+        # respond_to_hello baut die Session; wir legen sie in die Map, wie
+        # es _handle_crypto_hello tut (device_key = Registry-Anker).
+        sess, _ack = _ph3_adapter.AgentCryptoSession.respond_to_hello(
+            hello, {"identity_priv": IK_A_PRIV, "identity_pub": IK_A_PUB,
+                    "prekey_priv": SPK_A_PRIV, "prekey_pub": SPK_A_PUB})
+        adapter._crypto_sessions["device-1"] = sess
+        adapter._crypto_session = sess
+
+        asyncio.run(adapter._emit_agent_sessions())
+        assert len(sent) == 1
+        env = sent[0]
+        assert env["type"] == "agent.sessions"
+        assert env["count"] == 1
+        assert env["sessions"] == ["sess-emit-0001"]
+
+    def test_emit_is_fail_soft_without_ws(self):
+        """Ohne WS wirft die Meldung NIE (fail-soft, Verband connect())."""
+        import asyncio
+
+        adapter, _ = self._make_adapter()
+
+        class _BrokenWS:
+            async def send_str(self, raw):
+                raise RuntimeError("WS tot")
+
+        adapter._ws = _BrokenWS()
+        asyncio.run(adapter._emit_agent_sessions())  # darf nicht werfen
+
+    def test_relay_allowlist_and_dispatch_wired(self):
+        """EMIT-ALLOWLIST-GEGENCHECK: agent.sessions steht in der Relay-
+        Allowlist UND hat einen Dispatch-Zweig (Allowlist ≠ Zustellung!)."""
+        import inspect
+        from tools import android_relay
+
+        assert "agent.sessions" in android_relay._AGENT_FRAME_TYPES
+        src = inspect.getsource(android_relay._on_agent_message)
+        assert 'msg_type == "agent.sessions"' in src, (
+            "agent.sessions ohne Dispatch-Zweig — der Frame stirbt im "
+            "Presence-Fall-Through STILL (ALLOWLIST ≠ ZUSTELLUNG)")
+        # EIGENER Rate-Bucket (nie geteilt mit chat.reply):
+        hsrc = inspect.getsource(android_relay._handle_agent_sessions)
+        assert "agentsessions:" in hsrc, (
+            "agent.sessions braucht einen EIGENEN Rate-Bucket "
+            "(RELAY-FRAME-GUARDS (a))")
+
+    def test_downgrade_guards_count_streak(self):
+        """Streak-Zähler hängt an ALLEN Downgrade-Guards (Stichprobe über
+        den Quelltext): die Guard-Helfer-Nutzung statt des nackten
+        _agent_has_e2e_session-Direktaufrufs."""
+        import pathlib
+        text = pathlib.Path(
+            _w29_os.path.join(_w29_os.path.dirname(_w29_os.path.abspath(
+                __file__)), "..", "tools", "android_relay.py")
+        ).read_text(encoding="utf-8")
+        assert "async def _plaintext_drop_guarded" in text
+        # Die zwei HTTP-Routen + die WS-Guards laufen alle durch den Helfer:
+        assert text.count("if await _plaintext_drop_guarded(") >= 14, (
+            "Downgrade-Guards müssen durch _plaintext_drop_guarded zählen")
+        assert "if await _agent_has_e2e_session(state, agent_id):" not in text, (
+            "verbleibende Direktaufrufe zählten nicht in den Streak")

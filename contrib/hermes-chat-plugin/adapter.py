@@ -261,6 +261,23 @@ _STATUS_WEB_LABEL = "Sucht im Web"     # web-Verband-Label (fester Vertrag an di
 CRON_STATUS_FRAME = "cron.status"
 CRON_STATUS_ENC_FRAME = "cron.status.enc"
 _CRON_STATUS_JOBS_MAX = 16             # Liste gekappt (RAM-/Frame-Schutz, ehrlich)
+
+# ── W29 P-0a (30.11.2026): E2E-Session-Re-Establishment ─────────────────
+# Der Adapter hält E2E-Session-Keys NUR im RAM (_crypto_sessions) — nach
+# einem Gateway-Neustart sind ALLE Keys weg, während Phone + Relay-Broker
+# die Session weiterhalten: der Adapter sendet dann ALLES in Klartext, der
+# Relay-Downgrade-Guard verwirft (kein Klartext-Fallback!) → App blind
+# (Beweis 29.11.: 113 verworfene Klartext-agent.status/cron.status-Frames).
+# Gegenstück: der Adapter meldet nach JEDEM (Re)Connect seine bekannten
+# Sessions (nach Restart = 0) via 'agent.sessions' — der Relay invalidiert
+# die agent-seitig toten Sessions + pusht einen BENIGNEN Reset ans Phone
+# (reason 'agent-session-lost') → App startet SOFORT crypto.hello → frische
+# Session, enc-first bleibt. Klartext-Frame bewusst erlaubt: enthält NUR
+# Anzahl + Session-IDs (ids-only), KEINE Nutzdaten; die Session-IDs sind
+# im Klartext-crypto.hello-Verband ohnehin öffentlich. Frame-Typ muss in
+# der Relay-Allowlist (_AGENT_FRAME_TYPES) stehen (EMIT-ALLOWLIST-Verband).
+AGENT_SESSIONS_FRAME = "agent.sessions"
+_AGENT_SESSIONS_REPORT_CAP = 8         # = B3_SESSIONS_CAP (Session-Map je Agent)
 _CRON_STATUS_NAME_CAP = 64             # Parität Label-Cap (Relay-Gate-Welt)
 _CRON_STATUS_SEND_TIMEOUT_S = 0.5      # Status-Send-Gate (fail-soft, Parität)
 _CRON_STATES_ORDER = {"running": 0, "planned": 1, "paused": 2}
@@ -1579,6 +1596,10 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._status["pending"] = None
         self._status["loop"] = asyncio.get_running_loop()
         logger.info("FlipsiBridge-Adapter verbunden (agent_id=%s)", self.agent_id)
+        # W29 P-0a: bekannte E2E-Sessions an den Relay melden (nach Restart
+        # = 0 → Relay invalidiert agent-seitig tote Sessions + Reset-Push
+        # ans Phone). Fail-soft — kein Connect-Erfolg hängt an der Meldung.
+        await self._emit_agent_sessions()
         # W18 (Fixliste 35): Refresh-Timer für den agent.models-Broadcast
         # (Late-Joiner) + SOFORT-Broadcast je Connect — ohne Session als
         # Klartext, mit Session nur enc (App-Downgrade-Guard würde Klartext
@@ -2193,6 +2214,32 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             current = base[0]  # Auto-Default: erster Katalog-Eintrag
         return base, current, effort.strip()
 
+    async def _emit_agent_sessions(self) -> None:
+        """W29 P-0a: agent.sessions — bekannte E2E-Sessions an den Relay
+        melden (In-Process-Wahrheit, ids-only). Nach einem Adapter-Restart
+        ist die Liste LEER (count=0) → der Relay invalidiert die agent-
+        seitig toten Broker-Sessions + pusht den benignen Reset ans Phone
+        (crypto.session_reset, reason 'agent-session-lost' → App startet
+        sofort crypto.hello, frische Session — enc-first bleibt, KEIN
+        Klartext-Fallback für Nutzdaten). Fail-soft: wirft nie.
+        """
+        try:
+            ids = [sess.session_id for sess in self._device_sessions()]
+            env = {
+                "type": AGENT_SESSIONS_FRAME, "v": _PROTOCOL_VERSION,
+                "agent_id": self.agent_id,
+                "count": len(ids),
+                "sessions": ids[:_AGENT_SESSIONS_REPORT_CAP],
+                "ts": int(time.time() * 1000),
+            }
+            await self._send_json(env)
+            logger.info(
+                "FlipsiBridge: agent.sessions gemeldet (%d bekannte E2E-Session(s))",
+                len(ids))
+        except Exception as exc:
+            logger.warning(
+                "FlipsiBridge: agent.sessions-Send fehlgeschlagen (fail-soft): %s", exc)
+
     async def emit_models(self) -> bool:
         """agent.models-Broadcast — enc-first in chat.session_meta-Parität:
         aktive E2E-Session → PFLICHT 'agent.models.enc' (Klartext würde vom
@@ -2302,6 +2349,11 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "agent_id": self.agent_id, "display_name": self.display_name})
                 backoff = self._RECONNECT_BACKOFF_MIN
                 logger.info("FlipsiBridge: Reconnect erfolgreich (Backoff zurückgesetzt)")
+                # W29 P-0a: Sessions-Meldung je Reconnect — derselbe Prozess
+                # hält In-Memory-Keys weiter (echter Restart meldet count=0),
+                # der Relay gleicht seine Broker-Sessions gegen die Wahrheit
+                # ab. Fail-soft, Parität zu den anderen Reconnect-Sends.
+                await self._emit_agent_sessions()
                 # F1: Late-Joiner + Ist-Stand nach dem WS-Neuaufbau (Parität
                 # zur W20-Snapshot-Probe). Fail-soft, je Frame einzeln.
                 try:

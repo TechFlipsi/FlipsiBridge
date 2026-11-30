@@ -235,6 +235,20 @@ class _RelayState:
         # P1c: hdr.n ist nur JE RATCHET-KETTE (hdr.rk) eindeutig.
         self.crypto_replay: dict[tuple[str, str, str], dict] = {}
 
+        # W29 P-0a: Klartext-Streak-Heuristik je Agent — zählt verworfene
+        # KLARTEXT-Frames bei aktiver E2E-Session (Downgrade-Guards). Erreicht
+        # der Streak die Schwelle (_PLAINTEXT_DOWNGRADE_STREAK), invalidiert
+        # der Relay die Sessions des Agenten + pusht den benignen Reset —
+        # Same-Day-Pfad: wirkt am PROD auch mit ALTEN Adaptern (Gateway-
+        # Neustart ohne agent.sessions-Frame), die Downgrade-Drops sind das
+        # Session-Verlust-Signal. Cooldown (agent_downgrade_invalidate_ts)
+        # = Rate-Limit der Invalidierung: KEIN Reset-Amok, ein Angreifer
+        # mit agent-Token kann die Phones nicht im Sekundentakt resette
+        # (Reset-DoS-Gegenmittel; Heilung via hello bleibt trotzdem sekündlich
+        # möglich). Zugriff ausschließlich im Event-Loop → kein eigener Lock.
+        self.agent_plaintext_drops: dict[str, int] = {}
+        self.agent_downgrade_invalidate_ts: dict[str, float] = {}
+
         # ── B1 Anmelde-Tor (pairing.request/approve) ─────────────────────────
         # pairing_requests: device_id → {request_id, ts, expires, ip} — die
         # AUSSTEHenden Anmelde-Anfragen unbekannter Geräte (dem Admin-Gerät
@@ -2645,6 +2659,20 @@ _CHAT_RATE_MAX_KEYS = 1024          # SEC-W1 W1C-7: Sweep-Schwelle der Rate-Map
 # an (mkstemp+replace-I/O-Sturm). Beide brauchen nur ~1 Aufruf je Pairing/
 # Session — 10/s ist weit über jedem legitimen Bedarf.
 _BROKER_ROUTE_MAX_PER_SECOND = 10
+# W29 P-0a: Klartext-Streak-Schwelle — N verworfene Klartext-Frames bei
+# aktiver E2E-Session (je Agent, über ALLE Downgrade-Guards summiert)
+# invalidieren die Sessions des Agenten + Reset-Push. 10 ≙ dem beobachteten
+# Prod-Muster (29.11.: 113 Drops im Minutentakt) und liegt weit über jedem
+# legitimen Übergang (ein gesunder Adapter sendet enc, Klartext-Drops sind
+# das Ausnahme-Signal). Env nur verschärfen: lo=3 (ein Einzelverwurf
+# resetti niemals), hi=1000.
+_PLAINTEXT_DOWNGRADE_STREAK = _env_clamped_int(
+    "ANDROID_RELAY_PLAINTEXT_STREAK", 10, 3, 1000)
+# W29 P-0a: Cooldown der Streak-Invalidierung je Agent (s) — Rate-Limit
+# des Reset-Pushs (Reset-DoS-Gegenmittel, s. State-Kommentar). Drops in
+# der Cooldown-Phase zählen NICHT (kein Nachladen des Streaks).
+_PLAINTEXT_INVALIDATE_COOLDOWN_S = _env_clamped_int(
+    "ANDROID_RELAY_INVALIDATE_COOLDOWN_S", 60, 5, 3600)
 
 
 def _finite_ms(value) -> "TypeGuard[float]":
@@ -3262,6 +3290,101 @@ async def _agent_has_e2e_session(state: _RelayState, agent_id: str) -> bool:
         _prune_crypto_sessions(state)
         return any(entry["agent_id"] == agent_id and entry["acked"]
                    for entry in state.crypto_sessions.values())
+
+
+async def _plaintext_drop_guarded(state: _RelayState, agent_id: str,
+                                  frame_type: str) -> bool:
+    """W29 P-0a: Downgrade-Guard + Streak-Zähler in EINEM Aufruf.
+
+    Rückgabe True = Klartext-Frame verwerfen (E2E-Session aktiv) — die
+    Aufrufer warnen + return wie bisher. JE Drop zählt außerdem in den
+    Streak des Agenten (_note_plaintext_downgrade_drop): erreicht er die
+    Schwelle, invalidiert der Relay die Sessions + pusht den benignen
+    Reset (Same-Day-Pfad für Alt-Adapter, s. dort). Semantik-Parität zum
+    alten Direktaufruf von _agent_has_e2e_session — nur der Zähler ist
+    dazugekommen, KEIN Klartext-Fallback.
+    """
+    if not await _agent_has_e2e_session(state, agent_id):
+        return False
+    await _note_plaintext_downgrade_drop(state, agent_id, frame_type)
+    return True
+
+
+async def _note_plaintext_downgrade_drop(state: _RelayState, agent_id: str,
+                                         frame_type: str) -> None:
+    """W29 P-0a: Streak-Zähler je Agent — N Klartext-Drops bei aktiver
+    E2E-Session = agent-seitiger Session-Verlust (Adapter-Neustart ohne
+    agent.sessions-Frame, Alt-Adapter). Threshold + Cooldown = Rate-Limit
+    (kein Invalidierungs-Amok); Drops in der Cooldown-Phase zählen NICHT.
+    Die Session-Invalidierung selbst macht _invalidate_agent_sessions.
+    """
+    now = time.monotonic()
+    if now - state.agent_downgrade_invalidate_ts.get(agent_id, 0.0) < _PLAINTEXT_INVALIDATE_COOLDOWN_S:
+        return
+    count = state.agent_plaintext_drops.get(agent_id, 0) + 1
+    if count < _PLAINTEXT_DOWNGRADE_STREAK:
+        state.agent_plaintext_drops[agent_id] = count
+        return
+    state.agent_plaintext_drops[agent_id] = 0
+    state.agent_downgrade_invalidate_ts[agent_id] = now
+    logger.warning(
+        "W29 P-0a: Klartext-Streak (%d Drops, zuletzt %r) bei aktiver E2E-"
+        "Session — Agent %s scheint seine Session-Keys verloren zu haben "
+        "(Adapter-Neustart?); Invalidierung + Reset-Push",
+        count, _log_id(frame_type, 64), agent_id)
+    await _invalidate_agent_sessions(
+        state, agent_id, origin=f"Klartext-Streak ({_log_id(frame_type, 32)}, {count} Drops)")
+
+
+async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
+                                     keep: frozenset = frozenset(),
+                                     origin: str = "") -> list:
+    """W29 P-0a: agent-seitig tote E2E-Sessions des Agenten invalidieren
+    (Relay-Broker + Replay-Tracking räumen = Phone-Session-State) UND
+    aktiven Reset-Push an die Phones: crypto.session_reset mit reason
+    'agent-session-lost' (App: BENIGNER Reset — kein MitM-Banner, sofort
+    neuer crypto.hello → frische Session, enc-first bleibt).
+
+    keep = Session-IDs, die der Adapter NOCH hält (agent.sessions-Diff);
+    alles andere der Agenten-Sessions gilt als tot. Rückgabe = Liste der
+    invalidierten (session_id, entry)-Paare. Parität zum Agent-Vertrag
+    (_handle_agent_session_reset): Cleartext ist bis zur nächsten hello
+    erlaubt (SIRS-01), der Downgrade-Guard öffnet mit der Invalidierung.
+    """
+    async with state.broker_lock:
+        _prune_crypto_sessions(state)
+        dead = []
+        for sid, entry in list(state.crypto_sessions.items()):
+            if not isinstance(entry, dict) or entry.get("agent_id") != agent_id:
+                continue
+            if sid in keep:
+                continue
+            dead.append((sid, entry))
+            state.crypto_sessions.pop(sid, None)
+            for _k in [k for k in state.crypto_replay if k[0] == sid]:
+                state.crypto_replay.pop(_k, None)
+    if not dead:
+        return []
+    now_ms = int(time.time() * 1000)
+    for sid, entry in dead:
+        frame = {
+            "type": "crypto.session_reset", "v": 1,
+            "session_id": sid,
+            "agent_id": agent_id,
+            "reason": "agent-session-lost",
+            "ts": now_ms,
+        }
+        if entry.get("device_id"):
+            frame["device_id"] = str(entry["device_id"])
+        # PH-4-T2-Parität: sensibler Steuerkanal → signiert.
+        _relay_sign_meta(frame)
+        await _deliver_to_phone(state, frame)
+    logger.warning(
+        "W29 P-0a: %d E2E-Session(s) des Agenten %s invalidiert (%s) — "
+        "Reset-Push an Phones (App startet crypto.hello; Cleartext bis zur "
+        "nächsten hello erlaubt, Parität SIRS-01)",
+        len(dead), agent_id, origin)
+    return dead
 
 
 def get_relay_url() -> str:
@@ -5135,7 +5258,12 @@ _AGENT_FRAME_TYPES = frozenset(
      # W21 (Anruf P1, Anruf-Konzept): Call-Signaling (E2E-only, eigener
      # Rate-Bucket 'callsign:*', Owner-Claim; Inhalte NUR im ct — der Relay
      # bleibt opaker Pass-Through, keine Call-State-Maschine am Relay).
-     "call_invite.enc", "call_end.enc"}
+     "call_invite.enc", "call_end.enc",
+     # W29 P-0a (Session-Re-Establishment): agent.sessions — der Adapter
+     # meldet nach JEDEM (Neu)Start seine bekannten E2E-Sessions (ids-only,
+     # KEINE Nutzdaten); der Relay diff't seine Broker-Sessions gegen die
+     # Meldung und invalidiert agent-seitig tote Sessions + Reset-Push.
+     "agent.sessions"}
 )
 
 # SIRS-01 (Volltest 03.11.2026): Allowlist der session_reset-Reasons, die der
@@ -5370,6 +5498,12 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     if msg_type == "crypto.session_reset":
         await _guard_agent_frame(_handle_agent_session_reset, state, agent_id, data, "_handle_agent_session_reset")
         return
+    # W29 P-0a: Session-Bestands-Meldung des Adapters (ids-only) → Diff
+    # gegen den Session-Broker: agent-seitig tote Sessions invalidieren +
+    # benignen Reset-Push ans Phone (Guard-Caller-Verband s. _guard_agent_frame).
+    if msg_type == "agent.sessions":
+        await _guard_agent_frame(_handle_agent_sessions, state, agent_id, data, "_handle_agent_sessions")
+        return
     if msg_type == "chat.reply.enc":
         await _guard_agent_frame(_handle_agent_chat_reply_enc, state, agent_id, data, "_handle_agent_chat_reply_enc")
         return
@@ -5578,7 +5712,8 @@ async def _handle_agent_chat_reply(state: _RelayState, agent_id: str, data: dict
         logger.info("Agent %s: chat.reply verworfen — Chat-Rate-Limit", agent_id)
         return
     # FIN-T1 RED-03: einheitlicher Guard-Helfer (Warheit des Session-Brokers).
-    if await _agent_has_e2e_session(state, agent_id):
+    # W29 P-0a: Streak-Variante — zählt den Drop (Heuristik), Verwurf identisch.
+    if await _plaintext_drop_guarded(state, agent_id, "chat.reply"):
         logger.warning(
             "Agent %s: Klartext-chat.reply verworfen — E2E-Session aktiv (Downgrade-Schutz)",
             agent_id)
@@ -5728,6 +5863,57 @@ async def _handle_agent_session_reset(state: _RelayState, agent_id: str,
         "PH-3: Session %s auf Agenten-Verlangen zurückgesetzt (Agent %s, "
         "Reason %s) — Cleartext bis zur nächsten hello erlaubt",
         _log_id(session_id[:8]), agent_id, reason)
+
+
+async def _handle_agent_sessions(state: _RelayState, agent_id: str,
+                                 data: dict) -> None:
+    """W29 P-0a: agent.sessions — der Adapter meldet nach JEDEM (Neu)Start
+    seine bekannten E2E-Sessions (ids-only: NUR Anzahl + Session-IDs,
+    KEINE Nutzdaten — Klartext-Frame bewusst erlaubt; Session-IDs sind im
+    Klartext-crypto.hello-Verband ohnehin öffentlich, keys/ct bleiben NIE
+    Teil des Frames).
+
+    Relay-Broker-Sessions des Agenten, die der Adapter NICHT mehr meldet
+    (Gateway-Neustart → In-Memory-Keys weg → count=0), sind agent-seitig
+    tot: invalidieren + benignen Reset-Push ans Phone (App startet sofort
+    crypto.hello → frische Session, enc-first bleibt — KEIN Klartext-
+    Fallback für Nutzdaten). count>0 ohne IDs = kein Diff möglich →
+    konservativ NICHTS invalidieren (fail-safe für die lebende Session).
+    EIGENER Rate-Bucket 'agentsessions:*' (nie geteilt mit chat.reply,
+    RELAY-FRAME-GUARDS-Verband); ~1 Frame je (Re)Connect ist der legitime
+    Bedarf."""
+    if not _chat_rate_allow(f"agentsessions:{agent_id}",
+                            _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
+        logger.debug("Agent %s: agent.sessions über Frame-Cap — verworfen", agent_id)
+        return
+    raw_ids = data.get("sessions")
+    reported: set = set()
+    if isinstance(raw_ids, list):
+        for sid in raw_ids:
+            if isinstance(sid, str) and sid.strip():
+                reported.add(sid.strip())
+    count = data.get("count")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        logger.warning(
+            "Agent %s: agent.sessions ohne gültiges count — verworfen", agent_id)
+        return
+    if data.get("agent_id") not in (None, agent_id):
+        logger.warning(
+            "Agent %s: agent.sessions meldet fremde body-agent_id %s — "
+            "WS-Identität gewinnt", agent_id, _log_id(data.get("agent_id")))
+    if not reported and count > 0:
+        logger.info(
+            "Agent %s: agent.sessions ohne session-IDs (count=%d) — kein "
+            "Diff möglich, Session bleibt unberührt", agent_id, count)
+        return
+    invalidated = await _invalidate_agent_sessions(
+        state, agent_id, keep=frozenset(reported),
+        origin="agent.sessions-Meldung" if reported
+        else "agent.sessions-Meldung (Restart, count=0)")
+    if invalidated:
+        logger.info(
+            "Agent %s: agent.sessions — %d lebende Session(s) laut Meldung "
+            "behalten", agent_id, len(reported))
 
 
 async def _handle_agent_chat_reply_enc(state: _RelayState, agent_id: str,
@@ -6198,7 +6384,7 @@ async def _handle_agent_chat_session_meta(state: _RelayState, agent_id: str,
     if session_meta is not None and not _session_meta_ok(session_meta):
         logger.warning("Agent %s: chat.session_meta ungültige session_meta-Struktur — verworfen", agent_id)
         return
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "chat.session_meta"):
         logger.warning(
             "Agent %s: Klartext-chat.session_meta verworfen — E2E-Session aktiv (Downgrade-Schutz)",
             agent_id)
@@ -6498,7 +6684,7 @@ async def _handle_agent_cron_status(state: _RelayState, agent_id: str,
     senden), WS-Identität gewinnt, EIGENER Rate-Bucket. W26c F3-Rand: das
     Downgrade-Gate läuft VOR der Rate je geteiltem Bucket — verworfene
     Klar-Frames verbrauchen KEINE enc-Plätze."""
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "cron.status"):
         logger.warning(
             "Agent %s: Klartext-cron.status verworfen — E2E-Session aktiv "
             "(Downgrade-Schutz, ohne Rate-Verbrauch — F3-Rand)",
@@ -6617,7 +6803,7 @@ async def _handle_agent_status(state: _RelayState, agent_id: str,
         logger.warning(
             "Agent %s: agent.status meldet fremde body-agent_id %s — WS-Identität gewinnt",
             agent_id, _log_id(fields["agent_id"]))
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "agent.status"):
         logger.warning(
             "Agent %s: Klartext-agent.status verworfen — E2E-Session aktiv (Downgrade-Schutz)",
             agent_id)
@@ -6672,7 +6858,7 @@ async def _handle_agent_cron_remove_ok(state: "_RelayState", agent_id: str,
     chat.reply/cronstatus). Struktur-Gate: cron_id Pflicht (String), ok
     Pflicht (bool). W26c F3-Rand: Downgrade-Gate VOR der Rate — verworfene
     Klar-Acks burnen KEINE enc-Plätze je geteiltem Bucket."""
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "cron.remove_ok"):
         logger.warning(
             "Agent %s: Klartext-cron.remove_ok verworfen — E2E-Session aktiv "
             "(Downgrade, ohne Rate-Verbrauch — F3-Rand)", agent_id)
@@ -6721,7 +6907,7 @@ async def _handle_agent_cron_ctrl_ok(state: "_RelayState", agent_id: str,
     W26c F3-Rand: Downgrade-Gate VOR der Rate (verworfene Klar-Acks burnen
     KEINE enc-Plätze je geteiltem Bucket)."""
     frame_type = str(data.get("type") or "")
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, frame_type):
         logger.warning(
             "Agent %s: Klartext-%s verworfen — E2E-Session aktiv "
             "(Downgrade, ohne Rate-Verbrauch — F3-Rand)", agent_id, frame_type)
@@ -6755,7 +6941,7 @@ async def _handle_agent_cron_ctrl_ok(state: "_RelayState", agent_id: str,
                                 or len(cron_id) > 128):
         # add_ok-Fehlerfall kann cron_id weglassen; ungültige Form bleibt weg.
         cron_id = None
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, ack_type):
         logger.warning(
             "Agent %s: Klartext-%s verworfen — E2E-Session aktiv (Downgrade)",
             agent_id, ack_type)
@@ -6834,7 +7020,7 @@ async def _handle_agent_info(state: "_RelayState", agent_id: str,
     Adapter muss agent.info.enc senden), EIGENER Rate-Bucket,
     Struktur-Gate fail-closed. W26c F3-Rand: Downgrade-Gate VOR der Rate
     (verworfene Klar-Frames burnen KEINE enc-Plätze je geteiltem Bucket)."""
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "agent.info"):
         logger.warning(
             "Agent %s: Klartext-agent.info verworfen — E2E-Session aktiv "
             "(Downgrade, ohne Rate-Verbrauch — F3-Rand)", agent_id)
@@ -6993,7 +7179,7 @@ async def _handle_agent_subagent_done(state: "_RelayState", agent_id: str,
         logger.warning("Agent %s: agent.subagent_done ohne gültiges child_status — verworfen",
                        agent_id)
         return
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "agent.subagent_done"):
         logger.warning(
             "Agent %s: Klartext-agent.subagent_done verworfen — E2E-Session aktiv (Downgrade)",
             agent_id)
@@ -7035,7 +7221,7 @@ async def _handle_agent_idle_transition(state: "_RelayState", agent_id: str,
         logger.warning("Agent %s: agent.idle_transition ohne working=false — verworfen",
                        agent_id)
         return
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "agent.idle_transition"):
         logger.warning(
             "Agent %s: Klartext-agent.idle_transition verworfen — E2E-Session aktiv (Downgrade)",
             agent_id)
@@ -7655,7 +7841,7 @@ async def _handle_agent_chat_read(state: _RelayState, agent_id: str, data: dict)
         logger.warning("Agent %s: chat.read ohne chat_id — verworfen", agent_id)
         return
     chat_id = chat_id.strip()
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "chat.read"):
         logger.warning(
             "Agent %s: Klartext-chat.read verworfen — E2E-Session aktiv (Downgrade-Schutz)",
             agent_id)
@@ -7718,7 +7904,7 @@ async def _handle_agent_chat_activity(state: _RelayState, agent_id: str, data: d
         )
         return
     chat_id = chat_id.strip()
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "chat.activity"):
         logger.warning(
             "Agent %s: Klartext-chat.activity verworfen — E2E-Session aktiv (Downgrade-Schutz)",
             agent_id)
@@ -8396,7 +8582,7 @@ async def _handle_chat(request: web.Request, state: _RelayState) -> web.StreamRe
     # Agenten, wird Klartext verworfen (kein silent Downgrade; ein reset-ter
     # Agent ohne Session bleibt v0.14-legacy-kompatibel, Spec §3.2).
     # FIN-T1 RED-03: einheitlicher Guard-Helfer (Warheit des Session-Brokers).
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "http_chat"):
         logger.warning(
             "HTTP /chat: Klartext-Downgrade verworfen — E2E-Session aktiv (Agent %s)", agent_id)
         return web.json_response(
@@ -8495,7 +8681,7 @@ async def _handle_chat_event(request: web.Request, state: _RelayState) -> web.St
     # Downgrade — der Agent muss chat.reply.enc senden). Reset-te Agenten
     # ohne Session bleiben v0.14-legacy-kompatibel (Spec §3.2).
     # FIN-T1 RED-03: einheitlicher Guard-Helfer (Warheit des Session-Brokers).
-    if await _agent_has_e2e_session(state, agent_id):
+    if await _plaintext_drop_guarded(state, agent_id, "http_chat_event"):
         logger.warning(
             "HTTP /chat_event: Klartext-Downgrade verworfen — E2E-Session aktiv (Agent %s)",
             agent_id)
