@@ -71,13 +71,14 @@ class AppLockPinExportTest {
             override fun putLong(key: String?, value: Long): SharedPreferences.Editor = storeChange(key, value)
             override fun putFloat(key: String?, value: Float): SharedPreferences.Editor = storeChange(key, value)
             override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = storeChange(key, value)
-            override fun remove(key: String?): SharedPreferences.Editor { removals.add(key); return this }
+            override fun remove(key: String?): SharedPreferences.Editor { key?.let { removals.add(it) }; return this }
             override fun clear(): SharedPreferences.Editor { clearAll = true; return this }
             override fun commit(): Boolean { flush(); return true }
             override fun apply() { flush() }
 
             private fun storeChange(key: String?, value: Any?): SharedPreferences.Editor {
-                changes[key] = value
+                // W30-M1B-Compile-Fix: key ist String? → null-guard vor Map-Index.
+                key?.let { changes[it] = value }
                 return this
             }
 

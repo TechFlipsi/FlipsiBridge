@@ -101,12 +101,17 @@ class CronStatusRulesTest {
     @Test fun `beide Ursachen zusammen bleiben ein Merker (idempotent)`() =
         assertTrue(CronStatusRules.effectiveTruncated(frameFlag = true, jobsSize = 40))
 
-    @Test fun `Cap ist ableitbar aus DashboardRules.CRON_ROW_CAP (Kopplung)`() {
+    // W30-M1B-Compile-Fix: K2 lehnt '.' innerhalb des Backtick-Testnamens ab
+    // („Name contains illegal characters“) — Bindestrich statt Punkt.
+    @Test fun `Cap ist ableitbar aus DashboardRules-CRON_ROW_CAP (Kopplung)`() {
+        // W30-M1B-Compile-Fix: JUnit4 assertEquals kennt (String-message, long, long)
+        // — (Int, Int, String) trifft keinen Overload; Object-Paar + Kommentar
+        // transportiert die Kopplungs-Aussage (CRON_ROW_CAP = 32, Adapter-Frame-Cap
+        // _CRON_STATUS_JOBS_MAX=32).
         assertEquals(
             DashboardRules.CRON_ROW_CAP,
             32,
-            "App-Cap muss am Adapter-Frame-Cap (_CRON_STATUS_JOBS_MAX=32) hängen",
-        )
+        ) // App-Cap muss am Adapter-Frame-Cap (_CRON_STATUS_JOBS_MAX=32) hängen
         assertTrue(CronStatusRules.effectiveTruncated(
             frameFlag = false, jobsSize = DashboardRules.CRON_ROW_CAP + 1))
         assertFalse(CronStatusRules.effectiveTruncated(
