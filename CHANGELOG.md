@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/); this project adheres to Conventional Commits.
 
+## [0.18.3] - 2026-11-30
+versionCode 61 (github) / 124 (play).
+### Hinzugefügt
+- **Cron-Übersicht zeigt alle Jobs:** Die Liste zeigt jetzt bis zu 32 geplante
+  Aufgaben je Verbindung statt 16 — pausierte Einträge, die bisher still unter
+  der Anzeige-Grenze verschwanden, sind sichtbar und steuerbar. Wird die Liste
+  dennoch gekürzt, weist ein dezenter Hinweis an der Gruppen-Überschrift darauf
+  hin.
+- **Ehrliches Feedback bei Cron-Aktionen:** Konnte eine Aktion (pausieren,
+  fortsetzen, löschen, hinzufügen) nicht gesendet werden — z. B. weil die
+  Übersicht noch nicht übertragen wurde — zeigt die App jetzt eine kurze
+  Meldung mit dem Grund, statt still nichts zu tun.
+### Behoben
+- **Verschlüsselung heilt sich selbst:** Ging nach einem Neustart der
+  Server-Software die verschlüsselte Verbindung verloren, blieb die App
+  unsichtbar ohne Rückmeldung, bis beide Seiten neu starteten. Der Verbindungskern
+  erkennt das jetzt und baut die Verschlüsselung automatisch neu auf —
+  Statusmeldungen, geplante Aufgaben und Benachrichtigungen kommen wieder an,
+  ohne dass du etwas tun musst. Zurücksetzungen, die ein anderes Gerät betreffen,
+  werden zusätzlich ignoriert (Mehrgeräte-Sicherheit).
+- **Update-Hinweis bei aktueller Version:** Der Update-Vergleich meldete
+  fälschlich ein verfügbares Update, obwohl die installierte Version bereits
+  neuer war — Versionsnummern werden jetzt vollständig und in der richtigen
+  Reihenfolge verglichen.
+- **Konsistente Zähler:** Dashboard-Karte und Gruppen-Überschrift zeigen jetzt
+  dieselbe (angezeigte) Anzahl geplanter Aufgaben statt widersprüchlicher
+  Werte.
+
 ## [0.18.2] - 2026-11-25
 versionCode 60 (github) / 123 (play).
 ### Hinzugefügt

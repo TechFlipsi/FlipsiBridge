@@ -37,8 +37,12 @@ android {
         // W28: 59 → 60 (github-Zähler) + versionName 0.18.2 (Slot-Replay für
         //     Zweitgeräte, Kopplungs-PW nur bei Neukopplung, Boden-Hebung
         //     Agenten/E2E/Cron/Chat-Listen auf Android-16, Toasts→Snack).
-        versionCode = 60
-        versionName = "0.18.2"
+        // W29: 60 → 61 (github-Zähler) + versionName 0.18.3 (E2E-Heilung nach
+        //     Gateway-Neustart: Session-Reset-Guard, Cron-Liste 16→32 mit
+        //     Kappungs-Hinweis + ehrliche Verweigerungs-Snacks, Update-Check-
+        //     Vergleichs-Fix, Offline-Status ehrlich).
+        versionCode = 61
+        versionName = "0.18.3"
     }
 
     buildFeatures {
@@ -85,7 +89,8 @@ android {
             // W26: 120 → 121 (Play-Zähler, vc 58/121, versionName 0.18.0, Multi-Agenten).
             // W27: 121 → 122 (Play-Zähler, vc 59/122, versionName 0.18.1, Design-Kontrast).
             // W28: 122 → 123 (Play-Zähler, vc 60/123, versionName 0.18.2, Slot-Replay + PW-Umfang + Boden).
-            versionCode = 123
+            // W29: 123 → 124 (Play-Zähler, vc 61/124, versionName 0.18.3, E2E-Heilung + Cron-Vollansicht + Snacks).
+            versionCode = 124
             versionNameSuffix = "-play"
             targetSdk = 36
         }
