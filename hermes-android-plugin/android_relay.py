@@ -4698,9 +4698,15 @@ async def _on_phone_message(state: _RelayState, raw: str,
     request_id = data.get("request_id")
     if not request_id:
         if _chat_rate_allow("phone:junk", _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
+            # W29 (SUB-E F1 / RC-2-Diagnose-Taubheit): der Fallback trägt den
+            # Frame-TYPTNAMEN (NUR der Typ-Strand — PII-sicher, der Body bleibt
+            # ungeloggt, Rate-Gate bleibt). Sonst stirbt jeder Steuer-Frame
+            # ohne request_id in einer type-losen Logzeile und der Journal-
+            # grep auf den Frame-Namen ist strukturell taub (25.11.-Stummwurf).
             logger.warning(
-                "Phone message missing request_id (len=%d) — Inhalt nicht geloggt (PII-Regel)",
-                len(raw))
+                "Phone message missing request_id (type=%s, len=%d) — "
+                "Inhalt nicht geloggt (PII-Regel)",
+                msg_type, len(raw))
         return
 
     async with state.streams_lock:

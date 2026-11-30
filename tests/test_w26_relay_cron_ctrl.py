@@ -564,3 +564,57 @@ class TestAgentAddressRouting:
                 await agent_b.close()
 
         asyncio.run(scenario())
+
+
+# ── W29 (SUB-E F1, RC-2-Diagnose-Taubheit): der request_id-Fallback-Log ────────
+# Die Stummverwurf-Welt (25.11.): Frames ohne request_id, die kein Router-Zweig
+# fängt, starben in einer TYPE-losen Logzeile — der Journal-grep auf den
+# Frame-Namen war strukturell TAUB. JETZT: type=%s am Fallback (NUR der Typ-
+# Strand, PII-sicher — der Body bleibt ungeloggt; Rate-Gate bleibt).
+
+
+class TestMissingRequestIdLog:
+    """Fallback-Log `missing request_id (type=…, len=…)` trägt den Typnamen."""
+
+    def test_fallback_log_carries_frame_type(self, running_relay, caplog):
+        import asyncio
+        import logging
+
+        async def scenario(state):
+            # Unroutbar (device_id=None — Welt ohne Geräte-Bindung): der
+            # bekannte Steuer-Typ fällt in den request_id-Fallback… und die
+            # Logzeile trägt JETZT type=cron.pause statt nur der Länge:
+            await R._on_phone_message(
+                state, json.dumps({"type": "cron.pause", "v": 1,
+                                   "cron_id": "job-f1"}), None)
+            # …und ein dem Router UNBEKANNTER Typ genauso (der echte
+            # RC-2-Fall — künftiger/junk-Typ stirbt sichtbar, nicht taub):
+            await R._on_phone_message(
+                state, json.dumps({"type": "cron.evil.new", "v": 1}), "phone-x")
+
+        with caplog.at_level(logging.WARNING, logger="android_relay"):
+            asyncio.run(scenario(running_relay))
+        texts = [rec.getMessage() for rec in caplog.records]
+        assert any("missing request_id (type=cron.pause, len=" in t
+                   for t in texts), texts
+        assert any("missing request_id (type=cron.evil.new, len=" in t
+                   for t in texts), texts
+        # PII-Regel: die Logzeile trägt KEINEN Body (cron_id/Frame-Inhalt):
+        assert all("job-f1" not in t for t in texts if "missing request_id" in t)
+
+    def test_fallback_rate_gate_still_applies(self, running_relay, caplog):
+        """Rate-Gate bleibt: mehr als _AGENT_LIGHT_FRAME_MAX_PER_SECOND
+        Fallback-Frames je Sekunde loggen NICHT jedes (kein Log-Flood)."""
+        import asyncio
+        import logging
+
+        async def scenario(state):
+            for _ in range(R._AGENT_LIGHT_FRAME_MAX_PER_SECOND + 5):
+                await R._on_phone_message(
+                    state, json.dumps({"type": "cron.pause", "v": 1}), None)
+
+        with caplog.at_level(logging.WARNING, logger="android_relay"):
+            asyncio.run(scenario(running_relay))
+        n_logs = sum(1 for rec in caplog.records
+                     if "missing request_id" in rec.getMessage())
+        assert n_logs == R._AGENT_LIGHT_FRAME_MAX_PER_SECOND, n_logs
