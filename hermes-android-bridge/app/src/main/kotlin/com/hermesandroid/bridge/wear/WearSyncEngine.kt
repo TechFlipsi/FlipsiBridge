@@ -420,13 +420,32 @@ class WearSyncEngine private constructor(
 
     // ── W2P-Verband ─────────────────────────────────────────────────────────
 
-    /** Gson-Router (Karte §10): ankommende Frames → die vier W2P-Handler. */
+    /**
+     * Gson-Router (Karte §10): ankommende Frames → die vier W2P-Handler.
+     *
+     * Lane J (Bug 1, Drill-3-Beweiskette): JEDES W2P-Feld bekommt eine
+     * Empfangs-Zeile im Logcat — der Drill-3-Fall (Uhr-Text-Frame: kein
+     * Journal, kein POST /chat, Verlustort unbekannt) ist damit am nächsten
+     * Drill je Seite lesbar (Empfang ja/nein → Uhr-Transport ↔ Handy-Kette).
+     */
     private fun onFrameJson(json: String) {
         when (val frame = WearFrameRouter.fromJson(json)) {
-            is W2PTextSend -> onW2PTextSend(frame)
-            is W2PVoiceSend -> onW2PVoiceSend(frame)
-            is W2PPlaybackRequest -> onW2PPlaybackRequest(frame)
-            is W2PReadUp -> onW2PReadUp(frame)
+            is W2PTextSend -> {
+                Log.i(TAG, "w2p_text erhalten: client=${frame.clientMsgId.take(24)} text_len=${frame.text.length}")
+                onW2PTextSend(frame)
+            }
+            is W2PVoiceSend -> {
+                Log.i(TAG, "w2p_voice_send erhalten: client=${frame.clientMsgId.take(24)} mime=${frame.mime.take(16)} size=${frame.sizeBytes}")
+                onW2PVoiceSend(frame)
+            }
+            is W2PPlaybackRequest -> {
+                Log.i(TAG, "w2p_playback_req erhalten: server=${frame.serverMsgId.take(24)}")
+                onW2PPlaybackRequest(frame)
+            }
+            is W2PReadUp -> {
+                Log.i(TAG, "w2p_read_up erhalten: server=${frame.serverMsgId.take(24)}")
+                onW2PReadUp(frame)
+            }
             else -> Log.i(TAG, "Frame verworfen (kein W2P-Typ): ${json.take(48)}")
         }
     }
@@ -438,6 +457,7 @@ class WearSyncEngine private constructor(
             Log.w(TAG, "w2p_text verworfen (Agent fehlt/Felder leer)")
             return
         }
+        Log.i(TAG, "w2p_text → sendChat (Agent ${agentId.take(24)}, text_len=${frame.text.length})")
         val sentAtMs = System.currentTimeMillis()
         scope.launch(Dispatchers.IO) {
             RelayClient.sendChat(agentId, frame.text, sentAtMs) { ok, _, msgId ->

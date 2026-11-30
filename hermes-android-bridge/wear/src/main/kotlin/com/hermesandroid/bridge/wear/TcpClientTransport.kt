@@ -124,27 +124,37 @@ class TcpClientTransport(
     }
 
     override fun sendFrame(json: String) {
-        val output = out ?: return
+        val output = out ?: run {
+            // Lane J (Bug 1/Beweis Drill-3): Sendeverluste dürfen NICHT still
+            // verschluckt werden — der Verlustort (offline vs. Write-Fehler) ist
+            // im Uhr-Logcat lesbar, statt nur als TX-Queue-Null-Rätsel.
+            Log.w(TAG, "sendFrame verworfen (offline, out=null): ${json.take(40)}")
+            return
+        }
         try {
             val frame = TcpFrameCodec.encode(
                 FILE_ID_JSON_FRAME,
                 json.toByteArray(Charsets.UTF_8),
             )
             writeChunks(output, frame)
-        } catch (ignored: Exception) {
-            // Fire-and-forget (Vertrags-KDoc): Ausfall zeigt sich über isConnected.
+        } catch (e: Exception) {
+            // Fire-and-forget (Vertrags-KDoc): Ausfall zeigt sich über isConnected —
+            // aber NUR mit Log-Zeile (Lane J), nie als stilles Verschlucken.
+            Log.w(TAG, "sendFrame-Verlust: ${e.javaClass.simpleName}: ${e.message?.take(80)}")
         }
     }
 
     override fun sendFile(fileId: String, bytes: ByteArray, done: (Boolean) -> Unit) {
         val output = out ?: run {
+            Log.w(TAG, "sendFile verworfen (offline, out=null): $fileId (${bytes.size} B)")
             done(false)
             return
         }
         try {
             writeChunks(output, TcpFrameCodec.encode(fileId, bytes))
             done(true)
-        } catch (ignored: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "sendFile-Verlust „$fileId“: ${e.javaClass.simpleName}: ${e.message?.take(80)}")
             done(false)
         }
     }

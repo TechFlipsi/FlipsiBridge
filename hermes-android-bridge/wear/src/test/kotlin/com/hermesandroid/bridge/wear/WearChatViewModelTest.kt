@@ -370,6 +370,63 @@ class WearChatViewModelTest {
         assertEquals(0, fake.sentFrames.size)
     }
 
+    // ── Lane J (Bug 1, Drill-3-Beweis): Text-Sendeweg — GENAU EIN Frame je
+    // Send-Runde; der Verlust-Fall (Transport tot) wirft NICHT und räumt die
+    // Aufrufer-Feld-Räumung NICHT an (die Screen-Seite räumt VOR sendText,
+    // unabhängig vom Transport-Ergebnis — w30-uhr-ok/w30-send2-Beweise).
+
+    @Test
+    fun `sendText baut genau einen w2p-textsend frame`() {
+        val (fake, vm, _) = fakeAndViewModel()
+        vm.sendText("w30-uhr-ok")
+        assertEquals(1, fake.sentFrames.size)
+        val frame = fake.sentFrames.single()
+        val parsed = WearFrameCodec.decodeW2P(frame)
+        assertTrue("Frame muss W2PTextSend sein", parsed is W2PTextSend)
+        val textSend = parsed as W2PTextSend
+        assertEquals("w30-uhr-ok", textSend.text)
+        assertTrue("clientMsgId trägt Uhren-Präfix", textSend.clientMsgId.startsWith("w"))
+        assertTrue("clientMsgId kollidiert nie mit reserviertem frame-Tag", textSend.clientMsgId != "frame")
+    }
+
+    @Test
+    fun `sendText blank wirft null frames`() {
+        val (fake, vm, _) = fakeAndViewModel()
+        vm.sendText("")
+        vm.sendText("   ")
+        assertEquals(0, fake.sentFrames.size)
+    }
+
+    @Test
+    fun `sendText bei sendeverlust wirft nicht mehr frames`() {
+        // Fake, dessen sendFrame SCHLÄGT (Drill-3-Klasse: offline/Write-Fehl) —
+        // sendText bleibt ungefährdet (keine Exception nach außen) und ruft
+        // GENAU EINMAL sendFrame:
+
+        val failing = object : WearTransport, WearConnectionAware {
+            var sendFrameCalls = 0
+            override var isConnected: Boolean = false
+            override var onFrame: ((String) -> Unit)? = null
+            override var onFile: ((String, ByteArray) -> Unit)? = null
+            override var onConnectionChanged: ((Boolean) -> Unit)? = null
+            override fun start() {}
+            override fun stop() {}
+            override fun sendFrame(json: String) {
+                sendFrameCalls++
+                throw RuntimeException("offline-Drill-Verband")
+            }
+            override fun sendFile(fileId: String, bytes: ByteArray, done: (Boolean) -> Unit) {
+                done(false)
+            }
+        }
+        val vm2 = WearChatViewModel(transport = failing, clock = { 5_000L })
+        vm2.start()
+        vm2.sendText("w30-uhr-ok")
+        assertEquals(1, failing.sendFrameCalls)
+        // Feld-Räumung bleibt AUSSEN an diesem Ergebnis (Screen räumt VOR sendText):
+        assertEquals(0, vm2.msgs.value.size)
+    }
+
     /** P2WPinConfig-JSON-Bauer (Gson-Default-Form: nulls weggelassen nur bei null). */
     private fun pinConfigJson(active: Boolean, hashBase64: String?, saltBase64: String?, iterations: Int): String {
         val hashJson = hashBase64?.let { ",\"hashBase64\":\"$it\"" } ?: ""
