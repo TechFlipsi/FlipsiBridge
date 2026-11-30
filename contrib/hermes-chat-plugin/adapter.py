@@ -290,7 +290,7 @@ _CRON_STATUS_JOBS_MAX = 32             # Liste gekappt (RAM-/Frame-Schutz, ehrli
 # im Klartext-crypto.hello-Verband ohnehin öffentlich. Frame-Typ muss in
 # der Relay-Allowlist (_AGENT_FRAME_TYPES) stehen (EMIT-ALLOWLIST-Verband).
 AGENT_SESSIONS_FRAME = "agent.sessions"
-# W29-G8 (SUB-G, Jäger D3/mistral): echte Konstanten-Kopplung statt Kommentar —
+# W29-G8 (SUB-G, Jäger-Fund D3): echte Konstanten-Kopplung statt Kommentar —
 # _emit_agent_sessions listet ids[:B3_SESSIONS_CAP] LIVE aus derselben
 # Konstante, die auch die Session-Map begrenzt (Eviction in _adopt_session).
 # Divergierte der Report-Cap (früher hartkodiertes 8 mit nur einem Kommentar

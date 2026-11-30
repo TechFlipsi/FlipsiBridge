@@ -3435,7 +3435,7 @@ async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
     now_ms = int(time.time() * 1000)
     discarded = 0
     for sid, entry in dead:
-        # W29-G1 (SUB-G, Jäger minimax Fund 1): GEZIELT statt Broadcast.
+        # W29-G1 (SUB-G, Jäger-Fund 1): GEZIELT statt Broadcast.
         # Vorher: die Session war VOR dem Push gepoppt → das session_id-
         # Routing (B1) fand sie nie → Broadcast an ALLE Geräte — ein
         # UNBETEILIGTES Gerät mit eigener LEBENDER Session desselben

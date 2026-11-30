@@ -139,7 +139,7 @@ object DashboardRules {
     // Agent, keine Sub-Slot-Elemente) — sie steht SOLO nach den Agenten-Slots.
 
     /**
-     * W29-G2 (SUB-G, Jäger minimax Fund 2): App-Zeilen-Cap der Cron-Liste —
+     * W29-G2 (SUB-G, Jäger-Fund 2): App-Zeilen-Cap der Cron-Liste —
      * PARITÄT zum Adapter-Frame-Cap (_CRON_STATUS_JOBS_MAX = 32,
      * contrib/hermes-chat-plugin/adapter.py). Vorher stand hier 16: der
      * Adapter sendete 32 Zeilen, die App SPEICHERTE alle 32, zeigte aber nur

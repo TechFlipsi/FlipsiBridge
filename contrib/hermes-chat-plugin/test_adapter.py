@@ -3650,7 +3650,7 @@ async def test_w26_agent_invite_start(tmp_path, caplog, monkeypatch) -> None:
 
 
 # ═══════ W29 (SUB-E F5, RC-4 aus SUB-C-Diagnose): Cap 16→32 + ══════════════════
-# jobs_truncated-Vertrag. Der Live-Store /root/.hermes/cron/jobs.json hielt 24
+# jobs_truncated-Vertrag. Der Live-Store hielt 24
 # Jobs — die 16er-Kappe schnitt 8 Zeilen DAUERHAFT ab (Sortierung running→
 # planned→paused-zuletzt). JETZT: Cap 32 + das ehrliche Flag je Frame (Klartext
 # UND enc-Pfad-Payload — das Flag wirkt je Geräte-Session identisch, AAD ist
