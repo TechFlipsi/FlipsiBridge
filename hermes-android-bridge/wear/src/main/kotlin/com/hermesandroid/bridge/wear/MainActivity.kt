@@ -42,9 +42,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,8 +69,9 @@ import java.util.Locale
  * Status-Kopfzeile oben (working → „<label> …“, sonst online/leise), Chat-
  * Liste (neueste UNTEN + Auto-Scroll; Nutzer/Agent über Ausrichtung unter-
  * scheidbar; Voice-Bubbles mit Play/Stop-Zeichen), unten Composer (Text-Feld
- * + Mikro-Button; Aufnahme-Zustand sichtbar) — KEINE Menüs, KEINE
- * Unterseiten, KEIN Uhren-Settings (Roadmap). Offline-Zustände per
+ * + Send-Knopf + Mikro-Button; Aufnahme-Zustand sichtbar; Senden ruft
+ * [WearChatViewModel.sendText] — Lane G, A11y-Label wear_send) — KEINE
+ * Menüs, KEINE Unterseiten, KEIN Uhren-Settings (Roadmap). Offline-Zustände per
  * [WearUiRules] + P2WOfflineHint (Spec §5 wörtliche Zeilen); Drill-Hinweis-
  * Zeile nur im Debug-TCP-Modus. PIN-Gate sperrt den GANZEN Screen, wenn
  * active (beim Öffnen; Verify LOAKAL wie Handy-AppLock, [WearPinGate]).
@@ -420,10 +425,23 @@ class MainActivity : ComponentActivity() {
         else -> "○"
     }
 
-    /** Composer unten: Text-Feld (BasicTextField) + Mikro-Button (Tap startet/stoppt). */
+    /**
+     * Composer unten: Text-Feld (BasicTextField) + Send-Knopf + Mikro-Button
+     * (Tap startet/stoppt).
+     *
+     * Sende-Auslöser (W30 M1 Lane G — Drill-Fund „sendText ohne UI-Aufrufer",
+     * Vorbild WA-Messlatte/Handy-InputBar): kompakter Send-Knopf neben Mikro.
+     * Die IME-Send-Action allein wäre im Drill unauslösbar (adb tippt OHNE
+     * IME); der Knopf ist tapbar UND a11y-beschriftet ([R.string.wear_send])
+     * und bleibt innerhalb des Composer — keine neue Fläche/Menü (EIN-Screen-
+     * Regel). Nach dem Senden: Feld leeren und Fokus am Text-Feld halten
+     * ([FocusRequester]; auf der Uhr wacht die IME wieder, im Drill gilt die
+     * versteckt-IME-Regel weiter).
+     */
     @Composable
     private fun ComposerRow(onFocusHideKeyboard: () -> Unit) {
         var composer by remember { mutableStateOf("") }
+        val composerFocus = remember { FocusRequester() }
         val focusSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         val focused by focusSource.collectIsFocusedAsState()
         LaunchedEffect(focused) {
@@ -471,7 +489,9 @@ class MainActivity : ComponentActivity() {
                     value = if (recordingState.value) recordingElapsed.value else composer,
                     onValueChange = { composer = it },
                     readOnly = recordingState.value,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(composerFocus),
                     textStyle = TextStyle(
                         color = MaterialTheme.colors.onBackground,
                         fontSize = 12.sp,
@@ -481,6 +501,26 @@ class MainActivity : ComponentActivity() {
                     interactionSource = focusSource,
                     cursorBrush = SolidColor(MaterialTheme.colors.onBackground),
                 )
+            }
+            Spacer(Modifier.width(6.dp))
+            // Send-Knopf (Lane G): Composer-Text → [WearChatViewModel.sendText],
+            // danach Feld leeren + Fokus am Feld halten. Disabled während der
+            // Aufnahme (das Feld zeigt dort nur die Dauer); Blank-Text wirft
+            // die VM ohnehin weg (sendText-blank-Regel, getestet).
+            val sendLabel = stringResource(R.string.wear_send)
+            Button(
+                onClick = {
+                    val text = composer
+                    composer = ""
+                    vm.sendText(text)
+                    composerFocus.requestFocus() // Fokus halten (nächste Eingabe)
+                },
+                enabled = !recordingState.value,
+                modifier = Modifier
+                    .size(36.dp)
+                    .semantics { contentDescription = sendLabel },
+            ) {
+                Text("➤", fontSize = 13.sp)
             }
             Spacer(Modifier.width(6.dp))
             Button(onClick = ::onMicTap, modifier = Modifier.size(36.dp)) {

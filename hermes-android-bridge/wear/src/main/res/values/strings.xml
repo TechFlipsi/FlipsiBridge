@@ -2,7 +2,8 @@
 <!--
   W30 M1 (Lane W): strings.xml — DEUTSCHE Basis wie im App-Modul (values/ = Deutsch,
   values-de = explizite DE-Quelle, values-en = Übersetzung; Parität 10/10/10 Keys,
-  im M1-Report ausgewiesen).
+  im M1-Report ausgewiesen). Lane G: + wear_send (Send-Knopf-A11y-Label) —
+  Parität jetzt 11/11/11.
 
   Spec §5-Zeilen WÖRTLICH (§5-Mapping, Brief Punkt 5):
   - Ohne Handy-Sitzung → wear_status_waiting.
@@ -13,6 +14,8 @@
   - Drill-Zeile (debug): wear_drill_hint.
   PIN-Gate + Composer + Voice-Recorder-Zustände: wear_pin_*, wear_composer_hint,
   wear_recording. KEIN Ton/Vibrations-Text (Vibration only, Brief Hart).
+  Lane G: wear_send = A11y-Label des Send-Knopfs (Composer-Senden-Wiring).
+  Parität nach Lane G: 11/11/11 Keys.
 -->
 <resources>
     <string name="app_name">FlipsiBridge</string>
@@ -24,5 +27,6 @@
     <string name="wear_pin_title">PIN</string>
     <string name="wear_pin_wrong">Falsche PIN</string>
     <string name="wear_composer_hint">Nachricht</string>
+    <string name="wear_send">Senden</string>
     <string name="wear_recording">Aufnahme …</string>
 </resources>

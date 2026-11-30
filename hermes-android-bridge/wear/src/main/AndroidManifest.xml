@@ -4,7 +4,11 @@
   Punkt 6): RECORD_AUDIO für das Diktat ([WearVoiceRecorder]); Laufzeitabfrage
   im Screen (androidx.activity-Result-Launcher). Micro-Bindung bewusst
   required=false (Uhren ohne Mikrofon installieren weiter, Mic-Knopf fragt).
-  Der DataLayer braucht für Frames/Channel keine eigene Permission.
+  W30 M1 Lane G (Drill-Fund der QA-Lane): INTERNET ist PFLICHT — Java-Sockets
+  sterben OHNE dies still (TcpClientTransport-Catch, dumpsys-Beweis: requested
+  permissions ohne INTERNET). Der frühere Kommentar „DataLayer braucht keine
+  Permission" galt NUR für den Play-Services-DataLayer (Kette W16), nicht für
+  den Drill-TCP-Weg. VIBRATE: Buzz bei NEUEN Agent-Nachrichten (1x kurz).
   Der Chat-Handshake-/Frame-Pfadwechsel erweitert NUR diesen Block, nicht die
   Handy-App (Brief-Ownership).
 -->
@@ -19,6 +23,15 @@
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
+
+    <!-- Lane G (Drill-Lücke): TCP-Transport (TcpClientTransport → Handy-
+         ServerSocket) braucht INTERNET — ohne dies sterben die Sockets still
+         binnen 5 s (dumpsys + /proc/net/tcp-Beweis der QA-Lane). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Lane G: VibratorManager-Buzz bei NEUEN Agent-Nachrichten (1x kurz,
+         kein Ton — Buzz-Technik im Screen [MainActivity.buzzShort]). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="false"
