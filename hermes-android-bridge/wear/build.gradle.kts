@@ -102,5 +102,11 @@ dependencies {
     // Coroutines (StateFlows + Tasks.await in Hintergrund-Koroutinen).
     implementation(libs.kotlinx.coroutines.android)
 
+    // W30 M1 (Lane C1): :wearcontract — JVM-only Sync-Vertrag (Frames,
+    // WearTransport, Zustands-/PIN-/TCP-Frame-Regeln; Design-SSOT
+    // docs/w30-wear-sync-contract.md). Die Nutzung folgt in Welle 2
+    // (Drill-Auswahl → DataLayerTransportWatch/TcpClientTransport).
+    implementation(project(":wearcontract"))
+
     testImplementation(libs.junit)
 }

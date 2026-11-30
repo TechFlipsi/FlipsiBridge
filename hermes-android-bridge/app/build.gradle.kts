@@ -184,6 +184,12 @@ dependencies {
     // Sync-Layer baut darauf weiter auf.
     implementation(libs.play.services.wearable)
 
+    // W30 M1 (Lane C1): :wearcontract — JVM-only Sync-Vertrag (Frames,
+    // WearTransport, Zustands-/PIN-/TCP-Frame-Regeln; Design-SSOT
+    // docs/w30-wear-sync-contract.md). Die Nutzung folgt in Welle 2
+    // (WearLinkManager → DataLayerTransportPhone/TcpServerTransport).
+    implementation(project(":wearcontract"))
+
     // Supporter-IAP (PH-9-Route, 11.11.2026): NUR im play-Flavor —
     // die GitHub-Edition hat keine Play-Billing-Abhängigkeit (kein APK-Ballast,
     // keine API-Referenz). Produkt = einmaliger „Unterstützer"-Badge (2,99 €,
