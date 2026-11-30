@@ -278,10 +278,20 @@ class TestW17LiveRelaySlotLock:
                 assert "device_id_masked" in request_frame and "request_id" in request_frame
                 # Dedupe: dieselbe Kennung im TTL-Fenster erzeugt KEINE zweite
                 # Anfrage (kein Frame-Spam auf das Admin-Gerät).
+                with _auth_lock:
+                    _chain_after_first = len(_auth_failures.get("127.0.0.1", []))
                 info2 = await _try_handshake(session, DEVICE_B)
                 assert info2["bridge_error"] == "code-in-use"
                 with pytest.raises(asyncio.TimeoutError):
                     await first.receive_json(timeout=0.4)
+                # W29 P-2a: die IP-Kette zählt AUCH den dedupe-gedrosselten
+                # Retry (fail-secure — sonst wäre der Ablehnungs-Sturm ein
+                # kostenloses Raten am Tor; der dedupe schützt NUR den Admin):
+                with _auth_lock:
+                    _chain_after_retry = len(_auth_failures.get("127.0.0.1", []))
+                assert _chain_after_retry == _chain_after_first + 1, \
+                    f"stale Retry muss die Kette +1 zählen: " \
+                    f"{_chain_after_first} → {_chain_after_retry}"
 
                 # Reconnect DESSELBEN Geräts geht IMMER durch (Replace-Muster):
                 # alte WS schließt (GOING_AWAY), neue erhält relay.state.

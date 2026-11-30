@@ -4291,9 +4291,14 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
         decision, gate_device_id = _device_gate_decide(
             state, device_id, remote_ip, pw_verified)
         if decision == "rejected":
-            # Kein Tor-Bestehen: Anfrage anlegen (dedupe); Frame-EMIT + Rate-
-            # Chain-Count laufen NICHT unter dem Lock (await-Punkte unten) und
-            # NUR bei frisch angelegter Anfrage (kein Spam im TTL-Fenster).
+            # Kein Tor-Bestehen: Anfrage anlegen (dedupe). W29 P-2a — die
+            # ROLLEN sind zweigeteilt (Kommentar/Code-Mismatch berechtigt):
+            # der Frame-EMIT läuft NICHT unter dem Lock (await-Punkt unten)
+            # und NUR bei frisch angelegter Anfrage (kein Admin-Spam im TTL-
+            # Fenster); die IP-Rate-Chain zählt dagegen JE verweiten Versuch
+            # (unten außerhalb des Locks, auch den dedupe-gedrosselten Retry)
+            # — sonst wäre der Ablehnungs-Sturm ein kostenloses Raten am Tor,
+            # der dedupe schützt NUR den Admin, NICHT die IP-Kette.
             rejected_request, request_fresh = _pairing_request_open(
                 state, gate_device_id, remote_ip)
             if not request_fresh:
