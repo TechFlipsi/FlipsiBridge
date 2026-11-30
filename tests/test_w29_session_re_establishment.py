@@ -583,3 +583,130 @@ class TestW29AdapterSessionsEmit:
             "Downgrade-Guards müssen durch _plaintext_drop_guarded zählen")
         assert "if await _agent_has_e2e_session(state, agent_id):" not in text, (
             "verbleibende Direktaufrufe zählten nicht in den Streak")
+
+
+class TestW29AgentOfflinePush:
+    """P-3b (§W19-Verband): Agent-WS weg → ehrlicher working=false-Stand +
+    Sub-Slot-Entlass an bereits VERBUNDENE Geräte (Offline-Lüge geschlossen).
+
+    Frame-Vertrag aus dem ECHTEN App-Code gelesen (AgentStatusRules):
+    working=false ohne sub = Haupt-Status 'fertig'; sub + end=true entfernt
+    den Slot je sub.id. Kein neuer Frame-Typ — Handler + Dispatch existieren.
+    """
+
+    PORT = 19970
+    CODE = "W29CD03"
+    TOKEN = "w29-agent-token-gamma"
+
+    def test_offline_pushes_working_false_and_slot_ends(
+            self, tmp_path, monkeypatch):
+        import asyncio
+        import aiohttp
+
+        monkeypatch.setenv("ANDROID_RELAY_CONFIG",
+                           _write_config(tmp_path, self.TOKEN))
+        start_relay(pairing_code=self.CODE, port=self.PORT)
+        headers = {"Authorization": f"Bearer {self.CODE}"}
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT}/ws", headers=headers)
+                await _drain_phone_state_frame(phone)
+                agent = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT}/agent_ws",
+                    headers={"Authorization": f"Bearer {self.TOKEN}"})
+                await _recv_until(phone, "relay.state", timeout=6)
+
+                # Agent arbeitet: Haupt-Status working=true (Label-Verband)
+                # + EIN offener Sub-Agent-Slot.
+                await agent.send_json({
+                    "type": "agent.status", "v": 1, "agent_id": "alpha",
+                    "working": True, "started_at": int(time.time() * 1000),
+                    "label": "Sucht im Web"})
+                got = await _recv_until(phone, "agent.status", timeout=6)
+                assert got["working"] is True
+                sub_id = "sub-abc123"
+                await agent.send_json({
+                    "type": "agent.status", "v": 1, "agent_id": "alpha",
+                    "working": True, "started_at": int(time.time() * 1000),
+                    "sub": {"id": sub_id, "name": "Code Aufgaben"}})
+                got = await _recv_until(phone, "agent.status", timeout=6)
+                assert got["sub"]["id"] == sub_id
+
+                # Agent-WS stirbt (Crash/Restart) → ehrlicher Offline-Stand
+                # an das VERBUNDENE Gerät: Presence zuerst, dann working=false
+                # (Haupt) + Slot-Entlass (sub + end=true).
+                await agent.close()
+                state_frame = await _recv_until(phone, "relay.state", timeout=6)
+                alpha = next(a for a in state_frame.get("agents", [])
+                             if a.get("agent_id") == "alpha")
+                assert alpha.get("online") is False
+
+                main = await _recv_until(phone, "agent.status", timeout=6)
+                assert main["working"] is False, (
+                    "Offline-Lüge: das Gerät darf nach dem Agent-Tod NICHT "
+                    "'arbeitet …' weiter anzeigen")
+                assert "sub" not in main
+
+                end = await _recv_until(phone, "agent.status", timeout=6)
+                assert end["sub"]["id"] == sub_id, (
+                    "offene Sub-Slots müssen je end=true entlassen werden")
+                assert end["end"] is True
+
+                # Kein weiterer Status-Frame nach dem ehrlichen Stand.
+                saw_more = False
+                deadline = time.monotonic() + 1.0
+                while time.monotonic() < deadline:
+                    try:
+                        frame = await phone.receive_json(timeout=0.4)
+                    except asyncio.TimeoutError:
+                        break
+                    if frame.get("type") == "agent.status":
+                        saw_more = True
+                        break
+                assert not saw_more
+
+                await phone.close()
+
+        asyncio.run(scenario())
+
+    def test_offline_without_work_sends_no_status_frames(
+            self, tmp_path, monkeypatch):
+        """Agent war nie als arbeitend gemeldet (kein Band, keine Slots) →
+        KEIN synthetischer Status-Push (nur Presence)."""
+        import asyncio
+        import aiohttp
+
+        monkeypatch.setenv("ANDROID_RELAY_CONFIG",
+                           _write_config(tmp_path, self.TOKEN))
+        start_relay(pairing_code=self.CODE, port=self.PORT + 1)
+        headers = {"Authorization": f"Bearer {self.CODE}"}
+
+        async def scenario():
+            async with aiohttp.ClientSession() as session:
+                phone = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT + 1}/ws", headers=headers)
+                await _drain_phone_state_frame(phone)
+                agent = await session.ws_connect(
+                    f"ws://127.0.0.1:{self.PORT + 1}/agent_ws",
+                    headers={"Authorization": f"Bearer {self.TOKEN}"})
+                await _recv_until(phone, "relay.state", timeout=6)
+                await agent.close()
+                await _recv_until(phone, "relay.state", timeout=6)
+                saw_status = False
+                deadline = time.monotonic() + 1.0
+                while time.monotonic() < deadline:
+                    try:
+                        frame = await phone.receive_json(timeout=0.4)
+                    except asyncio.TimeoutError:
+                        break
+                    if frame.get("type") == "agent.status":
+                        saw_status = True
+                        break
+                assert not saw_status, (
+                    "ohne je gesehenen Arbeitsstand gibt es nichts ehrlich "
+                    "zu räumen — kein Push")
+                await phone.close()
+
+        asyncio.run(scenario())

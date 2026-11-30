@@ -5054,6 +5054,16 @@ async def _agent_offline_cleanup(state: _RelayState, agent_id: str,
     if is_current:
         await _broadcast_agent_presence(state)
         await _reset_agent_activity(state, agent_id)
+        # W29 P-3b: Offline-Lüge schließen — der letzte agent.status-Stand
+        # (working=true) + offene Sub-Slots bleiben an bereits VERBUNDENEN
+        # Geräten sonst für immer stehen (die Räumung unten traf nur den
+        # Dedup-/Replay-Speicher, kein Live-Gerät). Ehrlicher Offline-Stand
+        # VOR der Räumung pushen: working=false + je offenem Slot ein
+        # end=true-Frame (§W19-Verband; App faltet working=false ohne sub →
+        # 'fertig', Slot-Entlass je sub.id+end). NUR live-Geräte (spool=
+        # False, W18-Parität: Live-Zustand, kein Verlauf — offline Geräte
+        # heilen über relay.state-Presence + Reconnect-Räumung der App).
+        await _push_agent_offline_status(state, agent_id)
         # W28-LaneE: Live-Stand-Cache räumen (Band + offene Sub-Slots) —
         # ohne Agent-Verbindung lügt 'arbeitet …' (Parität zur App, die
         # agentStatus/agentSubs an allen 3 Verbindungspunkten räumt); der
@@ -5064,6 +5074,58 @@ async def _agent_offline_cleanup(state: _RelayState, agent_id: str,
         async with state.broker_lock:
             state.agent_status.pop(agent_id, None)
             state.agent_sub_slots.pop(agent_id, None)
+
+
+async def _push_agent_offline_status(state: _RelayState, agent_id: str) -> None:
+    """W29 P-3b: ehrlicher Offline-Stand an bereits VERBUNDENE Geräte.
+
+    Der Agent-WS ist tot, aber die App zeigt weiter den letzten agent.status
+    ('arbeitet …' + Sub-Slots) — die Offline-Lüge. Der Relay synthetisiert
+    aus seinem Dedup-Band/Den letzten bekannten Stand den Ehrlich-Stand:
+    EIN Haupt-Frame working=false (falls der Agent als arbeitend stand) +
+    je offenem Sub-Slot EIN Entlass-Frame (sub + end=true — App-Vertrag
+    AgentStatusRules: end==true entfernt den Slot). Frame-Form = Live-Weg
+    (_handle_agent_status), KEIN neuer Frame-Typ (Handler + Dispatch der
+    App existieren). Relay-synthetisierte Frames laufen NICHT durch den
+    E2E-Downgrade-Guard (kein Agent-Frame — der Agent kann offline kein
+    enc mehr senden; ein Klar-Status hier ist kein Downgrade), die App
+    nimmt klare agent.status-Frames ohne Session-Gate an.
+    """
+    async with state.broker_lock:
+        last = state.agent_status.get(agent_id)
+        slots = dict(state.agent_sub_slots.get(agent_id) or {})
+    now_ms = int(time.time() * 1000)
+    pushed = False
+    if last is not None and last[0]:
+        frame = {
+            "type": "agent.status", "v": 1,
+            "agent_id": agent_id,
+            "working": False,
+            "started_at": now_ms,
+            "ts": now_ms,
+        }
+        delivered = await _deliver_agent_status_to_phone(state, frame)
+        pushed = pushed or bool(delivered)
+    for sub_id, slot_info in slots.items():
+        if not isinstance(slot_info, tuple) or len(slot_info) < 2:
+            continue
+        name = str(slot_info[0] or "")[:64]
+        frame = {
+            "type": "agent.status", "v": 1,
+            "agent_id": agent_id,
+            "working": False,
+            "started_at": now_ms,
+            "sub": {"id": str(sub_id)[:64], "name": name},
+            "end": True,
+            "ts": now_ms,
+        }
+        delivered = await _deliver_agent_status_to_phone(state, frame)
+        pushed = pushed or bool(delivered)
+    if pushed or last is not None or slots:
+        logger.info(
+            "W29 P-3b: Agent %s offline — ehrlicher Status-Stand an verbundene "
+            "Geräte gepusht (working=false, %d offene Sub-Slot(s) entlassen)",
+            agent_id, len(slots))
 
 
 async def _handle_agent_ws(request: web.Request, state: _RelayState) -> web.WebSocketResponse:
