@@ -26,6 +26,18 @@ class WearChatStoreRulesTest {
         P2WChatDelta(P2WChatDelta.TYPE, AgentStatusInfo(true, null), add, upd)
 
     @Test
+    fun `snapshot dedupliziert doppelte serverMsgId verbindungssicher`() {
+        // Drill-Crash-Klasse (DuplicateKey LazyList): derselbe serverMsgId im
+        // Snapshot-Verband (Re-Connect-Replay) darf NICHT doppelt landen.
+        val store = WearChatStoreRules.applySnapshot(
+            snapshotOf(msg("x", 10L), msg("y", 20L), msg("x", 5L)),
+        )
+        assertEquals(listOf("x", "y"), store.map { it.serverMsgId })
+        assertEquals("x", store[0].serverMsgId)
+        assertEquals(5L, store[0].ts)
+    }
+
+    @Test
     fun `snapshot ersetzt komplette liste und sortiert aufsteigend`() {
         val store = WearChatStoreRules.applySnapshot(
             snapshotOf(msg("s3", 30L), msg("s1", 10L), msg("s2", 20L)),

@@ -29,11 +29,20 @@ object WearChatStoreRules {
     /**
      * Snapshot anwenden (§2): ersetzt die Liste KOMPLETT durch den Snapshot-
      * Inhalt (Auto-Sort nach ts + Cap — defensiv auch gegen überzählige
-     * Produzenten). Das agent-Feld ist Kopfzeilen-Stand und wird vom
-     * Aufrufer getrennt gehalten (kein Teil der Nachrichten-Liste).
+     * Produzenten), inkl. id-Dedup je serverMsgId (Doppel-Keys im
+     * LazyList-Verband der ChatPane vermeiden). Das agent-Feld ist
+     * Kopfzeilen-Stand und wird vom Aufrufer getrennt gehalten (kein Teil
+     * der Nachrichten-Liste).
      */
-    fun applySnapshot(snapshot: P2WChatSnapshot): List<ChatMsgInfo> =
-        sortedCapped(snapshot.msgs)
+    fun applySnapshot(snapshot: P2WChatSnapshot): List<ChatMsgInfo> {
+        // Defensiv id-Dedup je serverMsgId (letzter Eintrag gewinnt): der
+        // LazyList-Kontext keyed je serverMsgId — ein Doppel-Key wuerde die
+        // Uhr-UI killen (Drill-Crash-Klasse: Handy spiegelt dieselbe id via
+        // Snapshot UND Delta-Re-Connect-Replay).
+        val byId = LinkedHashMap<String, ChatMsgInfo>(snapshot.msgs.size)
+        for (msg in snapshot.msgs) byId[msg.serverMsgId] = msg
+        return sortedCapped(byId.values.toList())
+    }
 
     /**
      * Produzent-Slice für P2WChatSnapshot (Handy-Seite): die
