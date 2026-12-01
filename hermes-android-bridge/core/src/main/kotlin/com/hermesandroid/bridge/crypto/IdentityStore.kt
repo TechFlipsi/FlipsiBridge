@@ -1,14 +1,7 @@
 package com.hermesandroid.bridge.crypto
 
-import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import com.google.gson.JsonObject
-import java.security.KeyStore
 import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * PH-3 Welle 2 — Identity-Speicher des Phones (X25519 Identity + PreKey).
@@ -25,6 +18,13 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * JVM-Tests: Store + Sealer injizierbar (Fake-Implementierungen, gleiche
  * Fail-closed-Pfade wie Produktion).
+ *
+ * W30 M2 S2 (Doc §5 S2, Split-Package-Risiko §7.1): die Produktions-Android-
+ * Konstrukte (PrefsIdentityStore = SharedPreferences, AndroidKeystoreIdentity-
+ * Sealer = AndroidKeyStore) leben als Adapter im APP-Modul
+ * (crypto/AndroidIdentityGlue.kt, gleiche Package-Linie com.hermesandroid.
+ * bridge.crypto — Split-Package über :core+:app ist in Kotlin/Gradle 2.0.21
+ * ohne JPMS legal); hier bleiben nur die Interfaces + die fail-closed-Logik.
  */
 class IdentityStoreException(message: String) : RuntimeException(message)
 
@@ -34,15 +34,6 @@ interface IdentityKeyValueStore {
     fun put(key: String, value: String)
 }
 
-/** SharedPreferences-Adapter (Produktion). */
-class PrefsIdentityStore(context: Context) : IdentityKeyValueStore {
-    private val prefs = context.getSharedPreferences("flipsibridge_crypto", Context.MODE_PRIVATE)
-    override fun get(key: String): String? = prefs.getString(key, null)
-    override fun put(key: String, value: String) {
-        prefs.edit().putString(key, value).apply()
-    }
-}
-
 /** Versiegelungs-Engine: AndroidKeyStore (Produktion) oder Fake (Tests). */
 interface IdentitySealer {
     /** Versiegelt plain. null = Keystore nicht verfügbar. */
@@ -50,50 +41,6 @@ interface IdentitySealer {
 
     /** Öffnet ein versiegeltes Blob. null = Keystore kaputt/Blob unlesbar. */
     fun unseal(blob: ByteArray): ByteArray?
-}
-
-/** Produktion: AES-256-GCM-Schlüssel im AndroidKeyStore, Blob = [12-Byte-IV][ct‖Tag]. */
-class AndroidKeystoreIdentitySealer : IdentitySealer {
-
-    private fun keyOrNull(): javax.crypto.SecretKey? = runCatching {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
-            ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).apply {
-                init(
-                    KeyGenParameterSpec.Builder(
-                        KEY_ALIAS,
-                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                    )
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setKeySize(256)
-                        .build()
-                )
-            }.generateKey()
-    }.getOrNull()
-
-    override fun seal(plain: ByteArray): ByteArray? = runCatching {
-        val key = keyOrNull() ?: return null
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        cipher.iv + cipher.doFinal(plain)
-    }.getOrNull()
-
-    override fun unseal(blob: ByteArray): ByteArray? = runCatching {
-        if (blob.size <= GCM_IV_BYTES) return null
-        val key = keyOrNull() ?: return null
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, blob, 0, GCM_IV_BYTES))
-        cipher.doFinal(blob, GCM_IV_BYTES, blob.size - GCM_IV_BYTES)
-    }.getOrNull()
-
-    companion object {
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "flipsibridge_identity_wrap"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val GCM_IV_BYTES = 12
-        private const val GCM_TAG_BITS = 128
-    }
 }
 
 /**
