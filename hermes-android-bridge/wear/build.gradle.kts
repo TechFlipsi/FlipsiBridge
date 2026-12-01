@@ -129,5 +129,11 @@ dependencies {
     // Literal analog :core (:core/build.gradle.kts) — PC-Bau-Welle-Beweis.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // w30-w13 Fix-R1: gson-Classpath-Lücke im :wear-TEST-Quellstand (Welle 12
+    // H-2-Test WearOwnModeStartTest implementiert WearRelayWire.getJson ->
+    // JsonObject-Signatur aus :core; :core gson ist implementation-internal,
+    // :wear compileDebugUnitTestKotlin brach mit 'Unresolved reference gson'
+    // an WearOwnModeStartTest.kt:7/85). Katalog-Testanalog (2.10.1 = :core-Pin).
+    testImplementation(libs.gson)
     testImplementation(libs.junit)
 }
