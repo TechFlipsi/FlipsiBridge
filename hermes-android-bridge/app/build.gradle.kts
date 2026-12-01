@@ -190,6 +190,12 @@ dependencies {
     // (WearLinkManager → DataLayerTransportPhone/TcpServerTransport).
     implementation(project(":wearcontract"))
 
+    // W30 M2 (Lane M2-K): :core — JVM-only Kernmodul (crypto/, client/Regel-
+    // schicht, HistorySeal-Vertrag; Design-SSOT docs/w30-m2-core-extraction-
+    // design.md §2/§4). Die gewanderten Klassen bleiben paketpfad-identisch
+    // (com.hermesandroid.bridge.*) — Bestand-Importe resolve unverändert.
+    implementation(project(":core"))
+
     // Supporter-IAP (PH-9-Route, 11.11.2026): NUR im play-Flavor —
     // die GitHub-Edition hat keine Play-Billing-Abhängigkeit (kein APK-Ballast,
     // keine API-Referenz). Produkt = einmaliger „Unterstützer"-Badge (2,99 €,

@@ -25,3 +25,10 @@ include(":wear")
 // app + wear hängen per implementation(project(":wearcontract")) — die
 // Nutzung folgt in Welle 2.
 include(":wearcontract")
+// W30 M2 (Lane M2-K): :core — JVM-only Kernmodul (Relay+Crypto+Spool UI-frei,
+// ports-and-adapters; Design-SSOT docs/w30-m2-core-extraction-design.md §2/§4).
+// crypto/ + client/Regelschicht + HistorySeal wandern Paketpfad-identisch nach
+// :core; :app behält die Android-Adapter (Fassade RelayClient, Identity-Glue,
+// server/, Spool-Store). app hängt per implementation(project(":core")), wear
+// in S7 (Nutzungscode Welle 2).
+include(":core")
