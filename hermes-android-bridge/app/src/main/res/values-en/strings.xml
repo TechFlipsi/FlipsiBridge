@@ -916,4 +916,26 @@
     <string name="bridge_fg_notification_text">Bridge active</string>
     <string name="notify_boot_title">FlipsiBridge not active</string>
     <string name="notify_boot_text">Open the app briefly after the restart to connect the bridge.</string>
+
+
+<!-- W30 M2-L: Uhr-Pairing „Eigenständig“ (Design-SSOT §3/§8) -->
+    <string name="wear_card_title">Watch</string>
+    <string name="wear_status_none">No watch paired</string>
+    <string name="wear_status_active">Standalone (own network)</string>
+    <string name="wear_start_button">Set up watch standalone</string>
+    <string name="wear_reprovision_button">Re-pair watch</string>
+    <string name="wear_reprovision_hint">Code rotated at the relay? The watch receives the new config over the watch link — no re-setup on the wrist.</string>
+    <string name="wear_back_mirror_button">Back to mirror mode</string>
+    <string name="wear_step_config">Config transferred</string>
+    <string name="wear_step_keys">Keys generated / fingerprint</string>
+    <string name="wear_step_release">Release under devices</string>
+    <string name="wear_step_slot">Own slot</string>
+    <string name="wear_step_e2e">End-to-end active</string>
+    <string name="wear_fingerprint_label">Watch fingerprint</string>
+    <string name="wear_abort_no_link">Watch link not active — open FlipsiBridge on the watch and try again.</string>
+    <string name="wear_abort_cfg">Watch could not accept the config (%1$s). Try again.</string>
+    <string name="wear_abort_link_later">Watch flow aborted (%1$s). Try again.</string>
+    <string name="wear_denied_password">Watch rejected: a pairing password is set at the relay. Clear the password (Devices → Password), then re-pair.</string>
+    <string name="wear_denied_generic">Watch rejected at the relay (%1$s). Try again.</string>
+    <string name="wear_release_hint">Grant the release in the pairing gate below (Devices), TTL 10 minutes.</string>
 </resources>

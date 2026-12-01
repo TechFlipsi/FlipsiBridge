@@ -908,4 +908,26 @@
     <string name="bridge_fg_notification_text">Brücke aktiv</string>
     <string name="notify_boot_title">FlipsiBridge nicht aktiv</string>
     <string name="notify_boot_text">Nach dem Neustart kurz öffnen, um die Brücke zu verbinden.</string>
+
+
+<!-- W30 M2-L: Uhr-Pairing „Eigenständig“ (Design-SSOT §3/§8) -->
+    <string name="wear_card_title">Uhr</string>
+    <string name="wear_status_none">Keine Uhr gekoppelt</string>
+    <string name="wear_status_active">Eigenständig (eigenes Netz)</string>
+    <string name="wear_start_button">Uhr eigenständig einrichten</string>
+    <string name="wear_reprovision_button">Uhr neu koppeln</string>
+    <string name="wear_reprovision_hint">Code-Wechsel am Relay? Die Uhr bekommt die neue Konfig über den Uhren-Link — kein erneutes Setup am Handgelenk.</string>
+    <string name="wear_back_mirror_button">Auf Mitgelt zurückstellen</string>
+    <string name="wear_step_config">Konfig übertragen</string>
+    <string name="wear_step_keys">Schlüssel erzeugt / Fingerprint</string>
+    <string name="wear_step_release">Freigabe unter Geräte</string>
+    <string name="wear_step_slot">Eigener Slot</string>
+    <string name="wear_step_e2e">Ende-zu-Ende aktiv</string>
+    <string name="wear_fingerprint_label">Uhr-Fingerprint</string>
+    <string name="wear_abort_no_link">Uhr-Link nicht aktiv — FlipsiBridge auf der Uhr öffnen und erneut versuchen.</string>
+    <string name="wear_abort_cfg">Uhr hat die Konfig nicht angenommen (%1$s). Erneut versuchen.</string>
+    <string name="wear_abort_link_later">Uhr-Verband abgebrochen (%1$s). Erneut versuchen.</string>
+    <string name="wear_denied_password">Uhr abgewiesen: Kopplungs-Passwort am Relay gesetzt. Passwort leeren (Geräte → Passwort), dann neu koppeln.</string>
+    <string name="wear_denied_generic">Uhr am Relay abgewiesen (%1$s). Erneut versuchen.</string>
+    <string name="wear_release_hint">Freigabe im Anmelde-Tor unten bei den Geräten erteilen (TTL 10 Minuten).</string>
 </resources>

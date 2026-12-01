@@ -39,6 +39,7 @@ import com.hermesandroid.bridge.ui.assistant.DefaultAssistantCoordinator
 import com.hermesandroid.bridge.ui.rules.ErrorWordsRules
 import com.hermesandroid.bridge.ui.rules.LocalWindowSizeClass
 import com.hermesandroid.bridge.ui.rules.WindowFoldRules
+import com.hermesandroid.bridge.wear.WearSyncEngine
 
 /**
  * Welle 13 / P2 (Settings-Redesign, Besitzers Direktive 11.11.): der neue
@@ -369,6 +370,34 @@ fun SettingsHome(
                     // auf (Admin-only fail-closed dort; 4404-Kick am Ziel).
                     if (requestId.isNotBlank()) RelayClient.sendDeviceRevoke(requestId)
                 },
+                // W30 M2-L [L2]: LOUD Re-Provision-Weg der Uhr in der Geräte-
+                // Karte — derselbe Guide-Start (frisches p2w_pair_cfg über den
+                // Link, die Uhr ersetzt Code+relayUrl im Vault und §5 läuft
+                // erneut; ohne Link = ehrliche no_link-Zeile in der Uhr-Karte).
+                onWatchReProvision = { WearSyncEngine.startPairGuide() },
+            )
+        }
+        // ── W30 M2-L („Uhr", Design-SSOT §3): Karte DIREKT nach der Geräte-
+        // Karte — Status/Start/Fortschritt des Uhr-Pairings „Eigenständig".
+        // KEIN-DOPPEL: Approve/Deny/Revoke/Rename bleiben in DevicesCard/
+        // Anmelde-Tor; der Freigabe-Stand liest denselben RelayClient.
+        // pairingFrame (2. Montage des bestehenden Verbands, kein zweites
+        // Tor-Handling); Fortschritt + Fingerprint aus WearSyncEngine
+        // .pairGuide (companion-fail-soft, RAM-only [D8]).
+        item(key = "wear") {
+            val pairGuide by WearSyncEngine.pairGuide.collectAsState()
+            var wearOpen by rememberSaveable { mutableStateOf(false) }
+            WearCard(
+                guide = pairGuide,
+                pendingRelease = pendingPairing != null,
+                expanded = wearOpen,
+                onExpandedChange = { wearOpen = it },
+                onStartPairing = { WearSyncEngine.startPairGuide() },
+                // [L2] Re-Provision = derselbe Guide-Start (frisches
+                // p2w_pair_cfg über den LIVINGEN Link — die Uhr ersetzt
+                // Code+relayUrl im Vault [L9] und §5 läuft erneut).
+                onReProvision = { WearSyncEngine.startPairGuide() },
+                onBackToMirror = { WearSyncEngine.endPairGuideToMirror() },
             )
         }
         // ── W26 („Agent hinzufügen", Admin-Gerät-Welt je Anmelde-Tor) ──────────

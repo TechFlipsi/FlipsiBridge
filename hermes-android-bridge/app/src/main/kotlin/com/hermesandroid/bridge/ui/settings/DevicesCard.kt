@@ -170,6 +170,17 @@ fun DevicesCard(
      * Behauptung), n > 0 = das Hinweis-Wort mit der ECHTEN Zahl.
      */
     idleDays: Long? = null,
+    /**
+     * W30 M2-L [L2]: der Re-Provision-Weg der Uhr — LOUD „Uhr neu koppeln“
+     * in der GERÄTE-Karte (Design §7: DevicesCard/Uhr-Karte; die Verdrahtung
+     * [SettingsHome] ruft WearSyncEngine.startPairGuide — frisches
+     * p2w_pair_cfg über den LIVINGEN Link, die Uhr ersetzt Code+relayUrl im
+     * Vault [L9] und §5 läuft erneut). Sichtbar, sobald mindestens EIN
+     * fremdes Gerät gelistet ist (die Maske sagt nie, WELCHES Gerät die Uhr
+     * ist — never-wrong: der Weg existiert, das Wort erklärt ihn ehrlich).
+     * null = kein Eingang (Bestands-Aufrufer unverändert).
+     */
+    onWatchReProvision: (() -> Unit)? = null,
 ) {
     val ordered = remember(devices) { DeviceRules.sortedDevices(devices) }
     // 2. Stufe des Revoke-Laufs: erst der Klick auf „Entfernen“ besetzt das
@@ -254,6 +265,30 @@ fun DevicesCard(
                                 idleDays = idleDays,
                                 onRemove = { revokeTarget = entry },
                                 onRename = { renameTarget = entry },
+                            )
+                        }
+                    }
+                    // ── W30 M2-L [L2]: LOUD Re-Provision-Weg der Uhr ────────────
+                    // (NUR wenn ein Eingang verdrahtet ist UND ein fremdes Gerät
+                    // gelistet ist — die Maske verrät nie WELCHES Gerät die Uhr
+                    // ist; der Weg startet dieselbe Guide-Welle mit frischer
+                    // Konfig. Kein zweites Approve/Revoke-Panel — KEIN-DOPPEL.)
+                    if (onWatchReProvision != null &&
+                        ordered.any { !DeviceRules.isOwnDevice(it, ownMaskedDeviceId) }
+                    ) {
+                        HorizontalDivider(color = FlipsiColors.Line)
+                        Text(
+                            stringResource(R.string.wear_reprovision_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FlipsiColors.TextSecondary,
+                        )
+                        TextButton(
+                            onClick = onWatchReProvision,
+                            modifier = Modifier.heightIn(min = FlipsiSpacing.RowMin),
+                        ) {
+                            Text(
+                                stringResource(R.string.wear_reprovision_button),
+                                color = FlipsiColors.SignalAmber,
                             )
                         }
                     }
