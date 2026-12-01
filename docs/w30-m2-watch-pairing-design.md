@@ -41,15 +41,15 @@ Strings: neue IDs ×3 Locales (Verband M1-Vertrag §5: DE-Basis wie App).
 
 ## 4. Neue :wearcontract-Frames (Feld-Verträge, Gson, `type`-Diskriminator)
 
-Vertragsform parität bestehendem `WearFrames.kt` (data class + `TYPE`-Konstante im Companion). Regeln/Validierung in NEU `wearcontract/WearPairingRules.kt` (JVM-testbar, Form wie `PinVerifyRules`). Frames sind ADDITIV — bestehende 10 Typen und Feldnamen bleiben unverändert; `WearSyncEngine.onFrameJson` verwirft heute Unbekanntes schon ehrlich (Beweis #12), M2-Gegenseite ist tolerant.
+Vertragsform parität bestehendem `WearFrames.kt` (data class + `TYPE`-Konstante im Companion). Regeln/Validierung in NEU `wearcontract/WearPairingRules.kt` (JVM-testbar, Form wie `PinVerifyRules`). Frames sind ADDITIV — bestehende **9 Typen** [L8] (4 W2P: `w2p_text`/`w2p_voice_send`/`w2p_playback_req`/`w2p_read_up` + 5 P2W: `p2w_chat_snapshot`/`p2w_chat_delta`/`p2w_voice_ready`/`p2w_pin_config`/`p2w_offline`) und Feldnamen bleiben unverändert; `WearSyncEngine.onFrameJson` verwirft heute Unbekanntes schon ehrlich (Beweis #12). **Zustell-Pflicht [L6]:** jeder NEUE Frame-Typ braucht einen `when`-Branch in `WearFrameRouter.fromJson` UND `WearSyncEngine.onFrameJson` (heute `else -> null`, Beweis `WearFrameRouter.kt:46-47`) — sonst stille Verwerfung am Live-Verband (ALLOWLIST ≠ ZUSTELLUNG); Tests mit Router-Verzweigungs-Asserts (§11).
 
 Handy → Uhr (P2W, konfig-seitig):
-- `P2WPairConfig(type="p2w_pair_cfg", relayUrl: String, pairingCodeB64: String?, pairingPasswordB64: String?, agentId: String, alias: String)`
+- `P2WPairConfig(type="p2w_pair_cfg", relayUrl: String, pairingCodeB64: String?, agentId: String, alias: String)`
   - `relayUrl` = Handy-Server-Stand (`PairingManager` KEY_SERVER_URL-Welt, `relay_url.v1`-Vault-Pfad-Norm — nur Name, kein Wert im Doc).
-  - `pairingCodeB64` = Bearer-Kopplungscode, Base64 (RFC 4648, Norm wie `WearPinConfig.hashBase64`), damit JSON-konfliktfrei. **Geheimnis** — Vertrauensbasis siehe §9; Feld null, wenn Handy keines hält (fail: Uhr bricht mit `cfg_invalid` ab).
-  - `pairingPasswordB64` = W17.2-Passwort (Header-Vertrag Beweis #3) — nur wenn am Handy gesetzt (Prompt-Fluss hält den Klartext), sonst null. Bekannte-Geräte-Reconnects brauchen es NICHT mehr (Beweis #3).
+  - `pairingCodeB64` = Bearer-Kopplungscode, Base64 (RFC 4648, Norm wie `WearPinConfig.hashBase64`), damit JSON-konfliktfrei. **Geheimnis** — Vertrauensbasis siehe §9 + Uhren-Vault-Regel [L9]; Feld null, wenn Handy keines hält (fail: Uhr bricht mit `cfg_invalid` ab).
+  - **KEIN `pairingPasswordB64` — BESCHLUSS [L1] (fail-closed, Option a):** das W17.2-PW-Tor enrolled mit verifiziertem Passwort UNBEKANNTE Geräte DIREKT (Beweis `android_relay.py:2102-2106`); träfe das Passwort über das Frame die Uhr, könnte sich eine revokierte Uhr mit dem gehaltenen Passwort selbst neu enrollen (= `device_revoke` untergraben). Ohne Passwort im Frame hält Revocation: Enroll läuft NUR über known/approval — unbekanntes Gerät mit Code allein wird am Geräte-Tor rejected → approve-Weg (§5 Schritt 5–8). Ist am Handy ein W17.2-Passwort GESETZT, antwortet das WS-Tor der passwortlosen Uhr fail-closed `password-required` (Passwort-Tor VOR dem Geräte-Tor, Beweis `android_relay.py:4317-4348`) → Uhr meldet `W2PPairEvent{connect_denied, detail=password-required}`; Kopplung dann erst nach Passwort-Leerung (`password_clear`, Admin-Bearer) bzw. am passwortlosen Server. Pflicht-Zweitfaktor NUR auf Sirs expliziten Wunsch (eigene Nachwelle).
   - `agentId` = Uhr-Anker (der fixierte Spiegel-Agent der M1-Engine — gleiche Nomenklatur wie RelayClient agents).
-  - Validierung (WearPairingRules): URL non-blank; Code/Passwort dekodierbares Base64, wenn present; agentId non-blank → sonst REASON-Kurzel wie PinVerifyRules-Form.
+  - Validierung (WearPairingRules): URL non-blank; Code dekodierbares Base64, wenn present; agentId non-blank → sonst REASON-Kurzel wie PinVerifyRules-Form. (Passwort-Validierung entfällt mit [L1].)
 - `P2WMode(type="p2w_mode", mode: String)` — Konstanten `MODE_MIRROR="mirror"`, `MODE_OWN="own"`. Der Umschalter (§6). Bestehende `P2WPinConfig` bleibt unverändert in GEGENBEIDEN Modi im Link (PIN bleibt Handy-gepflegt, Roadmap §3).
 
 Uhr → Handy (W2P, Fortschritt/Ergebnis):
@@ -58,6 +58,8 @@ Uhr → Handy (W2P, Fortschritt/Ergebnis):
   - Hex-Norm identisch zum `/key_publish`-Body (Beweis #7). **Nur Pubs** — private Keys verlassen die Uhr nie (IdentityStore-Verband).
 - `W2PPairEvent(type="w2p_pair_event", step: String, ok: Boolean, detail: String?)` — Schritt-Konstanten (WearPairingRules): `cfg_received`, `cfg_invalid`, `keys_generated`, `connect_try`, `connect_denied`, `enrolled`, `session_active`. `detail` = strukturierte Relay-Fehlkurzel (`code-in-use`/`device-cap`/`password-required`/`password-invalid` — exakt die `X-Bridge-Error`-Familie, Beweis #2/#3), nie Schlüssel-/Code-Werte.
 
+**Rate/Cap der 4 neuen Frames [L5]** (Parität J4F1): die Uhr-Beine zum Relay bekommen EIGENE Rate-Buckets — NIEMALS `chat_event`/`chat.reply`-Buckets teilen (Beweis `android_relay.py:2686`: ein geteiltes Bucket verdrängt live Chat-Frames); je `W2PPairEvent`-Step ein eigener Rate-/Cap-Satz; `w2p_key_present` max 1 je Guide-Welle; außerhalb der Guide-Welle sendet die Uhr keinen dieser Frames.
+
 Bewusst KEIN neues Frame: Fingerprint (Handy leitet FP selbst aus `ikPubHex` ab), Approve (läuft Handy↔Relay über bestehenden Tor-Draht, Beweis #5), Alias (bestehendes `pairing.device_alias`, Beweis #10), Backfill/Chat-Verkehr (bestehende Relay-Frames, Beweis #14).
 
 ## 5. Ablauf Ende-zu-Ende (Handy führt, Uhr tippt nie)
@@ -65,15 +67,15 @@ Bewusst KEIN neues Frame: Fingerprint (Handy leitet FP selbst aus `ikPubHex` ab)
 Voraussetzungen: Handy-Slot mit relay verbunden, `:core`-Extraktion geschehen, Uhr-App mit M1-Verband läuft (Link aktiv). Zahlen in Klammern = Beweis-Stelle aus §2.
 
 1. **Start (Handy):** Uhr-Karte → „Uhr eigenständig einrichten". Handy prüft Link (`WearTransport.isConnected` über `WearConnectAware`-Rand); ohne Link: ehrlicher Abbruch-Hinweis.
-2. **Konfig (Handy→Uhr):** `P2WMode(mode="own")` + `P2WPairConfig` über den M1-Transport (DataLayer-Prod bzw. TCP-Drill am Emulator-Paar, Beweis #11 — Auswahl-Regel der M1-Engine unverändert). Falls W17.2-Passwort am Handy gesetzt: Handy hält den Wert aus dem Prompt-Fluss bereit.
+2. **Konfig (Handy→Uhr):** `P2WMode(mode="own")` + `P2WPairConfig` über den M1-Transport (DataLayer-Prod bzw. TCP-Drill am Emulator-Paar, Beweis #11 — Auswahl-Regel der M1-Engine unverändert). `pairingPasswordB64` fließt NIE ins Frame — BESCHLUSS [L1]: kein Passwort-Transfer, Enroll läuft nur über approve.
 3. **Uhr-Schlüssel (auf der Uhr):** Watch-Pairing-Engine (NEU, `:wear`) validiert cfg → erzeugt auf der Uhr: Gerät-UUID (`deviceId`-Vault-Norm) + X25519-Identity/PreKey aus `:core` (`CryptoEngine.x25519Generate`), Versiegelung AndroidKeyStore (Wear OS 5 trägt Keystore; IdentityStore-Verband `:core`). Sends `W2PPairEvent{keys_generated}`.
 4. **Uhr→Handy:** `W2PKeyPresent{deviceId, ikPubHex, spkPubHex}`. Handy leitet `fpUhr = CryptoEngine.fingerprintOfPub(fromHex(ikPubHex))` ab und **persistiert deviceId NICHT** (nur im Guide-Fluss im Speicher; Roh-Kennungen bleiben Relay-Welt).
-5. **Uhr-Connect Nr. 1:** Uhren-Relay-Client (`:core`-RelayClient, kompakt: WS + key_publish + `/key_get` + `/crypto_hello` + Chat-Frames) startet mit Bearer-Code + `X-Device-Id: <uhr-deviceId>`. Gate-Ergebnis erwartet: **403 `code-in-use`** (unbekanntes Gerät, Tor-Ton der Registry-Welt) → Wiederhol-Welle mit Backoff (3 s, im TTL-Fenster dedupe-frei — die Relay-Seite emittiert nur EINE pairing.request je TTL-Fenster).
+5. **Uhr-Connect Nr. 1:** Uhren-Relay-Client (`:core`-RelayClient, kompakt: WS + key_publish + `/key_get` + `/crypto_hello` + Chat-Frames) startet mit Bearer-Code + `X-Device-Id: <uhr-deviceId>`. Gate-Ergebnis erwartet: **403 `code-in-use`** (unbekanntes Gerät, Tor-Ton der Registry-Welt) → Wiederhol-Welle mit Backoff (3 s, im TTL-Fenster dedupe-frei — die Relay-Seite emittiert nur EINE pairing.request je TTL-Fenster). Ist am Handy ein W17.2-Passwort GESETZT, antwortet das Tor fail-closed `password-required` (Passwort-Tor vor Geräte-Tor) → Uhr meldet `connect_denied(password-required)` und der Fluss zeigt die Kurzel ehrlich; Kopplung erst nach Passwort-Leerung [L1].
 6. **Fingerprint am Handy-Screen:** Uhr-Karte zeigt jetzt „Uhr-Fingerprint" (`fingerprintDisplay`). Der Abgleich ist 2-Quellen wie Handy-Onboarding (Beweis #9): Quelle 1 = Handy-seitige Ableitung aus dem über den Wear-Link empfangenen `ik_pub` §4 Schritt 4; Quelle 2 = **agentenseitige B2-Pin-Bestätigung** — die erste `crypto.hello` der Uhr (Schritt 7) wirft am Agenten den LOUD-Pin-Begrüßungs-Fluss mit `fingerprint_display` desselben `ik_pub` (Beweis #8). Sir gleicht die beiden Werte ab. Auf der Uhr erscheint KEIN FP (Uhr-UI-Regel §3 Roadmap: keine Menüs/Einstellungen). Bestätigung des Pins über den BESTEHENDEN B2-Weg.
 7. **Freigabe am Handy (Tor):** Relay emittiert `pairing.request` an den Admin-Slot (Beweis #2) → DevicesCard-Panel zeigt die Anfrage wie für jedes weitere neue Gerät (KEIN-DOPPEL). Sir tippt Freigabe → App sendet `pairing.approve` (NUR request_id, Beweis #5) → Relay legt Freigabe TTL 600 s, einmalig an. **Handy-Approve DURCH das Handy ist der komplette Uhr-Pairing-Tor-Verband** — die Uhr wartet nur in der Reconnect-Welle.
 8. **Enroll:** Uhr-Connect in der Welle → Gate bestanden → Registry-Entry v2 (eigener Slot, admin=false, Cap-Check gegen 4/8, Beweis #1/#2) → Uhr meldet `W2PPairEvent{enrolled}`. Handy setzt danach den Alias (z. B. „Sirs Uhr") über das bestehende `pairing.device_alias`-Frame (DevicesCard-Rename-Weg, Beweis #10).
 9. **E2E je Agent:** Uhr: `POST /key_publish {ik_pub, spk_pub, device_id}` (Pubs-only, Beweis #7) → `/key_get` → `POST /crypto_hello` je onlineem Agenten → `hello_ack` (Session-Broker hat Device-Bezug, B4-Verband; `session_active_own` je Gerät im relay.state). Uhr meldet `W2PPairEvent{session_active}`.
-10. **Uhr-Verlauf:** kein lokaler Verlauf → B6-Pfad (Beweis #14): `chat.backfill_request` → `chat.backfill.enc` → Uhren-In-Memory-Store. Umfang K = Koordinator-Sache (§10 D4).
+10. **Uhr-Verlauf:** kein lokaler Verlauf → B6-Pfad (Beweis #14): `chat.backfill_request` → `chat.backfill.enc` → Uhren-In-Memory-Store. Umfang K = Koordinator-Sache (§10 D4). **Reihenfolge-Regel [L7]:** die Uhr sendet Chat-/Backfill-Frames erst NACH `W2PPairEvent{session_active}` — Chat ohne E2E-Session trifft den http_chat-Klartext-Guard (403, Beweis `android_relay.py:8879-8886`); Fehlfall = ehrliche Uhren-Zeile (§8-Welt), KEIN Wiederhol-Spam.
 11. **Fertig (Handy):** Uhr-Karte: „Eigenständig (eigenes Netz)". Mitgelt-Spiegel für diese Uhr ruht (§6). Abhak „ohne Uhr-Tipp-Arbeit" = Schritte 3–10 sind Uhr-seitig vollautomatisch ohne jedes Tap.
 
 ## 6. Modus-Umschaltung Mitgelt ↕ Autonom
@@ -86,13 +88,15 @@ Voraussetzungen: Handy-Slot mit relay verbunden, `:core`-Extraktion geschehen, U
 
 ## 7. Offline-Beweis (Flugmodus-Drill)
 
-Beweis-Abhak Roadmap M2. Vorbereitung: Ablauf §5 vollständig durch; Uhr koppelt am EIGENEN Netz (WLAN/Emulator-Drill-Verband), Handy-Slot admin.
+Beweis-Abhak Roadmap M2. Vorbereitung: Ablauf §5 vollständig durch; Uhr koppelt am EIGENEN Netz (WLAN/Emulator-Drill-Verband), Handy-Slot admin. **Drill-Vorbedingung [L3]:** `relay-devices.json` am Handy EXISTIERT und der Handy-Slot ist Admin — bei leerer/korrupter Registry ist der erste Connecter Selbst-Adoption und wird OHNE Approve ADMIN (Beweis `android_relay.py:2090-2095`); im Drill könnte sonst die Uhr zum Admin werden. Vor jedem Drill: Registry-Existenz + Admin-Status am Handy prüfen (DevicesCard); langfristig wird Enroll an das Passwort-/Freigabe-Tor gekoppelt ([L1]-Verband).
 
 1. Vor-Check Uhr: Kopfzeile „Eigenständig (eigenes Netz)" (Roadmap §5-Wort); Uhr-Text → Agent → Antwort auf Uhr (Beweis im Relay-Log: `chat.reply.enc` an den Uhr-Slot; Uhren-Bubble sichtbar).
 2. **Handy → Flugmodus AN.** Handy-Slot fällt (relay.state devices[] zeigt Handy offline); die Uhr-Slot-Kette bleibt UNBERÜHRT (keine gemeinsame Session, je Gerät eigene E2E — Beweis #1/#14-Verband).
 3. Uhr weiter nutzbar **ohne** Handy: Text senden → Agent antwortet; Voice: Diktat → `POST /media` am Uhr-Bein; Playback über den bestehenden Media-Weg des Uhren-Clients.
 4. PIN-Gate am Uhren-Öffnen funktioniert (Spiegel-Stand aus Schritt-Persistenz, kein Handy nötig).
-5. Handy → Flugmodus AUS → Handy-Slot reconnect (eigener Slot, kein Doppel-Log), DevicesCard listet Uhr online; kein Re-Pairing nötig (Registry-Tor überspringt bekannte Geräte).
+5. Handy → Flugmodus AUS → Handy-Slot reconnect (eigener Slot, kein Doppel-Log), DevicesCard listet Uhr online; kein Re-Pairing nötig (Registry-Tor überspringt bekannte Geräte) — solange der Kopplungscode steht [L2].
+
+**Re-Provision-Weg [L2]:** Code-Rotation/Epoche-Bump (`set_pairing_code` bumped die `pairing_epoch` atomar mit dem Code, Beweis `android_relay.py:3515-3530`) macht das Uhren-seitig gespeicherte `pairingCodeB64` tot — OHNE Weg hängt die Uhr dauerhaft ab. Design: Handy bietet LOUD **„Uhr neu koppeln"** (DevicesCard/Uhr-Karte) an; Re-Provision = frisches `p2w_pair_cfg` über den Live-Link → die Uhr ersetzt Code+`relayUrl` im Vault [L9] und §5 läuft erneut (Enroll/Epoche nach dem Tor des neuen Codes). Alternative nur auf Sirs Wunsch: device-gebundener Enroll-Freshtempel je Epoche.
 6. Negativfall (beweist Ehrlichkeit): Uhr ohne eigenes Netz → ehrliche Offline-Zeile (§8), keine Phantom-„arbeitet…"-Zeile, Wiederverbund beim Netz-Rückkehr ohne Setup.
 
 ## 8. UX-Zeilen (Roadmap §5 wörtlich + neue Entwürfe)
@@ -108,7 +112,9 @@ Neu (Entwurf, Strings-Welle): Handy-Uhr-Karte Fluss-Zeilen — „Uhr eigenstän
 
 ## 9. Security-Notizen (knapp, bewusst ehrlich)
 
-- **Geheimnis über den Wear-Link:** `pairingCodeB64`/`pairingPasswordB64` laufen über die gerätekoppelte Wear-Verbindung — gleiche Vertrauensstufe wie der M1-PIN-Spiegel (`P2WPinConfig` trägt PIN-Material über denselben Kanal); TCP-Drill nur Emulator-Testband. Verschärfungs-Option: W17.2-Passwort als Pflicht-Zweitfaktor während des Uhr-Enrolls (D2).
+- **Geheimnis über den Wear-Link:** NUR `pairingCodeB64` läuft über die gerätekoppelte Wear-Verbindung — gleiche Vertrauensstufe wie der M1-PIN-Spiegel (`P2WPinConfig` trägt PIN-Material über denselben Kanal); TCP-Drill nur Emulator-Testband. `pairingPasswordB64` wird NIE ausgeliefert — BESCHLUSS [L1] (fail-closed, hält Revocation); ein Pflicht-Zweitfaktor für den Uhr-Enroll bleibt NUR auf Sirs Wunsch (D2, eigene Nachwelle).
+- **Logcat-Redaktion an der Uhr [L4]:** unbekannte/verworfene Frames werden NICHT roh geloggt (heute `Frame verworfen (kein W2P-Typ): ${json.take(48)}`, Beweis `WearSyncEngine.kt:449` — neue Frames mit Code-Material könnten sonst in Logcat landen). Verwerf-Log nur noch `type`/`step`/Fehlkurzel; der `P2WPairConfig`-Pfad ist EXPLIZIT logfrei; Beweis-Zeilen über Längen (`code_len`/`text_len`) statt Inhalt.
+- **Uhren-Seitenspeicher [L9]:** `pairingCodeB64` nur im Uhren-Vault-Spiegel (Muster `relay_url.v1`-Vault-Pfad-Norm wie `PairingManager.deviceId()`, Beweis #6), NIE Prefs-Klartext; mit [L1] erreicht kein Passwort die Uhr.
 - **Keys:** private Uhren-Keys verlassen die Uhr NIE (Pubs-only-Frames; `/key_publish` bleibt Pubs-only, Beweis #7). Fingerprint-Ableitung 2-Quellig (§5 Schritt 6); kein TOFU-Stillweglassen — agentenseitiger Pin-Fluss bleibt LOUD.
 - **Handy hält nichts dauerhaft:** Uhr-`deviceId` nur im Guide-Fluss im Speicher (D8); FP-Anzeige reine Ableitung.
 - **Tor-Familie bleibt Fail-Closed:** Non-Admin-Approve, TTL-Verbrauch, Cap-Ruf, IP-Rate-Chain unverändert (Beweis #2/#3); Revoke der Uhr läuft über das bestehende `device_revoke` (Beweis #4) — gleiche 2-stufige DevicesCard-Welt.
@@ -117,7 +123,7 @@ Neu (Entwurf, Strings-Welle): Handy-Uhr-Karte Fluss-Zeilen — „Uhr eigenstän
 ## 10. Offene Koordinator-Entscheidungen (EXPLIZIT)
 
 - **D1 — Uhr-Karten-Platz:** eigene Karte nach DevicesCard (Empfehlung) vs. Sektion in DevicesCard; Approve/Revoke verbleiben in jedem Fall im bestehenden Tor-Panel.
-- **D2 — Geheimnis-Transport:** Kopplungscode per `p2w_pair_cfg` (Empfehlung, wie M1-PIN-Spiegel) oder zusätzlich W17.2-Passwort-Pflicht nur für Uhr-Enroll.
+- **D2 — Geheimnis-Transport: ENTSCHIEDEN [L1]** — Kopplungscode per `p2w_pair_cfg` JA (wie M1-PIN-Spiegel), W17.2-Passwort NIE im Frame (fail-closed, hält `device_revoke`); Pflicht-Zweitfaktor nur auf Sirs Wunsch (Nachwelle).
 - **D3 — Uhr-Verlags-Haltung:** In-Memory + `chat.backfill_request` je Start (Empfehlung, PII-sauber) vs. Uhr-lokale Platte (NUR mit Sirs GO).
 - **D4 — Backfill-K für die Uhr:** Empfehlung 50 (Parität `P2WChatSnapshot`-Cap M1), Rahmen bleibt Relay-Contract K ≤ 200.
 - **D5 — B2-Pin-Bestätigungs-Wort:** bleibt am Agent-Fluss (bestehend, Empfehlung) — eine Handy-geführte Bestätigungs-Zeile wäre Adapter-Release, nicht M2-Gate.
@@ -131,6 +137,9 @@ Neu (Entwurf, Strings-Welle): Handy-Uhr-Karte Fluss-Zeilen — „Uhr eigenstän
 
 ## 11. Test-Pflicht
 
-- `:wearcontract` JVM: Gson-Roundtrip je NEUEN Frame (Form wie `WearFramesGsonRoundtripTest`), `WearPairingRules`-Validatoren (cfg-Felder, Step-Konstanten, Mode-Konstanten), Fehlformen (Code/Base64-Kurzel).
+- `:wearcontract` JVM: Gson-Roundtrip je NEUEN Frame — exakt 4: `P2WPairConfig`, `P2WMode`, `W2PKeyPresent`, `W2PPairEvent` (Form wie `WearFramesGsonRoundtripTest`) — plus Regression über die bestehenden **9** Typen [L8], `WearPairingRules`-Validatoren (cfg-Felder, Step-Konstanten, Mode-Konstanten), Fehlformen (Code/Base64-Kurzel).
+- Router-Zustell-Asserts [L6]: je neuem Typ der Nachweis, dass `WearFrameRouter.fromJson` UND `WearSyncEngine.onFrameJson` zustellen (kein `else -> null`-Verwerfen; ALLOWLIST ≠ ZUSTELLUNG).
+- Rate/Cap-Tests [L5]: eigener Bucket je `W2PPairEvent`-Step, `w2p_key_present` max 1 je Guide-Welle, kein geteiltes Bucket mit `chat_event`/`chat.reply`.
+- Logcat-Redaktions-Prüfung [L4]: Verwerf-Log ohne Frame-Inhalt (nur `type`/`step`/Kurzel), `P2WPairConfig`-Pfad logfrei (Beweis-Zeile über `code_len`/`text_len`).
 - Handy-Suite 722 grün unverändert (M2-Gate; `:core`-Extraktion-Abhak aus Roadmap v1 M1).
 - Drill-Kette: §5-Schritte 1–11 am Emulator-Paar (TCP), danach §7-Flugmodus-Drill; Beweis-Zeilen je Schritt (Empfangs-Logcat wie Lane-J-Verband der M1-Engine).
