@@ -4441,7 +4441,15 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
         logger.warning(
             "Phone WS rejected — bad token (got %s) from %s", _mask_token(token), remote_ip
         )
-        raise web.HTTPForbidden(text="Invalid pairing code")
+        # W30-W12: der 403 trägt die X-Bridge-Error-Kurzel 'bad-token' (= die
+        # Kurzel-Familie der Tor-Töne, Parität password-required/code-in-use/
+        # device-cap) — die Uhr kann den Fall 'tot Code' (Code-Rotation, [L2])
+        # vom 'Netz weg' (WS-Close/Unreachable-Familie) unterscheiden; der
+        # Handshake-403 reist VOR ws.prepare, ein Close-Ton ist hier unmöglich.
+        raise web.HTTPForbidden(
+            text="Invalid pairing code",
+            headers={"X-Bridge-Error": "bad-token"},
+        )
 
     # FIN-T1 RED-02: Epoche des MOMENTAN gültigen Codes merken — die
     # Registrierung weiter unten verifiziert sie unter phone_ws_lock erneut.

@@ -491,3 +491,30 @@ async def test_admin_fallback_with_live_admin_rejects_non_admin():
         state, WATCH, {"type": "pairing.approve", "device_id": "watch-applicant-7"})
     assert state.pairing_approvals == {}
     assert state.pairing_requests == {}
+
+
+# ── W30-W12 Lane F-2: 403-Bad-Token trägt X-Bridge-Error-Kurzel ─────────────
+
+@pytest.mark.asyncio
+async def test_bad_token_403_carries_bridge_error_header(tmp_path, monkeypatch):
+    """W30-W12: falscher/toter Kopplungscode (L2-Code-Rotation-Fall) → der
+    403 trägt X-Bridge-Error 'bad-token' — die Uhr unterscheidet diesen Fall
+    von 'Netz weg' (Unreachable-Familie), statt kurzellos zu sterben."""
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE", _write_revoked(tmp_path, []))
+    reg = tmp_path / "relay-devices.json"
+    reg.write_text(json.dumps({"v": 2, "ts": 0, "devices": {}}),
+                   encoding="utf-8")
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_DEVICE_REGISTRY", str(reg))
+    start_relay(pairing_code=CODE, port=PORT)
+    async with await _http() as http:
+        try:
+            ws = await http.ws_connect(
+                f"ws://127.0.0.1:{PORT}/ws",
+                headers={"Authorization": "Bearer FALSCHERCODE999",
+                         "X-Device-Id": WATCH})
+            await ws.close()
+            pytest.fail("Handshake mit falschem Code war NICHT abgewiesen")
+        except aiohttp.WSServerHandshakeError as exc:
+            assert exc.status == 403
+            assert (exc.headers or {}).get("X-Bridge-Error") == "bad-token"
