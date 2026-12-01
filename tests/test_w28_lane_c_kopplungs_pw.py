@@ -258,6 +258,9 @@ class TestW28GateRegelUnit:
             self.pairing_requests = {}
             self.pairing_pw = pairing_pw
             self.device_cap = 4
+            # W30-W12 (H-1): das Tor-Verband trägt jetzt die Revoke-Tombstones
+            # — Gate-Entscheidung liest sie VOR dem leeren-Registry-Zweig.
+            self.revoked_devices = set()
 
     def test_pw_gesetzt_allein_oeffnet_das_tor_nicht_mehr(self):
         """Fail-closed-Pin: UNBEKANNT + Schutz gesetzt + KEINE Verifikation

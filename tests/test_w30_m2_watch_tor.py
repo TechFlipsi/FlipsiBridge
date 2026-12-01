@@ -444,7 +444,7 @@ async def test_pairing_admin_frame_writes_under_devices_lock():
     lock_probe = _HoldProbe()
     state.devices_lock = lock_probe
     state.devices[PHONE] = types.SimpleNamespace(
-        ws="ws-admin-slot", closed=False, admin=True)
+        ws=types.SimpleNamespace(closed=False), closed=False, admin=True)
     state.pairing_requests = _LockedWriteProbe(
         lock_probe, {"watch-applicant-9": {"request_id": "r-hold"}})
     state.pairing_approvals = _LockedWriteProbe(lock_probe)

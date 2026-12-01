@@ -34,6 +34,13 @@ def relay_state_isolation(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("ANDROID_RELAY_PASSWORD_FILE",
                        str(relay_state / "pairing_password.json"))
     monkeypatch.setenv("ANDROID_RELAY_INVITES", str(relay_state / "relay-invites.json"))
+    # W30-W12 (H-1): Revoke-Tombstones gehören zur gekapselten State-Welt —
+    # ohne Env fiel je Revoke-Testlauf die /opt-/Plugin-Ablage an (bewiesen:
+    # ein Bestandstest schrieb die TEST-ID 'watch-...' als Tombstone in
+    # /opt/flipsibridge/relay-revoked.json — Folge-Läufe sahen die Uhr
+    # dauerhaft revokted). Prod bleibt unverändert (read-only).
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE",
+                       str(relay_state / "relay-revoked.json"))
     monkeypatch.setenv("ANDROID_RELAY_IDENTITY_DIR", str(relay_state / "identity"))
     monkeypatch.setenv("ANDROID_RELAY_TLS_DIR", str(relay_state / "tls"))
     monkeypatch.setenv("ANDROID_RELAY_APK_DIR", str(relay_state / "apk"))
