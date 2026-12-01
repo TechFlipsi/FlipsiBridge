@@ -21,6 +21,8 @@ verlangt — alles geräteagnostische Welt des bestehenden Tors:
 
 import asyncio
 import json
+import time
+from pathlib import Path
 
 import aiohttp
 import pytest
@@ -250,3 +252,146 @@ async def test_password_required_fail_closed_for_passwordless_watch(tmp_path, mo
         # VOR dem Geräte-Tor):
         status, bridge = await _rejected_connect(http, WATCH)
         assert (status, bridge) == (403, "password-required")
+
+
+# ── W30-W12 Lane F-2: H-1 persistente Revoke-Tombstones ─────────────────────
+
+def _write_revoked(tmp_path, ids) -> str:
+    """Revoke-Tombstone-Datei seeden (H-1: env ANDROID_RELAY_REVOKED_FILE)."""
+    path = tmp_path / "relay-revoked.json"
+    path.write_text(
+        json.dumps({"v": 1, "ts": 0, "devices": sorted(ids)}),
+        encoding="utf-8")
+    return str(path)
+
+
+@pytest.mark.asyncio
+async def test_revoked_watch_with_code_and_empty_registry_rejected(tmp_path, monkeypatch):
+    """H-1-Beweis (W30-W12): REVOKTE Uhr + gültiger Code + LEERE Registry →
+    403 device-revoked, KEINE Erst-Annahme (Selbst-Adoption als Admin), KEINE
+    pairing.request. Der Migrations-Pfad (leere Registry adoptiert sonstige
+    Erst-Geräte) bleibt intakt — das Handy adoptiert sich normal."""
+    (tmp_path / "relay-devices.json").write_text(
+        json.dumps({"v": 2, "ts": 0, "devices": {}}), encoding="utf-8")
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv(
+        "ANDROID_RELAY_DEVICE_REGISTRY", str(tmp_path / "relay-devices.json"))
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE",
+                       _write_revoked(tmp_path, [WATCH]))
+    start_relay(pairing_code=CODE, port=PORT)
+    async with await _http() as http:
+        # Migrations-Pfad bleibt (H-1 schont ihn): leere Registry adoptiert
+        # das NICHT-revoktdete Handy normal als Admin-Erst-Gerät:
+        phone = await _connect_phone(http)
+        # Die REVOKTE Uhr mit ihrem (gültigen!) Code: zurückgewiesen:
+        status, bridge = await _rejected_connect(http, WATCH)
+        assert status == 403
+        assert bridge == "device-revoked"
+        # KEINE pairing.request an den Slot (totes Gerät = kein Tor-Interest):
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(phone.receive_str(), timeout=1.2)
+        # Zweiter Versuch: kein Enroll-Zustand entstanden.
+        status2, bridge2 = await _rejected_connect(http, WATCH)
+        assert (status2, bridge2) == (403, "device-revoked")
+        await phone.close()
+
+
+@pytest.mark.asyncio
+async def test_revoked_watch_full_registry_rejected_not_device_cap(tmp_path, monkeypatch):
+    """H-1-Bestand: REVOKTE Uhr + Code + VOLLE Registry (4 = Cap) → 403
+    device-revoked (NICHT device-cap: der Tombstone-Guard liegt VOR dem
+    Cap-Zweig — kein Kurzel-Wechsel je Registry-Stand)."""
+    devices = {
+        PHONE: {"alias": "Handyslot", "admin": True, "epoch_of_enroll": 1},
+        "phone-echo-2": {"alias": "", "admin": False, "epoch_of_enroll": 1},
+        "phone-echo-3": {"alias": "", "admin": False, "epoch_of_enroll": 1},
+        "phone-echo-4": {"alias": "", "admin": False, "epoch_of_enroll": 1},
+    }
+    path = tmp_path / "relay-devices.json"
+    path.write_text(json.dumps({"v": 2, "ts": 0, "devices": devices}),
+                    encoding="utf-8")
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_DEVICE_REGISTRY", str(path))
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE",
+                       _write_revoked(tmp_path, [WATCH]))
+    start_relay(pairing_code=CODE, port=PORT)
+    async with await _http() as http:
+        status, bridge = await _rejected_connect(http, WATCH)
+        assert (status, bridge) == (403, "device-revoked")
+
+
+def test_revoked_beats_all_other_tor_paths():
+    """H-1-Einheit: der Tombstone-Guard liegt VOR allen Tor-Zweigen — Freigabe
+    (pairing.approve), verifiziertes Kopplungs-Passwort und leere Registry
+    nehmen ein revoked Gerät NIE wieder auf."""
+    state = relay._RelayState(CODE, PORT)
+    state.revoked_devices = {WATCH}
+    # Leere Registry = genau der Erst-Annahme-Zweig (MIGRATION Kap. 5):
+    state.device_registry = {}
+    decision, _ = relay._device_gate_decide(state, WATCH, "127.0.0.1", False)
+    assert decision == "revoked"
+    # Volle Registry + frische Freigabe + pw_verified im selben Handshake:
+    state.device_registry = {
+        PHONE: {"admin": True, "epoch_of_enroll": 1},
+        "phone-echo-2": {}, "phone-echo-3": {}, "phone-echo-4": {},
+    }
+    state.pairing_approvals[WATCH] = {"expires": time.time() + 300, "used": False}
+    decision, _ = relay._device_gate_decide(state, WATCH, "127.0.0.1", True)
+    assert decision == "revoked"
+
+
+async def _receive_close(ws, limit: int = 6, timeout: float = 6.0):
+    """Aufeinanderfolgende Frames räumen und auf den 44xx-Kick warten."""
+    for _ in range(limit):
+        msg = await ws.receive(timeout=timeout)
+        if msg.type == aiohttp.WSMsgType.CLOSE:
+            return msg
+    pytest.fail("kein WS-CLOSE in der Grenze von %d Frames" % limit)
+
+
+@pytest.mark.asyncio
+async def test_revoke_everything_code_holders_cannot_return(tmp_path, monkeypatch):
+    """H-1 Ende-zu-Ende: ALLE Geräte revoked (Uhr via Admin-Handle, Handy per
+    Eigen-Abmelden) → LEERE Registry → beide Code-Inhaber kommen NICHT als
+    Admin zurück (die Uhr hält den Code dauerhaft im Vault, [L9]). Die
+    Tombstone-Datei trägt beide Kennungen — echte Revoke-Verbände, kein Seed."""
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_DEVICE_REGISTRY", _write_registry(tmp_path))
+    revoked_path = str(tmp_path / "relay-revoked.json")
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE", revoked_path)
+    start_relay(pairing_code=CODE, port=PORT)
+    async with await _http() as http:
+        phone = await _connect_phone(http)
+        status, bridge = await _rejected_connect(http, WATCH)
+        assert (status, bridge) == (403, "code-in-use")
+        req = await _receive_until(phone, "pairing.request")
+        await phone.send_json(
+            {"type": "pairing.approve", "request_id": req["request_id"]})
+        watch = await http.ws_connect(
+            f"ws://127.0.0.1:{PORT}/ws",
+            headers={"Authorization": f"Bearer {CODE}", "X-Device-Id": WATCH})
+        watch_hallo = await watch.receive_json(timeout=6)
+        assert isinstance(watch_hallo, dict), "relay.state gelesen"
+        watch_entry = next(
+            d for d in watch_hallo.get("devices", [])
+            if d.get("request_id") and not d.get("admin") and isinstance(d, dict))
+        # Uhr revoked (Admin-Handle-Weg, §9):
+        await phone.send_json(
+            {"type": "device_revoke", "request_id": watch_entry["request_id"]})
+        kick = await _receive_close(watch)
+        assert kick.data == 4404
+        # Handy revoked SICH SELBST (raw device_id, eigenes Abmelden bleibt frei):
+        await phone.send_json({"type": "device_revoke", "device_id": PHONE})
+        kick2 = await _receive_close(phone)
+        assert kick2.data == 4404
+        # Tombstone-Datei trägt BEIDE (persistiert im devices_lock-Abschnitt):
+        tombstones = json.loads(Path(revoked_path).read_text(encoding="utf-8"))
+        assert isinstance(tombstones, dict) and tombstones.get("devices")
+        assert WATCH in tombstones["devices"]
+        assert PHONE in tombstones["devices"]
+        # LEERE Registry + gültige Codes → nichts wird mehr adoptiert:
+        for comeback in (WATCH, PHONE):
+            status, bridge = await _rejected_connect(http, comeback)
+            assert (status, bridge) == (403, "device-revoked"), comeback
+        await watch.close()
+        await phone.close()

@@ -147,6 +147,14 @@ class _RelayState:
         # zugriff); Revok entbindet es. Kein Persistenz-Bedarf (App liest den
         # Stand je Connect frisch).
         self.device_revoke_ids: dict[str, str] = {}
+        # H-1 (W30-W12): persistente Revoke-Tombstones — geleert im __init__,
+        # geladen in _run_loop (Parität device_registry); device_revoke schreibt
+        # je Ziel einen Eintrag UND die Datei im selben devices_lock-Abschnitt.
+        # _device_gate_decide prüft das Set VOR dem leeren-Registry-Zweig:
+        # revoked Geräte nehmen das Anmelde-Tor NIE wieder auf (auch nicht bei
+        # geleerter Registry — der Migrations-Pfad für sonstige Erst-Geräte
+        # bleibt der leere-Registry-Zweig; [L2]-Code-Rotation = Neu-Weg).
+        self.revoked_devices: set[str] = set()
         self.fallback_outbox: deque = _ByteBoundedDeque(maxlen=_CHAT_QUEUE_MAXLEN)
         self.broker_lock: Optional[asyncio.Lock] = None
         # Sticky-Default für den Tool-Weg (Befehls-Hüllposten): das zuletzt
@@ -724,6 +732,88 @@ def _store_device_registry(entries: dict, keep_backup: bool = True) -> None:
                 except OSError as exc:
                     logger.warning("DEVICE-REGISTRY: v1-Backup fehlgeschlagen: %s", exc)
         fd, tmp = tempfile.mkstemp(prefix=".relay-devices-", dir=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                try:
+                    os.fchmod(fh.fileno(), 0o600)
+                except AttributeError:
+                    pass
+                fh.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+
+# ── H-1 (W30-W12): persistente Revoke-Tombstones ─────────────────────────────
+# Eine revoked Uhr hält ihren Kopplungscode DAUERHAFT in der Vault
+# (WearPairingVault PAIR_CODE_FILE, [L9]). Fällt die Geräte-Registry LEER
+# (ALLE Geräte revoked/abgemeldet), würde die leere-Registry-Erst-Annahme des
+# Anmelde-Tors (_device_gate_decide, MIGRATION Kap. 5) den Code-Inhaber sonst
+# als ADMIN zurücknehmen. relay-revoked.json hält deshalb je revoked device_id
+# einen Tombstone; device_revoke schreibt das Ziel in demselben devices_lock-
+# Abschnitt wie die Registry-Räumung. Restore/Registry-Reset löscht die Liste
+# bewusst NICHT — der legale Neu-Weg ist die [L2]-Code-Rotation (neuer Code →
+# neuer Enroll, der alte Code-Inhaber tritt mit ROTIERTEM Code nie an).
+# Getrennte Datei (NICHT relay-devices.json): der Registry-Sweep/Reset und die
+# v1-Migration dürfen das Revoke-Gedächtnis nie abschneiden.
+_REVOKED_DEVICE_FILE = "relay-revoked.json"
+_REVOKED_FILE_LOCK = threading.Lock()
+
+
+def _revoked_devices_path() -> str:
+    """Pfad der Revoke-Tombstones (env ANDROID_RELAY_REVOKED_FILE für Tests;
+    Default = State-Dir wie relay-devices.json / pairing_password.json)."""
+    return os.getenv(
+        "ANDROID_RELAY_REVOKED_FILE",
+        os.path.join(_default_state_dir(), _REVOKED_DEVICE_FILE))
+
+
+def _load_revoked_devices() -> set[str]:
+    """Tombstones lesen (Start-Load in _run_loop, Parität _migrate_device_-
+    registry). Fehlend = leeres Set (noch nie revoked). Beschädigt = leeres
+    Set + LOUD-Log (fail-soft; die Datei bleibt unangetastet zum Nachprüfen —
+    kein Auto-Rewrite des Revoke-Gedächtnisses)."""
+    try:
+        with open(_revoked_devices_path(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return set()
+    except json.JSONDecodeError:
+        logger.error(
+            "DEVICE-REVOKED: %s ist kein gültiges JSON — Revoke-Gedächtnis "
+            "ignoriert (fail-soft; Datei bleibt unangetastet)",
+            _REVOKED_DEVICE_FILE)
+        return set()
+    except OSError:
+        return set()
+    devices = data.get("devices") if isinstance(data, dict) else data
+    if not isinstance(devices, list):
+        return set()
+    return {d for d in devices
+            if isinstance(d, str) and _DEVICE_ID_RE.fullmatch(d)}
+
+
+def _store_revoked_devices(devices: set[str]) -> None:
+    """Tombstones atomar (tmp + os.replace, 0600) schreiben — Parität
+    _store_device_registry. Aufruf im devices_lock-Kritischen Abschnitt des
+    Revoke (Verbands-Atomicität: Registry-Räumung + Tombstone eine Einheit;
+    _REVOKED_FILE_LOCK schützt nur gegen parallele Writes am selben File)."""
+    path = Path(_revoked_devices_path())
+    payload = {
+        "v": 1,
+        "ts": int(time.time() * 1000),
+        "devices": sorted(
+            d for d in devices
+            if isinstance(d, str) and _DEVICE_ID_RE.fullmatch(d)),
+    }
+    with _REVOKED_FILE_LOCK:
+        directory = path.parent
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".relay-revoked-", dir=directory)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 try:
@@ -1937,7 +2027,10 @@ async def _handle_phone_device_revoke(state: "_RelayState", sender_device_id: st
     Geräts weg, je-Agent-Adapter via device.revoked-Frame benachrichtigt
     (Session + Pin-Kappung dort), WS des Zielgeräts close (4404/Familie,
     reason 'device-revoked'), Outbox-Bucket entleert, Rest-Geräte bekommen
-    den neuen relay.state-Stand."""
+    den neuen relay.state-Stand. H-1 (W30-W12): das Ziel landet ZUSÄTZLICH
+    als Tombstone in relay-revoked.json (selber devices_lock-Abschnitt) —
+    revoked Geräte weist das Anmelde-Tor danach dauerhaft ab, auch bei
+    geleerter Registry ([L2]-Code-Rotation = legaler Neu-Weg)."""
     sender_key = _normalize_registry_device_id(sender_device_id)
     body_device_id = str(data.get("device_id") or "").strip()
     request_id = str(data.get("request_id") or "").strip()
@@ -1989,6 +2082,21 @@ async def _handle_phone_device_revoke(state: "_RelayState", sender_device_id: st
         state.pairing_requests.pop(target, None)
         state.pairing_approvals.pop(target, None)
         state.device_outbox.pop(target, None)  # kein Spool-Bestand für tote Geräte
+        # H-1 (W30-W12): persistenter Revoke-Tombstone im SELBEN devices_lock-
+        # Abschnitt (Registry-Räumung + Tombstone = eine Verbands-Einheit) —
+        # bei geleerter Registry darf der Code-Inhaber nach dem Revoke NIE
+        # wieder als Admin zurückkommen (die Uhr hält den Code dauerhaft im
+        # Vault [L9]). Kein Restore/Registry-Reset räumt die Tombstone-Datei
+        # — [L2]-Code-Rotation bleibt der legale Neu-Weg.
+        state.revoked_devices.add(target)
+        try:
+            _store_revoked_devices(state.revoked_devices)
+        except OSError as exc:
+            logger.error(
+                "DEVICE-REVOKED: Tombstone-Persist fehlgeschlagen (%s) — "
+                "Gerät %s ist nur RAM-revoked (Re-Connect nach Restart "
+                "möglich; H-1-Gate greift bis zum Re-Load)", exc,
+                _mask_id(target))
         target_slot = state.devices.get(target)
         if target_slot is not None and target_slot.ws is not None \
                 and not target_slot.ws.closed:
@@ -2087,11 +2195,22 @@ def _device_gate_decide(state: "_RelayState", device_id_raw,
     device_id = _normalize_registry_device_id(device_id_raw)
     if _device_known(state, device_id):
         return "accepted", device_id
+    if device_id in state.revoked_devices:
+        # H-1 (W30-W12): persistenter Revoke-Tombstone — revoked bleibt
+        # revoked, EGAL ob Registry leer/voll. Die W30-Uhr hält ihren Code
+        # dauerhaft im Vault (WearPairingVault PAIR_CODE_FILE, [L9]); bei
+        # geleerter Registry würde der Erst-Annahme-Zweig darunter den
+        # Code-Inhaber als ADMIN zurücknehmen. Der Check bewusst VOR dem
+        # leeren-Registry- UND vor dem Freigabe-/Passwort-Zweig: keine
+        # Tor-Kombination nimmt ein revoked Gerät wieder auf ([L2]-Code-
+        # Rotation bleibt der legale Neu-Weg).
+        return "revoked", device_id
     if not state.device_registry:
         # Erst-Annahme (MIGRATION Kap. 5): leere Registry → die erste Annahme
         # ist Selbst-Adoption (Kein Zwangs-Kopplung; das Gerät wird als Admin
         # übernommen, LOUD-Enroll-Log bei der Registrierung). Ab 1 Eintrag
-        # gilt Registry-Mode mit Tor.
+        # gilt Registry-Mode mit Tor. (W30-H1: der Tombstone-Guard oben liegt
+        # bewusst VOR diesem Zweig — revoked Geräte umgehen die Erst-Annahme.)
         return "enroll", device_id
     cap = _DEVICE_CAPACITY(state)
     if len(state.device_registry) >= cap:
@@ -3870,6 +3989,9 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
     # v1-Bestand (mtls-'enrolled'-Einträge + der relay-keys-Eintrag) ADOPTIERT
     # (nur LESEND gegenüber den Quellen; .v1.bak-Backup nebenan, LOUD-Log).
     state.device_registry = _migrate_device_registry()
+    # H-1 (W30-W12): Revoke-Tombstones laden (relay-revoked.json, siehe
+    # _load_revoked_devices) — vor dem ersten Handshake, Parität zur Registry.
+    state.revoked_devices = _load_revoked_devices()
     # ── W26 (Self-Enrollment): offene Agent-Einladungen laden (Runtime-State —
     # der Einladungs-Flow muss OHNE Relay-Restart funktionieren; Restarts er-
     # halten die Kette via relay-invites.json). Abgelaufene/verbrauchte fallen
@@ -4389,10 +4511,34 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
             logger.warning(
                 "Phone WS rejected — device cap reached (%s, ip=%s, phase=pre-check)",
                 _mask_id(gate_device_id), remote_ip)
+        elif decision == "revoked":
+            # H-1 (W30-W12): Tombstone-Treffer — LOUD-Log bleibt; KEINE
+            # pairing.request (kein Admin-Spam für ein totes Gerät) und keine
+            # Tor-Aufnahme. Rate-Chain zählt wie beim code-in-use-Rejekt
+            # (unten, außerhalb des Locks).
+            logger.warning(
+                "ANMELDE-TOR: REVOKED-Gerät %s am Tor — keine Neu-Aufnahme "
+                "(H-1 Tombstone, ip=%s, phase=pre-check); Neu-Weg = "
+                "Code-Rotation", _mask_id(gate_device_id), remote_ip)
         elif decision == "enroll":
             # Tor bestanden: das Enrollment passiert atomar in der Race-Sektion
             # unten (Consumption der Freigabe + Registry-Write + Slot-Einheit).
             enroll_requested = True
+    if decision == "revoked":
+        # H-1 (W30-W12): kein code-in-use-Ton — der Code ist GÜLTIG, die
+        # Identität ist tot. Eigene device-revoked-Kurzel (B4-4404-Familie-
+        # Verband im 403-Pfad, Parität zum WS-Kick) via X-Bridge-Error, damit
+        # die Uhr den Fall vom 'Netz weg' unterscheiden kann. Kein Freigabe-/
+        # Request-Weg — [L2]-Code-Rotation bleibt der legale Neu-Weg.
+        _auth_record_failure(remote_ip)
+        raise web.HTTPForbidden(
+            text=json.dumps({
+                "error": "device-revoked",
+                "detail": "This device was revoked; reprovision via a new pairing code",
+            }),
+            content_type="application/json",
+            headers={"X-Bridge-Error": "device-revoked"},
+        )
     if decision == "rejected":
         if rejected_request is not None:
             await _pairing_request_emit(state, gate_device_id, rejected_request)
@@ -4456,6 +4602,17 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
                 "Phone WS rejected — device cap reached (%s, ip=%s, phase=race-check)",
                 _mask_id(gate_device_id), remote_ip)
             await ws.close(code=_WS_CLOSE_CODE_IN_USE, message=b"device-cap")
+            return ws
+        if decision == "revoked":
+            # H-1 (W30-W12): Revoke zwischen Pre-Check und Race-Sektion (Live-
+            # Revok während des Handshakes; Pre-Check hat noch angenommen) —
+            # B4-4404-Familienton statt der Tor-Töne.
+            logger.warning(
+                "Phone WS rejected — revoked device (H-1 Tombstone) "
+                "(%s, ip=%s, phase=race-check)",
+                _mask_id(gate_device_id), remote_ip)
+            await ws.close(code=_WS_CLOSE_CODE_DEVICE_REVOKED,
+                           message=_WS_CLOSE_REASON_DEVICE_REVOKED)
             return ws
         if enroll_requested and decision == "enroll":
             # Enrollment ATOMAR mit der Slot-Registrierung: Freigabe verbrauchen
