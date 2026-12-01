@@ -101,6 +101,31 @@ class WearSyncEngine private constructor(
         @Volatile
         private var instance: WearSyncEngine? = null
 
+        /**
+         * W30 M2-L: Guide-Verband des Uhr-Pairings — COMPANION-Gesichert (der
+         * UI-Collect darf NIEMALS auf instance=null crashen; der App-Start-
+         * Verband hält fail-soft). RAM-only [D8]: deviceId/FP nie persistiert;
+         * der Freigabe-Stand lebt SEPARAT im RelayClient.pairingFrame (KEIN
+         * zweites Tor-Handling, Design §3).
+         */
+        private val _pairGuideShared =
+            MutableStateFlow(WearPairingGuideRules.initial())
+        val pairGuide: StateFlow<WearPairingGuideRules.GuideState> =
+            _pairGuideShared.asStateFlow()
+
+        /** UI-Einstieg Guide-Start / Re-Provision [L2] — fail-soft ohne Instanz. */
+        /** D7-Default-Alias (Renaming bleibt DevicesCard-pairing.device_alias). */
+        const val DEFAULT_PAIR_ALIAS = "Sirs Uhr"
+
+        fun startPairGuide(alias: String = DEFAULT_PAIR_ALIAS): Boolean =
+            instance?.startPairGuide(alias) ?: false
+
+        /** §6 Rückwechsel own→mirror — fail-soft ohne Instanz. */
+        fun endPairGuideToMirror() {
+            instance?.endPairGuideToMirror()
+            _pairGuideShared.value = WearPairingGuideRules.initial()
+        }
+
         /** Start (idempotent, fail-soft — der App-OnCreate-Verband hält nie). */
         fun start(context: Context) {
             if (instance != null) return
@@ -117,6 +142,7 @@ class WearSyncEngine private constructor(
             synchronized(this) {
                 runCatching { instance?.shutdown() }
                 instance = null
+                _pairGuideShared.value = WearPairingGuideRules.initial()
             }
         }
     }
@@ -124,13 +150,11 @@ class WearSyncEngine private constructor(
     private val deltaAccumulator = WearSyncRules.DeltaAccumulator()
 
     /**
-     * W30 M2-L: Guide-Verband des Uhr-Pairings (Eigenständig-Modus) — RAM-only
-     * ([D8]: deviceId/FP nie persistiert), UI liest [pairGuide]; der Freigabe-
-     * Stand lebt SEPARAT im bestehenden RelayClient.pairingFrame (KEIN
-     * zweites Tor-Handling, Design §3).
+     * W30 M2-L: Guide-Verband des Uhr-Pairings (Eigenständig-Modus) — die UI
+     * liest den COMPANION-Flow [pairGuide] (instance-fail-soft); die Instanz
+     * schreibt in denselben Verband. RAM-only [D8].
      */
-    private val _pairGuide = MutableStateFlow(WearPairingGuideRules.initial())
-    val pairGuide: StateFlow<WearPairingGuideRules.GuideState> = _pairGuide.asStateFlow()
+    private val _pairGuide = _pairGuideShared
 
     /** Message-Index: Broker-msg_id → agentId (Snapshot-Load + Sende-Ergebnisse). */
     private val msgIndexByMsgId = ConcurrentHashMap<String, String>()
@@ -439,9 +463,6 @@ class WearSyncEngine private constructor(
 
     // ── W30 M2-L: Uhr-Pairing-Guide (Eigenständig-Modus, Design §5/§6) ──────
 
-    /** D7-Default-Alias (Renaming bleibt DevicesCard-pairing.device_alias). */
-    const val DEFAULT_PAIR_ALIAS = "Sirs Uhr"
-
     /**
      * Guide-Start/Re-Provision [L2] (Handy führt, Uhr tippt nie): P2WMode(own)
      * + frisches P2WPairConfig über den LIVINGEN Link — die Uhr ersetzt
@@ -579,9 +600,9 @@ class WearSyncEngine private constructor(
             }
             is P2WPairConfig -> {
                 // Richtungs-Abwehr (Design §6 Race-Verband): P2W kehrt nicht
-                // zurück. [L4] P2WPairConfig-Pfad EXPLIZIT logfrei für Inhalt —
-                // nur der Typ-Strand + Länge.
-                Log.i(TAG, "p2w_pair_cfg am EMPFANG verworfen (Eigene-Richtung/Race, url_len=${frame.relayUrl.length} len_code=${frame.pairingCodeB64?.length ?: 0})")
+                // zurück. [L4] P2WPairConfig-Pfad EXPLIZIT LOGFREI (Design §9 —
+                // keinerlei Feld-Spiegel, nicht einmal Längen; Code-Material
+                // kann so nie in Logcat landen).
             }
             is P2WMode -> {
                 Log.i(TAG, "p2w_mode am EMPFANG verworfen (Eigene-Richtung/Race)")
