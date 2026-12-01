@@ -1167,7 +1167,23 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
     einmalig) je device_id anlegen — der NÄCHSTE Handshake dieses Geräts
     enrollt. deny: Anfrage räumen (kein stiller Anschluss; Admin sieht nichts
     mehr). Rechts-Norm: NUR der ADMIN-Slot verwaltet (PH5-T7); ein Non-Admin-
-    Gerät (falls je keins) wird abgewiesen — fail-closed."""
+    Gerät (falls je keins) wird abgewiesen — fail-closed.
+
+    Lock-Verband (W30-W12, Jäger F2): die GESAMTE Tor-Map-Mutation läuft unter
+    devices_lock — dieselben Dicts mutiert device_revoke (Räumung der Anfrage-
+    und Freigabe-Entry des Ziels) und der Enroll-Consumption (Freigabe-Pop)
+    ebenfalls unter devices_lock. Vorher liefen request_id-Auflösung, deny-
+    Räumung und Freigabe-Anlage LOCK-FREI — die Freigabe-Anlage konnte mit dem
+    Revoke-Räum interleave (TTL-frische Freigabe für ein gerade revoktes Gerät;
+    der nächste Handshake enrolls ohne neue Admin-Zustimmung). Reine Dict-Ops,
+    KEIN await-Punkt im kritischen Abschnitt; der pairing.request-EMIT bleibt
+    außerhalb (await-Punkt — _pairing_request_emit hält den Lock selbst kurz
+    für den Slot-Sammelschuss). Lock-Reihenfolge/Deadlock-Rückführung
+    (W30-W12-Gegenlese): devices_lock wird hier ALLEIN gehalten — im kritischen
+    Abschnitt wird KEIN zweiter Lock erworben und das Kritischen Abschnitt
+    ruft keine Funktion, die wieder devices_lock nimmt; der einzige Aufrufer
+    (_on_phone_message via _guard_phone_frame) hält keinen Lock. Keine
+    zirkuläre Warte-Beziehung möglich."""
     async with (state.devices_lock or _NoAsyncLock()):
         slot = state.devices.get(sender_device_id)
         if slot is None or slot.ws is None or slot.ws.closed:
@@ -1176,41 +1192,41 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
             return
         is_admin = bool(slot.admin) or not any(
             other.admin for other in state.devices.values())
-    if not is_admin:
-        logger.warning(
-            "ANMELDE-TOR: approve/deny von NON-ADMIN-Gerät %s abgewiesen (PH5-T7)",
-            _mask_id(sender_device_id))
-        return
-    body_device_id = str(data.get("device_id") or "").strip()
-    request_id = str(data.get("request_id") or "").strip()
-    device_id = body_device_id
-    if not device_id and request_id:
-        for candidate, entry in state.pairing_requests.items():
-            if str(entry.get("request_id")) == request_id:
-                device_id = candidate
-                break
-    if not device_id or not _DEVICE_ID_RE.fullmatch(device_id):
-        logger.warning("pairing-Frame ohne gültige device_id/request_id — verworfen")
-        return
-    if data.get("type") == "pairing.deny":
+        if not is_admin:
+            logger.warning(
+                "ANMELDE-TOR: approve/deny von NON-ADMIN-Gerät %s abgewiesen (PH5-T7)",
+                _mask_id(sender_device_id))
+            return
+        body_device_id = str(data.get("device_id") or "").strip()
+        request_id = str(data.get("request_id") or "").strip()
+        device_id = body_device_id
+        if not device_id and request_id:
+            for candidate, entry in state.pairing_requests.items():
+                if str(entry.get("request_id")) == request_id:
+                    device_id = candidate
+                    break
+        if not device_id or not _DEVICE_ID_RE.fullmatch(device_id):
+            logger.warning("pairing-Frame ohne gültige device_id/request_id — verworfen")
+            return
+        if data.get("type") == "pairing.deny":
+            state.pairing_requests.pop(device_id, None)
+            logger.info("ANMELDE-TOR: Anfrage von %s ABGEWIESEN (deny)",
+                        _mask_id(device_id))
+            return
+        now = time.time()
+        # Freigabe anlegen — eine BESTEHENDE (noch gültige) Freigabe wird frisch
+        # gestempelt (Admin kann neu freigeben, alter Stempel verfällt mit TTL).
         state.pairing_requests.pop(device_id, None)
-        logger.info("ANMELDE-TOR: Anfrage von %s ABGEWIESEN (deny)",
-                    _mask_id(device_id))
-        return
-    now = time.time()
-    # Freigabe anlegen — eine BESTEHENDE (noch gültige) Freigabe wird frisch
-    # gestempelt (Admin kann neu freigeben, alter Stempel verfällt mit TTL).
-    state.pairing_requests.pop(device_id, None)
-    state.pairing_approvals[device_id] = {"expires": now + _PAIRING_TTL_SECONDS,
-                                          "used": False}
-    while len(state.pairing_approvals) > _PAIRING_PENDING_MAX:
-        oldest = min(state.pairing_approvals,
-                     key=lambda k: state.pairing_approvals[k].get("expires") or 0)
-        state.pairing_approvals.pop(oldest, None)
-    logger.warning(
-        "ANMELDE-TOR: Freigabe für %s erteilt (Admin %s, TTL %d s, einmalig) — "
-        "der NÄCHSTE Kopplungs-Handshake dieses Geräts enrollt",
-        _mask_id(device_id), _mask_id(sender_device_id), _PAIRING_TTL_SECONDS)
+        state.pairing_approvals[device_id] = {"expires": now + _PAIRING_TTL_SECONDS,
+                                              "used": False}
+        while len(state.pairing_approvals) > _PAIRING_PENDING_MAX:
+            oldest = min(state.pairing_approvals,
+                         key=lambda k: state.pairing_approvals[k].get("expires") or 0)
+            state.pairing_approvals.pop(oldest, None)
+        logger.warning(
+            "ANMELDE-TOR: Freigabe für %s erteilt (Admin %s, TTL %d s, einmalig) — "
+            "der NÄCHSTE Kopplungs-Handshake dieses Geräts enrollt",
+            _mask_id(device_id), _mask_id(sender_device_id), _PAIRING_TTL_SECONDS)
 
 
 # ── W23-4 (23.11.2026): ID-Welten-Zusammenführung ────────────────────────

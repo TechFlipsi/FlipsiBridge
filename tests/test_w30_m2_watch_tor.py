@@ -22,6 +22,7 @@ verlangt — alles geräteagnostische Welt des bestehenden Tors:
 import asyncio
 import json
 import time
+import types
 from pathlib import Path
 
 import aiohttp
@@ -395,3 +396,67 @@ async def test_revoke_everything_code_holders_cannot_return(tmp_path, monkeypatc
             assert (status, bridge) == (403, "device-revoked"), comeback
         await watch.close()
         await phone.close()
+
+
+# ── W30-W12 Lane F-2: Freigabe-Anlage/deny-Räumung unter devices_lock ───────
+
+class _HoldProbe:
+    """AsyncLock-Ersatz: zählt Abschnitte + hält den In-Sektion-Merker."""
+
+    def __init__(self):
+        self.held = False
+        self.opened = 0
+        self.closed = 0
+
+    async def __aenter__(self):
+        self.held = True
+        self.opened += 1
+        return self
+
+    async def __aexit__(self, *exc):
+        self.held = False
+        self.closed += 1
+        return False
+
+
+class _LockedWriteProbe(dict):
+    """Dict-Probe: JE Schreibung/Pop MUSS im devices_lock-Abschnitt passieren."""
+
+    def __init__(self, lock_probe, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._lock_probe = lock_probe
+
+    def __setitem__(self, key, value):
+        assert self._lock_probe.held, "Schreibung außerhalb devices_lock (F2)"
+        super().__setitem__(key, value)
+
+    def pop(self, key, default=None):
+        assert self._lock_probe.held, "Räumung außerhalb devices_lock (F2)"
+        return super().pop(key, None)
+
+
+@pytest.mark.asyncio
+async def test_pairing_admin_frame_writes_under_devices_lock():
+    """F2-Beweis (W30-W12): request_id-Auflösung, deny-Räumung und Freigabe-
+    Anlage (inkl. Pending-Cap-Räumung) passieren ALLE im devices_lock-
+    Abschnitt — die Write-Probe assertiert `held` bei jeder Mutation."""
+    state = relay._RelayState(CODE, PORT)
+    lock_probe = _HoldProbe()
+    state.devices_lock = lock_probe
+    state.devices[PHONE] = types.SimpleNamespace(
+        ws="ws-admin-slot", closed=False, admin=True)
+    state.pairing_requests = _LockedWriteProbe(
+        lock_probe, {"watch-applicant-9": {"request_id": "r-hold"}})
+    state.pairing_approvals = _LockedWriteProbe(lock_probe)
+    # deny mit request_id: Auflösung + Räumung IM Lock-Abschnitt:
+    await relay._handle_pairing_admin_frame(
+        state, PHONE, {"type": "pairing.deny", "request_id": "r-hold"})
+    assert "watch-applicant-9" not in state.pairing_requests
+    # approve: Rest-Räumung + Freigabe-Anlage IM Lock-Abschnitt:
+    await relay._handle_pairing_admin_frame(
+        state, PHONE, {"type": "pairing.approve", "device_id": WATCH})
+    entry = state.pairing_approvals[WATCH]
+    assert entry["used"] is False and entry["expires"] > time.time()
+    # Abschnitte sauber geöffnet/geschlossen (kein Leck, beide Frames je 1):
+    assert lock_probe.opened == lock_probe.closed == 2
+    assert lock_probe.held is False
