@@ -615,9 +615,19 @@ class WearSyncEngine private constructor(
             else -> {
                 // [L4]-Redaktion (Review-Fix): NIEMALS der Roh-Body (alte Form
                 // „json.take(48)“ hätte pairingCodeB64 in Logcat gelegt) — nur
-                // der Typ-Strand + Länge.
-                val discardedType = WearFrameRouter.peekType(json) ?: "?"
-                Log.i(TAG, "Frame verworfen (kein W2P-Typ): type=$discardedType len=${json.length}")
+                // der Typ-Strand + Länge. Welle 12 (Jäger2): BEKANNTER Typ mit
+                // kaputtem Feld bekommt die EIGENE Diagnose („typ bekannt,
+                // felder kaputt“ statt der „kein W2P-Typ“-Fehletikette — der
+                // Drill-3-Verband trennt Ursachen Empfang vs. Parse).
+                val rawType = WearFrameRouter.peekType(json)
+                val safeType = rawType?.filter { it.isLetterOrDigit() || it in "._-" }
+                    ?.take(32)?.ifBlank { "?" } ?: "?"
+                val warum = when {
+                    rawType == null -> "ohne typ-strand"
+                    WearFrameRouter.isKnownType(json) -> "typ bekannt, felder kaputt"
+                    else -> "kein W2P-Typ"
+                }
+                Log.i(TAG, "Frame verworfen ($warum): type=$safeType len=${json.length}")
             }
         }
     }

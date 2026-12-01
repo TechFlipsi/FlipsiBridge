@@ -6,6 +6,7 @@ import com.hermesandroid.bridge.wearcontract.W2PPairEvent
 import com.hermesandroid.bridge.wearcontract.WearPairingRules
 import com.hermesandroid.bridge.wearcontract.WearTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -254,5 +255,34 @@ class WearPairingEngineTest {
             assertTrue(!line.contains("192.168.1.7"))
             assertTrue(!line.contains("aabbcc"))
         }
+    }
+
+    // ── Welle 12 (Jäger2 NIEDRIG→MITTEL): Welle endet nach dem ERFOLG ───────
+
+    @Test
+    fun `welle endet nach session_active — re-provision unveränderter konfig eröffnet frisch`() {
+        val transport = FakeTransport()
+        val engine = build(transport, FakeVault())
+        // Welle 1: cfg_received → keys_generated → key_present:
+        engine.onPairConfig(cfg())
+        assertEquals(3, transport.frames.size)
+        assertTrue(transport.frames[0].contains("\"step\":\"cfg_received\""))
+        // session_active sendet UND ENDET die Welle (Verband vollzogen):
+        assertTrue(engine.notifySessionActive())
+        assertEquals(4, transport.frames.size)
+        assertTrue(transport.frames[3].contains("\"step\":\"session_active\""))
+        // Wiederholung außerhalb der Welle: kein Frame ([L5]-Verband bleibt):
+        assertFalse(engine.notifySessionActive())
+        assertEquals(4, transport.frames.size)
+        // RE-PROVISION mit UNVERÄANDERTER Konfig → NEUE Welle, voller Ton
+        // (vor dem Fix: alreadyAnnounced-Tor → still, Handy-Guide ohne Zeile):
+        engine.onPairConfig(cfg())
+        assertEquals("cfg_received + keys_generated + key_present (frisch)", 7, transport.frames.size)
+        assertTrue(transport.frames[4].contains("\"step\":\"cfg_received\""))
+        assertTrue(transport.frames[6].startsWith("{\"type\":\"w2p_key_present\""))
+        // … und die neue Welle verträgt wieder connect/notify:
+        assertTrue(engine.beginConnectWave() != null)
+        assertTrue(engine.notifySessionActive())
+        assertEquals(9, transport.frames.size)
     }
 }

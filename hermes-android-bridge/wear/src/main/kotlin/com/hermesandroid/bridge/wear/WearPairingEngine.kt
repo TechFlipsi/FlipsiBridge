@@ -203,10 +203,26 @@ class WearPairingEngine(
      * DIESER Zeile darf das Uhren-Bein Chat-/Backfill-Verkehr senden — der
      * Rückgabe-Wert (true = gesendet) ist das [L7]-Gate-Signal des
      * Uhren-Relay-Beins (PC-Welle): false = kein Chat-Verkehr.
+     *
+     * Welle 12 (Jäger2 NIEDRIG→MITTEL, Re-Provision-Fall): die Welle endet
+     * nach dem ERFOLG hier — die Kette Provision→Keys→Connect→Session ist
+     * vollzogen. Ohne endWave blieb [GuideWaveCaps.sentSteps] gebucht und
+     * EINE Re-Provision mit UNVERÄANDERTEM Code hing am
+     * `alreadyAnnounced`-Tor tot (keine cfg_received-Zeilen mehr, Handy-Guide
+     * ohne ehrliche Zeile). Mit dem Abschluss eröffnet die frische Konfig
+     * (auch dieselbe) in [onPairConfig] die NEUE Welle — [L5]-Caps bleiben
+     * wellen-lokal (beginWave leert sie), außerhalb einer Welle sendet die
+     * Uhr weiterhin keinen Paar-Frame (Re-Connects laufen plan-fresh ohne
+     * Engine-Töne).
      */
     fun notifySessionActive(): Boolean {
         if (!caps.waveActive) return false
-        return sendEventOnce(WearPairingRules.STEP_SESSION_ACTIVE, ok = true, detail = null)
+        val sent = sendEventOnce(WearPairingRules.STEP_SESSION_ACTIVE, ok = true, detail = null)
+        if (sent) {
+            caps.endWave()
+            logSink("welle endet nach vertrag (session_active) — re-provision eröffnet frisch")
+        }
+        return sent
     }
 
     // ── Sende-Verband mit [L5]-Caps ──────────────────────────────────────────

@@ -81,4 +81,28 @@ object WearFrameRouter {
     /** Gson-Nachbau je Frame-Typ; null = verworfen (Feld-Fehler/Typ-Bruch). */
     private fun <T> gsonParse(obj: JsonObject, clazz: Class<T>): T? =
         runCatching { gson.fromJson(obj, clazz) }.getOrNull()
+
+    /**
+     * Allowlist der ROUTEbaren Typen (Drill-Diagnose-Verband, Welle 12):
+     * [fromJson] = null kann „fremder Typ" ODER „bekannter Typ mit kaputtem
+     * Feld" bedeuten — die SyncEngine trennt die Ursachen am Log (Jäger2
+     * NIEDRIG: „kein W2P-Typ"-Fehletikette beim Feld-Bruch).
+     */
+    private val knownTypes =
+        setOf(
+            W2PTextSend.TYPE,
+            W2PVoiceSend.TYPE,
+            W2PPlaybackRequest.TYPE,
+            W2PReadUp.TYPE,
+            W2PKeyPresent.TYPE,
+            W2PPairEvent.TYPE,
+            P2WPairConfig.TYPE,
+            P2WMode.TYPE,
+        )
+
+    /** true = der Typ-Strand ist ein BEKANNTER (route-barer) Frametyp. */
+    fun isKnownType(json: String): Boolean {
+        val type = peekType(json) ?: return false
+        return type in knownTypes
+    }
 }

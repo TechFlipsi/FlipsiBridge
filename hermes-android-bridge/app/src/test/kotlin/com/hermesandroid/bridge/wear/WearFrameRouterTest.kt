@@ -9,6 +9,7 @@ import com.hermesandroid.bridge.wearcontract.W2PReadUp
 import com.hermesandroid.bridge.wearcontract.W2PTextSend
 import com.hermesandroid.bridge.wearcontract.W2PVoiceSend
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,5 +100,34 @@ class WearFrameRouterTest {
         assertNull(router.fromJson("nicht-json"))
         assertNull(router.fromJson("[1,2,3]"))
         assertNull(router.fromJson("{\"clientMsgId\":\"c1\"}"))
+    }
+
+    // ── Welle 12 (Jäger2): Diagnose-Verband bekannter Typen ─────────────────
+
+    @Test
+    fun is_known_type_trennt_bekannte_typen_von_fremden() {
+        // Bekannt (route-bar) — auch mit nur einem Teil der Felder:
+        assertTrue(router.isKnownType("{\"type\":\"w2p_pair_event\",\"step\":\"enrolled\"}"))
+        assertTrue(router.isKnownType("{\"type\":\"p2w_pair_cfg\",\"relayUrl\":\"x\"}"))
+        assertTrue(router.isKnownType("{\"type\":\"p2w_mode\",\"mode\":\"own\"}"))
+        assertTrue(router.isKnownType("{\"type\":\"w2p_key_present\"}"))
+        // Fremd:
+        assertFalse(router.isKnownType("{\"type\":\"fremd_typ\",\"x\":1}"))
+        assertFalse(router.isKnownType("nicht-json"))
+        assertFalse(router.isKnownType("{\"noType\":true}"))
+    }
+
+    @Test
+    fun bekannter_typ_mit_kaputtem_feld_differenziert_diagnose() {
+        // Feld-Bruch: OBJEKT in ein String-Feld → fromJson null (Gson lehnt
+        // hier ab), ABER der Typ bleibt der Diagnose-Welt „bekannt“ (die
+        // Ursachen-Trennung am Log: Empfang ja/nein ≠ Parse ja/nein):
+        val broken = "{\"type\":\"w2p_text\",\"clientMsgId\":\"c1\",\"text\":{\"x\":1}}"
+        assertNull("feld-bruch verworfen", router.fromJson(broken))
+        assertTrue("die diagnose kennt den typ", router.isKnownType(broken))
+        // Zahl → String coerziert Gson LENIENT (Vertrags-Note aus dem Jäger:
+        // gemischte Leser-Striktheit — hier Ehrlich dokumentiert, kein Fund):
+        val coerced = "{\"type\":\"w2p_text\",\"clientMsgId\":123,\"text\":\"x\"}"
+        assertTrue("gson koerziert zahle-zu-string (lenient)", router.fromJson(coerced) != null)
     }
 }
