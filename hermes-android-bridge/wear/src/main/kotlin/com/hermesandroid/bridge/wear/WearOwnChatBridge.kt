@@ -1,0 +1,168 @@
+package com.hermesandroid.bridge.wear
+
+import com.hermesandroid.bridge.client.ChatBackfillRules
+import com.hermesandroid.bridge.client.WearRelayHost
+import com.hermesandroid.bridge.client.WearRelayLeg
+import com.hermesandroid.bridge.client.WearRelayPhase
+import com.hermesandroid.bridge.client.WearRelayPlan
+import com.hermesandroid.bridge.client.WearRelaySendOutcome
+
+/**
+ * W30 M2-L2 (S5b, Design-SSOT w30-m2-watch-pairing-design.md §5/§6 + §9):
+ * Kettung der Uhr-Seite — die BRÜCKE zwischen der Pairing-Engine (Guide-Welt:
+ * [WearPairingEngine.beginConnectWave]/notify*-Töne, §5-Steps) und dem
+ * `:core`-Uhren-Relay-Client ([WearRelayLeg]) plus der Uhren-UI
+ * ([WearOwnChatUi]).
+ *
+ * VERBAND:
+ * - [WearOwnEngineDoor] = schmaler Seam zur Engine (JVM-Testband: Fake; Betrieb:
+ *   ein Winz-Adapter auf WearPairingEngine im ViewModel). Der Adapter mappt
+ *   ConnectPlan→WearRelayPlan — das ConnectPlan-Feldbild ist identisch (S1).
+ * - Pläne: Runde 1 = door.beginConnectWave() (emittiert connect_try je Welle
+ *   — [L5]-Caps der Engine lassen das nur EINMAL zu); WEITERE Runden (Tor-Deny
+ *   / Netz-Brücke) = [freshPlan] FRISCH aus dem Vault (kein Event, kein
+ *   Cap-Verbrauch, [L2]-Re-Provision zieht automatisch: neuer Code → neuer Plan).
+ * - [L7]: notifySessionActive wird TOR-TON-mäßig je Welle einmal gemeldet; das
+ *   echte Chat-Gate ist die CLIENT-Wahrheit [WearRelayLeg.chatReady] (VM fragt
+ *   DIESE vor jedem Senden — nicht den Einmal-Ton der Engine).
+ * - §6 Rückwechsel Mitgelt: door.setOnMirrorRequested Callback (P2WMode mirror
+ *   am Handy) ODER [stopOwnMode] direkt → leg sauber schließen (kein Timeout-
+ *   Rad), identity/Registry-Entry bleiben, UI räumt den RAM-Verlauf.
+ *
+ * [L4]: Log nur Kurzel/Längen; die Engine-Zeilen kommen über den eigenen
+ * logSink-Umschlag des ViewModel-Adapters.
+ */
+class WearOwnChatBridge(
+    private val door: WearOwnEngineDoor,
+    /** Frische Retry-Pläne je Runde (Vault-Norm, [L2]/[L9]). */
+    private val freshPlan: () -> WearRelayPlan?,
+    private val legFactory: (host: WearRelayHost, planProvider: () -> WearRelayPlan?) -> WearRelayLeg,
+    private val logSink: (String) -> Unit = {},
+) : WearRelayHost {
+
+    /** UI-Sammelsy (ViewModel-Hooks); Reihenfolge der Aufrufe = Ereignis-Welt. */
+    interface WearOwnChatUi {
+        fun onOwnPhase(phase: WearRelayPhase) {}
+        fun onAgentReply(text: String, msgId: String?, ts: Long) {}
+        fun onChatHistory(entries: List<ChatBackfillRules.BackfillEntry>) {}
+
+        fun onOwnSent(msgId: String, ok: Boolean) {}
+        fun onSpoolChanged(pendingCount: Int, droppedTotal: Int) {}
+
+        /** §6: own-Rückwechsel — RAM-Verlauf verwerfen, Statuszeile ruht. */
+        fun onOwnReset() {}
+    }
+
+    var ui: WearOwnChatUi? = null
+
+    private var leg: WearRelayLeg? = null
+    private var enginePlan: WearRelayPlan? = null
+    private var enginePlanUsed = false
+
+    /** Läuft der Eigen-Bein aktuell? (VM-Route sendText). */
+    val active: Boolean get() = leg != null
+
+    /** Start des Eigen-Beins (§5 Schritt 5): Plan aus der Guide-Welle. */
+    fun startOwnMode() {
+        if (leg != null) {
+            logSink("own-bein läuft bereits (start doppelt verworfen)")
+            return
+        }
+        val first = door.beginConnectWave()
+        if (first == null) {
+            logSink("kein connect-plan (keine welle/vault leer) — bein bleibt zu")
+            return
+        }
+        enginePlan = first
+        enginePlanUsed = false
+        door.setOnMirrorRequested {
+            logSink("p2w_mode mirror empfangen (§6) — bein zu, verlauf verworfen")
+            stopOwnMode()
+        }
+        val created = legFactory(this, ::planForRound)
+        leg = created
+        created.start()
+        logSink("own-bein start (plan von der guide-welle)")
+    }
+
+    /** §6 Rückwechsel / Stop: Bein sauber schließen, Identität bleibt. */
+    fun stopOwnMode() {
+        val wasLeg = leg
+        leg = null
+        enginePlan = null
+        enginePlanUsed = false
+        door.setOnMirrorRequested(null)
+        wasLeg?.stop()
+        if (wasLeg != null) ui?.onOwnReset()
+        logSink("own-bein gestoppt (identity bleibt im vault)")
+    }
+
+    /** Sends durch das Bein (VM-Route); ohne Bein = REFUSED-artig null-Welt. */
+    fun sendOwnText(text: String): WearRelaySendOutcome? =
+        leg?.sendChatText(text)
+
+    /** [L7]-Gate (CLIENT-Wahrheit) für die VM-Routing-Entscheidung. */
+    fun chatReady(): Boolean = leg?.chatReady() ?: false
+
+    /** Spool-Verband für die Status-Zeile („wartende Zeilen"). */
+    fun pendingCount(): Int = leg?.pendingCount() ?: 0
+
+    // ── Plan-Verband: Welle 1 = Engine-Ton, Retries = Vault frisch ───────────
+
+    private fun planForRound(): WearRelayPlan? = if (!enginePlanUsed) {
+        enginePlanUsed = true
+        enginePlan
+    } else {
+        val fresh = freshPlan()
+        if (fresh == null) logSink("retry-plan leer (vault) — runde bricht")
+        fresh
+    }
+
+    // ── WearRelayHost-Verband (Client-Events → Ton + UI) ─────────────────────
+
+    override fun onPhase(phase: WearRelayPhase) {
+        ui?.onOwnPhase(phase)
+    }
+
+    override fun onConnectDenied(detail: String?) {
+        // Tor-Ton je Welle EINMAL — die Engine-Caps filtern Wiederholungen.
+        door.notifyConnectDenied(detail)
+    }
+
+    override fun onEnrolled() {
+        door.notifyEnrolled()
+    }
+
+    override fun onSessionActive(agentId: String) {
+        door.notifySessionActive()
+    }
+
+    override fun onChatReply(agentId: String, text: String, msgId: String?, ts: Long) {
+        ui?.onAgentReply(text, msgId, ts)
+    }
+
+    override fun onChatHistory(agentId: String, entries: List<ChatBackfillRules.BackfillEntry>) {
+        ui?.onChatHistory(entries)
+    }
+
+    override fun onOwnSent(msgId: String, ok: Boolean) {
+        ui?.onOwnSent(msgId, ok)
+    }
+
+    override fun onSpoolChanged(pendingCount: Int, droppedTotal: Int) {
+        ui?.onSpoolChanged(pendingCount, droppedTotal)
+    }
+}
+
+/**
+ * Schmaler Seam zur Pairing-Engine (Betrieb = Winz-Adapter im ViewModel auf
+ * [WearPairingEngine]; Verband ConnectPlan→WearRelayPlan ist feldidentisch).
+ */
+interface WearOwnEngineDoor {
+    /** §5 Schritt 5: connect_try-Ton + Plan — null = keine Welle/kein Stand. */
+    fun beginConnectWave(): WearRelayPlan?
+    fun notifyConnectDenied(detail: String?)
+    fun notifyEnrolled()
+    fun notifySessionActive()
+    fun setOnMirrorRequested(callback: (() -> Unit)?)
+}

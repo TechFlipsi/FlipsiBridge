@@ -1,0 +1,294 @@
+package com.hermesandroid.bridge.wear
+
+import com.hermesandroid.bridge.client.ChatBackfillRules
+import com.hermesandroid.bridge.client.WearRelayHost
+import com.hermesandroid.bridge.client.WearRelayLeg
+import com.hermesandroid.bridge.client.WearRelayPhase
+import com.hermesandroid.bridge.client.WearRelayPlan
+import com.hermesandroid.bridge.client.WearRelaySendOutcome
+import com.hermesandroid.bridge.client.WearRelaySendResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * W30 M2-L2 (S5b): Brücken-Verband der Uhr-Seite — Engine-Töne werden je
+ * Welle einmal gemeldet (Durchleitung), Pläne wechseln Runde-1-Engine →
+ * Retry-Vault, UI-Ereignisse werden ohne Agenten-Kennung durchgelassen, §6
+ * Rückwechsel schließt sauber und räumt den Verlauf. Die Fakes sind
+ * JVM-rein (kein Android, kein :core-Netz).
+ */
+class WearOwnChatBridgeTest {
+
+    private class FakeEngineDoor : WearOwnEngineDoor {
+        var waveCalls = 0
+        var wavePlan: WearRelayPlan? = null
+        var denied = 0
+        var deniedDetail: String? = null
+        var enrolled = 0
+        var sessionActive = 0
+        var mirrorCallback: (() -> Unit)? = null
+
+        override fun beginConnectWave(): WearRelayPlan? {
+            waveCalls++
+            return wavePlan
+        }
+
+        override fun notifyConnectDenied(detail: String?) {
+            denied++
+            deniedDetail = detail
+        }
+
+        override fun notifyEnrolled() {
+            enrolled++
+        }
+
+        override fun notifySessionActive() {
+            sessionActive++
+        }
+
+        override fun setOnMirrorRequested(callback: (() -> Unit)?) {
+            mirrorCallback = callback
+        }
+    }
+
+    private class FakeLeg : WearRelayLeg {
+        var started = 0
+        var stopped = 0
+        var chatReadyValue = false
+        var pendingValue = 0
+        val sent = ArrayList<String>()
+        var sendResult = WearRelaySendOutcome("w-fake", WearRelaySendResult.SENT)
+        var planProvider: (() -> WearRelayPlan?)? = null
+
+        override fun start() {
+            started++
+        }
+
+        override fun stop() {
+            stopped++
+        }
+
+        override fun sendChatText(text: String): WearRelaySendOutcome {
+            sent.add(text)
+            return sendResult
+        }
+
+        override fun chatReady(): Boolean = chatReadyValue
+
+        override fun pendingCount(): Int = pendingValue
+
+        override fun phaseView(): WearRelayPhase = WearRelayPhase.OFFLINE
+    }
+
+    private class RecordingUi : WearOwnChatBridge.WearOwnChatUi {
+        var resets = 0
+        val phases = ArrayList<WearRelayPhase>()
+        val replies = ArrayList<String>()
+        val histories = ArrayList<List<ChatBackfillRules.BackfillEntry>>()
+        val ownSents = ArrayList<Pair<String, Boolean>>()
+        val spools = ArrayList<Pair<Int, Int>>()
+
+        override fun onOwnPhase(phase: WearRelayPhase) {
+            phases.add(phase)
+        }
+
+        override fun onAgentReply(text: String, msgId: String?, ts: Long) {
+            replies.add(text)
+        }
+
+        override fun onChatHistory(entries: List<ChatBackfillRules.BackfillEntry>) {
+            histories.add(entries)
+        }
+
+        override fun onOwnSent(msgId: String, ok: Boolean) {
+            ownSents.add(msgId to ok)
+        }
+
+        override fun onSpoolChanged(pendingCount: Int, droppedTotal: Int) {
+            spools.add(pendingCount to droppedTotal)
+        }
+
+        override fun onOwnReset() {
+            resets++
+        }
+    }
+
+    private val planA = WearRelayPlan("watch-1", "http://10.0.2.2:8791", "codeB64", "aa", "bb")
+
+    @Test
+    fun `start öffnet das bein mit dem guide-wellen-plan (einmal)`() {
+        val door = FakeEngineDoor()
+        door.wavePlan = planA
+        val leg = FakeLeg()
+        val ui = RecordingUi()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.ui = ui
+        b.startOwnMode()
+        assertEquals(1, door.waveCalls)
+        assertEquals(1, leg.started)
+        assertTrue(b.active)
+        // Doppelstart bleibt still (kein zweites Wellen-Ton):
+        b.startOwnMode()
+        assertEquals(1, door.waveCalls)
+        assertEquals(1, leg.started)
+    }
+
+    @Test
+    fun `ohne wellen-plan bleibt das bein zu und meldet nichts`() {
+        val door = FakeEngineDoor() // wavePlan = null
+        val leg = FakeLeg()
+        val ui = RecordingUi()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.ui = ui
+        b.startOwnMode()
+        assertEquals(0, leg.started)
+        assertFalse(b.active)
+        assertEquals(0, ui.resets)
+    }
+
+    @Test
+    fun `pläne wechseln — runde 1 engine-plan, retries frisch aus dem vault`() {
+        var freshCalls = 0
+        val door = FakeEngineDoor()
+        door.wavePlan = planA
+        val leg = FakeLeg()
+        val ui = RecordingUi()
+        val planB = WearRelayPlan("watch-1", "http://10.0.2.2:8791", "c2", "aa", "bb")
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { if (freshCalls++ == 0) planB else null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.ui = ui
+        b.startOwnMode()
+        val planProvider = leg.planProvider!!
+        assertEquals("runde 1 = guide-welle", planA, planProvider())
+        assertEquals("retry 1 = frischer vault-plan (re-provision [L2])", planB, planProvider())
+        assertNull("vault leer → runde bricht ehrlich", planProvider())
+        assertNull("weiterhin leer (kein rate-sturm), kein engine-ton", planProvider())
+        assertEquals(1, door.waveCalls)
+    }
+
+    @Test
+    fun `tor-töne und ui-ereignisse laufen durch (agenten-kennungen fallen weg)`() {
+        val door = FakeEngineDoor()
+        door.wavePlan = planA
+        val leg = FakeLeg()
+        val ui = RecordingUi()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.ui = ui
+        b.startOwnMode()
+
+        val host = b as WearRelayHost
+        host.onPhase(WearRelayPhase.LINKED) // [L7]-Welt: Phase sichtbar
+        host.onConnectDenied("code-in-use")
+        host.onEnrolled()
+        host.onSessionActive("alpha")
+        host.onChatReply("alpha", "hallo sir", "m-1", 42)
+        host.onChatHistory("alpha", listOf(
+            ChatBackfillRules.BackfillEntry("m0", "verlauf", fromAgent = true, ts = 1),
+        ))
+        host.onOwnSent("w-1", true)
+        host.onSpoolChanged(2, 1)
+
+        assertEquals(1, door.denied)
+        assertEquals("code-in-use", door.deniedDetail)
+        assertEquals(1, door.enrolled)
+        assertEquals(1, door.sessionActive)
+        assertEquals(listOf(WearRelayPhase.LINKED), ui.phases)
+        assertEquals("hallo sir", ui.replies.single())
+        assertEquals(1, ui.ownSents.size)
+        assertTrue(ui.ownSents.first().second)
+        assertEquals(2 to 1, ui.spools.single())
+        assertEquals("verlauf", ui.histories.single().single().text)
+    }
+
+    @Test
+    fun `mirror-rueckwechsel über die engine-tür schließt sauber und räumt auf (s6)`() {
+        val door = FakeEngineDoor()
+        door.wavePlan = planA
+        val leg = FakeLeg()
+        val ui = RecordingUi()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.ui = ui
+        b.startOwnMode()
+        // P2WMode(mirror) kam am Handy → Engine ruft onMirrorRequested:
+        door.mirrorCallback?.invoke()
+        assertEquals(1, leg.stopped)
+        assertEquals(1, ui.resets)
+        assertFalse(b.active)
+        assertFalse(b.chatReady())
+        // Doppel-Stop bleibt still:
+        b.stopOwnMode()
+        assertEquals(1, ui.resets)
+    }
+
+    @Test
+    fun `directer stop schließt und räumt ebenfalls (vm-seite)`() {
+        val door = FakeEngineDoor()
+        door.wavePlan = planA
+        val leg = FakeLeg()
+        val ui = RecordingUi()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.ui = ui
+        b.startOwnMode()
+        b.stopOwnMode()
+        assertEquals(1, leg.stopped)
+        assertEquals(1, ui.resets)
+        assertNull(door.mirrorCallback)
+    }
+
+    @Test
+    fun `senden läuft durchs bein (vm-route)`() {
+        val door = FakeEngineDoor()
+        door.wavePlan = planA
+        val leg = FakeLeg()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.startOwnMode()
+        val out = b.sendOwnText("eigen-modus-zeile")
+        assertEquals(WearRelaySendResult.SENT, out!!.result)
+        assertEquals("eigen-modus-zeile", leg.sent.single())
+        leg.chatReadyValue = true
+        assertTrue(b.chatReady())
+        assertEquals(0, b.pendingCount())
+    }
+
+    @Test
+    fun `send vor dem start ist null (kein bein)`() {
+        val door = FakeEngineDoor()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> FakeLeg() },
+        )
+        assertNull(b.sendOwnText("niemand hört"))
+        assertFalse(b.chatReady())
+    }
+}
