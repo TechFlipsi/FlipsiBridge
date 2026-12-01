@@ -82,6 +82,7 @@ import android.os.Looper
 import com.hermesandroid.bridge.R
 import com.hermesandroid.bridge.chat.CallHistoryPrefs
 import com.hermesandroid.bridge.chat.ChatHistoryStore
+import com.hermesandroid.bridge.chat.ChatRestoreGateRules  // W30-W10: Restore-Gatter-Soll (Heil-Load)
 import com.hermesandroid.bridge.chat.GlobalSearchRules
 import com.hermesandroid.bridge.chat.HistorySeal  // P24: SealBreach-Fang (Restore/Backfill)
 import com.hermesandroid.bridge.chat.SearchIndex
@@ -320,6 +321,16 @@ fun ChatScreen(
     // statt Coroutine-Crash. Saveable wie historyRestored (Konfig-Wechsel);
     // nach Prozess-Neustart läuft der Load erneut und meldet frisch.
     var historySealBreach by rememberSaveable { mutableStateOf(false) }
+    // W30-W10-Nachtrag (Lane P, c/H4): „Genau EINMAL je Prozess“ gilt je
+    // Gatter-Stand WEITER — NEU: der Saveable-Soll-Faser zuliebe (chat/
+    // ChatRestoreGateRules, getestet) darf GENAU EIN Heil-Load laufen, wenn
+    // das Prozesstod-Bundle den Gatter-Flag TRUE restauriert, der Verlauf
+    // aber LEER restaurierte (Saver-/Alt-Bundle-Form) — sonst verhungerte
+    // der VOLL-Store für die ganze Screen-Lebenszeit hinter dem Early-
+    // Return (H4-Klasse „leer trotz VOLL-Store“). Der Tried-Merker hält
+    // den Heil-Load einmalig und öffnet KEINEN Reload-Loop (auch bei
+    // leerer Platte nicht); er ist bewusst NICHT saveable — nach
+    // Prozess-Neustart zählt der Load wieder als frischer Versuch.
     // PH-6: dezenter Suchindex-Aufbau-Hinweis (kein Blockieren; Fenster-Deckel
     // in der Hinweis-Effekt-Schleife unten — nie ein Ewigzähler).
     var searchIndexBuilding by remember { mutableStateOf(false) }
@@ -359,8 +370,24 @@ fun ChatScreen(
         }
         raised?.let { statusHighWaterByLocalId = statusHighWaterByLocalId + it }
     }
-    LaunchedEffect(historyRestored) {
-        if (historyRestored) return@LaunchedEffect
+    // W30-W10 (Lane P, c/H4): Gatter-Soll über die reine Faser chat/
+    // ChatRestoreGateRules (JVM-getestet). Der saveable Flag kann TRUE
+    // restaurieren (Prozesstod-Bundle), während der Verlauf LEER restauriert
+    // (Saver-/Alt-Bundle-Form); der frühere unbedingte Early-Return
+    // verhungerte dann den EINZIGEN Disk-Load der Screen-Lebenszeit
+    // („leer trotz VOLL-Store“). GENAU EIN Heil-Load für diesen Shape,
+    // alle anderen Pfade byte-identisch; KEIN Reload-Loop (Tried-Merker).
+    var historyRestoreTried by remember { mutableStateOf(false) }
+    LaunchedEffect(historyRestored, messages.isEmpty()) {
+        if (!ChatRestoreGateRules.shouldLoad(
+                gateRestored = historyRestored,
+                gateTried = historyRestoreTried,
+                messagesEmpty = messages.isEmpty(),
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        historyRestoreTried = true
         // P24 (MERGE-LANE 18.11.): SealBreach-FANG — loadAll/loadStatuses sind
         // fail-closed (Verlauf-Laden verweigert laut HistorySeal.readGuard
         // ehrlich LAUT statt Stilltode). Der Fang hält den Screen lebendig:
