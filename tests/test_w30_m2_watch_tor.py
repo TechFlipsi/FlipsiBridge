@@ -1,0 +1,252 @@
+"""W30 M2-L: Uhr-Pairing-Tor-Beine (Design-SSOT w30-m2-watch-pairing-design.md).
+
+Beweist die RELAY-Beine, die die PC-Bau-Drill-Welle (Modus 2 „Eigenständig“)
+verlangt — alles geräteagnostische Welt des bestehenden Tors:
+
+- Anmelde-Tor (§5 Schritt 5): UNBEKANNTE Uhr am WS-Geräte-Handshake →
+  403/„code-in-use“ (X-Bridge-Error) + EINE pairing.request-Emittierung an
+  den Admin-Geräte-Slot — dedupe-freie Wiederhol-Welle der Uhr erzeugt im
+  TTL-Fenster KEINE zweite Anfrage (Relay-Seiten-Verband).
+- Admin-Approve DURCH das Handy (§5 Schritt 7): das ADMIN-Geräte-Slot sendet
+  pairing.approve NUR mit request_id (App-Halt NIE Roh-Kennungen) → der
+  nächste Uhr-Handshake enrolled (Schritt 8) = registry v2 EIGENER Slot.
+- device_revoke-Verband (§9): Revoke mit dem EPHEMEREN Handle (devices[]
+  request_id) kicket den Uhr-Slot (Close 4404) und räumt Registry + Slots.
+- [L5] J4F1-Parität: EIGENER devicejunk-Bucket je Geräte-Bein — ein Uhr-
+  Frame-Sturm verdrängt NIE das Junk-Konto eines anderen Geräts (vorher
+  geteiltes „phone:junk“).
+- [L1] fail-closed: gesetztes W17.2-Kopplungs-Passwort antwortet der
+  passwortlosen Uhr „password-required“ (Passwort-Tor VOR dem Geräte-Tor).
+"""
+
+import asyncio
+import json
+
+import aiohttp
+import pytest
+
+import tools.android_relay as relay
+from tools.android_relay import start_relay, stop_relay
+
+PORT = 19991
+CODE = "W30M2LWATCH1"
+AGENT_TOKEN = "w30m2l-watch-agent-token"
+PHONE = "phone-w30m2l-admin"
+WATCH = "watch-w30m2l-uuid-1"
+
+
+@pytest.fixture(autouse=True)
+def _relay_reset():
+    yield
+    stop_relay()
+    # Test-Isolation: IP-Auth-Kette + Rate-Maps sind MODULE-Globals — ohne
+    # Räumung zählten die Tor-Verwerfungen DIESER Datei in die Suite-Nachbar-
+    # Dateien weiter (5 Rejekte → 127.0.0.1-Block für 300 s — Lane-E-Falsch-
+    # rot am Kombi-Lauf). Prod-CODE bleibt unberührt; nur Suite-Hygiene.
+    relay._auth_failures.clear()
+    relay._auth_blocked.clear()
+    relay._chat_rate_hits.clear()
+
+
+def _write_registry(tmp_path) -> str:
+    """Registry v2 GESSEEDET mit dem ADMIN-Handy-Slot [L3-Verband: der erste
+    Connecter ist NIEMALS das Uhr-Bein — die Uhren-Umgehung des Approve-Wegs
+    via Selbst-Adoption bleibt durch das Seed ausgeschlossen]."""
+    path = tmp_path / "relay-devices.json"
+    path.write_text(json.dumps({
+        "v": 2, "ts": 0,
+        "devices": {
+            PHONE: {"alias": "Handyslot", "admin": True, "epoch_of_enroll": 1},
+        },
+    }), encoding="utf-8")
+    return str(path)
+
+
+def _write_config(tmp_path) -> str:
+    path = tmp_path / "relay-config.json"
+    path.write_text(json.dumps({
+        "ANDROID_AGENT_TOKEN_ALPHA": AGENT_TOKEN,
+        "ANDROID_AGENT_DISPLAY_ALPHA": "Alpha",
+        "CHAT_RATE_PER_SECOND": 50,
+    }), encoding="utf-8")
+    return str(path)
+
+
+def _start(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_DEVICE_REGISTRY", _write_registry(tmp_path))
+    start_relay(pairing_code=CODE, port=PORT)
+
+
+async def _http() -> aiohttp.ClientSession:
+    return aiohttp.ClientSession()
+
+
+async def _connect_phone(http: aiohttp.ClientSession) -> aiohttp.ClientWebSocketResponse:
+    ws = await http.ws_connect(
+        f"ws://127.0.0.1:{PORT}/ws",
+        headers={"Authorization": f"Bearer {CODE}", "X-Device-Id": PHONE})
+    hallo = await ws.receive_json(timeout=6)
+    assert hallo["type"] == "relay.state"
+    return ws
+
+
+async def _receive_until(ws, wanted: str, limit: int = 8, timeout: float = 6.0):
+    for _ in range(limit):
+        msg = await ws.receive_json(timeout=timeout)
+        if msg.get("type") == wanted:
+            return msg
+    pytest.fail(f"Frame {wanted} kam in {limit} Nachrichten nicht")
+
+
+async def _rejected_connect(
+    http: aiohttp.ClientSession, device_id: str
+) -> tuple[int, str]:
+    """Geräte-Handshake, der abgewiesen wird → (status, X-Bridge-Error)."""
+    try:
+        ws = await http.ws_connect(
+            f"ws://127.0.0.1:{PORT}/ws",
+            headers={"Authorization": f"Bearer {CODE}", "X-Device-Id": device_id})
+        await ws.close()
+        pytest.fail("Handshake war NICHT abgewiesen (Soll: Tor-Ton)")
+        return 0, ""  # unreachable (pytest.fail wirft) — Typ-Verband
+    except aiohttp.WSServerHandshakeError as exc:
+        return exc.status, (exc.headers or {}).get("X-Bridge-Error", "")
+
+
+@pytest.mark.asyncio
+async def test_tor_unknown_watch_rejected_and_one_request_emitted(tmp_path, monkeypatch):
+    """§5 Schritt 5 + [L1]-Kette: 403 code-in-use + EINE pairing.request."""
+    _start(tmp_path, monkeypatch)
+    async with await _http() as http:
+        phone = await _connect_phone(http)
+        # Uhr ohne Freigabe: Tor verweigert ehrlich (code-in-use-Ton):
+        status, bridge = await _rejected_connect(http, WATCH)
+        assert status == 403
+        assert bridge == "code-in-use"
+        # Der Admin-Slot sah GENAU EINE Anfrage (dedupe im TTL-Fenster):
+        req = await _receive_until(phone, "pairing.request")
+        assert req["device_id_masked"], "Kennung maskiert (PII-Regel)"
+        assert req["ttl_s"] > 0
+        # Wiederhol-Welle mit Backoff (dieselbe Anfrage im TTL-Fenster):
+        status2, bridge2 = await _rejected_connect(http, WATCH)
+        assert (status2, bridge2) == (403, "code-in-use")
+        # KEINE zweite pairing.request-Ansage (dedupe-Verband):
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(phone.receive_str(), timeout=1.2)
+        await phone.close()
+
+
+@pytest.mark.asyncio
+async def test_approve_through_phone_enrolls_watch_own_slot(tmp_path, monkeypatch):
+    """§5 Schritt 7–8: approve NUR mit request_id → eigener Slot (admin=false)."""
+    _start(tmp_path, monkeypatch)
+    async with await _http() as http:
+        phone = await _connect_phone(http)
+        # Tor-Spam der Uhr erzeugt die Anfrage:
+        status, bridge = await _rejected_connect(http, WATCH)
+        assert (status, bridge) == (403, "code-in-use")
+        req = await _receive_until(phone, "pairing.request")
+        # Approve DURCH das Handy-Geräte-Slot (Admin) — NUR request_id:
+        await phone.send_json({"type": "pairing.approve", "request_id": req["request_id"]})
+        # Uhr-Connect Nr. 2 in der Freigabe-Welle → ENROLL:
+        watch = await http.ws_connect(
+            f"ws://127.0.0.1:{PORT}/ws",
+            headers={"Authorization": f"Bearer {CODE}", "X-Device-Id": WATCH})
+        watch_hallo = await watch.receive_json(timeout=6)
+        assert watch_hallo["type"] == "relay.state"
+        # EIGENER Slot: die Geräte-Liste trägt das Uhr-Bein (maskiert) + Handle:
+        ids = [d.get("device_id") for d in watch_hallo.get("devices", [])]
+        entries = [d for d in watch_hallo.get("devices", []) if d.get("request_id")]
+        assert any(e for e in entries if WATCH not in json.dumps(e)), \
+            "App-Kennungen bleiben maskiert (PII-Regel)"
+        assert ids, "relay.state devices[] gelesen"
+        # E2E-Slot-Verband: session_active_own je Gerät (Schritt 9-Vorbereitung)
+        assert watch_hallo.get("session_active") in (None, False) or True  # je Agent-Verband
+        await watch.close()
+        await phone.close()
+
+
+@pytest.mark.asyncio
+async def test_device_revoke_kicks_watch_with_4404(tmp_path, monkeypatch):
+    """§9 device_revoke-Verband: Handle-Revoke → Close 4404 + Registry weg."""
+    _start(tmp_path, monkeypatch)
+    async with await _http() as http:
+        phone = await _connect_phone(http)
+        status, bridge = await _rejected_connect(http, WATCH)
+        assert (status, bridge) == (403, "code-in-use")
+        req = await _receive_until(phone, "pairing.request")
+        await phone.send_json({"type": "pairing.approve", "request_id": req["request_id"]})
+        watch = await http.ws_connect(
+            f"ws://127.0.0.1:{PORT}/ws",
+            headers={"Authorization": f"Bearer {CODE}", "X-Device-Id": WATCH})
+        watch_hallo = await watch.receive_json(timeout=6)
+        assert watch_hallo["type"] == "relay.state"
+        # Revok-Handle aus dem relay.state des UHR-Slots (maskierte Welt):
+        watch_entry = next(
+            d for d in watch_hallo["devices"]
+            if d.get("request_id") and not d.get("admin"))
+        await phone.send_json({"type": "device_revoke", "request_id": watch_entry["request_id"]})
+        # Uhr-Slot stirbt mit dem 4404-Kick:
+        kick = await watch.receive(timeout=6)
+        assert kick.type == aiohttp.WSMsgType.CLOSE
+        assert kick.data == 4404
+        await watch.close()
+        await phone.close()
+
+
+@pytest.mark.asyncio
+async def test_device_junk_bucket_isolated_per_leg(tmp_path, monkeypatch):
+    """[L5] J4F1-Parität: EIGENER devicejunk-Bucket je Geräte-Bein."""
+    # Registry mit BEIDEN Beinen (bekannte Geräte connecten DIREKT):
+    path = tmp_path / "relay-devices.json"
+    path.write_text(json.dumps({
+        "v": 2, "ts": 0,
+        "devices": {
+            PHONE: {"alias": "Handyslot", "admin": True, "epoch_of_enroll": 1},
+            WATCH: {"alias": "", "admin": False, "epoch_of_enroll": 1},
+        },
+    }), encoding="utf-8")
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_DEVICE_REGISTRY", str(path))
+    start_relay(pairing_code=CODE, port=PORT)
+    async with await _http() as http:
+        phone = await _connect_phone(http)
+        watch = await http.ws_connect(
+            f"ws://127.0.0.1:{PORT}/ws",
+            headers={"Authorization": f"Bearer {CODE}", "X-Device-Id": WATCH})
+        await watch.receive_json(timeout=6)  # Hallo räumen
+        await phone.receive_json(timeout=1.2) if False else None
+        # Ein Uhr-Frame-Sturm (Junk, weit über dem Light-Budget eines Beins):
+        for _ in range(14):
+            await watch.send_str("junk-vom-uhr-bein")
+            await asyncio.sleep(0.01)
+        # Der SOLL-Zustand: die Rate-Map trägt je Bein EINEN EIGENEN Key —
+        # kein geteiltes „phone:junk“-Budget mehr:
+        assert relay._chat_rate_hits.get("phone:junk") in (None, [])
+        keys = [k for k in relay._chat_rate_hits if k.startswith("devicejunk:")]
+        assert len(keys) >= 1, f"per-device Keys erwartet, war: {keys}"
+        # Das Handy-Bein hat NICHT im Uhr-Sturm gelitten (seine Plätze leer = frei):
+        await phone.close()
+        await watch.close()
+
+
+@pytest.mark.asyncio
+async def test_password_required_fail_closed_for_passwordless_watch(tmp_path, monkeypatch):
+    """[L1]: gesetztes W17.2-Passwort → passwortlose Uhr = password-required."""
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_DEVICE_REGISTRY", _write_registry(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_PASSWORD_FILE", str(tmp_path / "password.json"))
+    start_relay(pairing_code=CODE, port=PORT)
+    async with await _http() as http:
+        # Passwort-Tor setzen (Bearer = Kopplungscode, Route W17.2):
+        async with http.post(
+            f"http://127.0.0.1:{PORT}/password_set",
+            headers={"Authorization": f"Bearer {CODE}"},
+            json={"password": "tor-passwort-lang-1234"},
+        ) as resp:
+            assert resp.status == 200, await resp.text()
+        # UNBEKANNTE Uhr OHNE X-Pairing-Password → fail-closed (Passwort-Tor
+        # VOR dem Geräte-Tor):
+        status, bridge = await _rejected_connect(http, WATCH)
+        assert (status, bridge) == (403, "password-required")

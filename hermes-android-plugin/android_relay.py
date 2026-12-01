@@ -4683,6 +4683,24 @@ async def _broadcast_agent_presence(state: _RelayState) -> None:
         await _send_phone_state(state, ws, target_device_id)
 
 
+def _device_junk_key(device_id: Optional[str] = None) -> str:
+    """W30 M2-L [L5] (J4F1-Parität, Design-SSOT §4): EIGENER Junk-/Steuer-
+    Leicht-Bucket je GERÄTE-Bein in _on_phone_message — vorher trug JEDES
+    Geräte-WS (Handy, Tablet, ENROLLEDE Uhr) dasselbe geteilte „phone:junk“-
+    Budget (Beweis-Verband J4F1 android_relay.py:2686: ein geteiltes Bucket
+    verdrängt die Plätze des anderen — ein Uhr-Frame-Sturm hätte das Junk-
+    Log/die Fallback-Konten des Handy-Beins still verdrängt). Alle ROUTE-
+    Buckets der Geräte-Beine sind bereits je sender_key getrennt (devalias/
+    invite/backfillreq/cron*/callsig); dieses war das EINZIGE geteilte.
+    Key = stabiler Kurz-Digest der Gerätekennung (PII/Log-Norm, kein Roh-
+    Kennungs-Key); '-' = Legacy-Aufruf ohne Kennung.
+    """
+    if not device_id:
+        return "devicejunk:-"
+    digest = hashlib.sha1(str(device_id).encode("utf-8")).hexdigest()[:16]
+    return f"devicejunk:{digest}"
+
+
 async def _on_phone_message(state: _RelayState, raw: str,
                             device_id: Optional[str] = None) -> None:
     """Route an incoming message from the phone to the matching pending future.
@@ -4700,7 +4718,7 @@ async def _on_phone_message(state: _RelayState, raw: str,
         # JSONDecodeError — der entkam dem Handler und riss die Phone-WS.
         # SEC-W2 W2-2: Junk-Warnung je Frame war UNDROSSELT (Log-Flood);
         # nur die ersten _AGENT_LIGHT_FRAME_MAX_PER_SECOND je Sekunde loggen.
-        if _chat_rate_allow("phone:junk", _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
+        if _chat_rate_allow(_device_junk_key(device_id), _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
             logger.warning(
                 "Non-JSON message from phone (len=%d) — Inhalt nicht geloggt (PII-Regel)",
                 len(raw))
@@ -4712,7 +4730,7 @@ async def _on_phone_message(state: _RelayState, raw: str,
     # Handler-Tod + CLOSE). Parität zur Agent-Seite (isinstance-Guard) und
     # zum W1B-F-02-Adapter-Fix: fail-closed verwerfen statt crashen.
     if not isinstance(data, dict):
-        if _chat_rate_allow("phone:junk", _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
+        if _chat_rate_allow(_device_junk_key(device_id), _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
             logger.warning("Non-object message from phone — verworfen")
         return
 
@@ -4795,7 +4813,7 @@ async def _on_phone_message(state: _RelayState, raw: str,
 
     request_id = data.get("request_id")
     if not request_id:
-        if _chat_rate_allow("phone:junk", _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
+        if _chat_rate_allow(_device_junk_key(device_id), _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
             # W29 (SUB-E F1 / RC-2-Diagnose-Taubheit): der Fallback trägt den
             # Frame-TYPTNAMEN (NUR der Typ-Strand — PII-sicher, der Body bleibt
             # ungeloggt, Rate-Gate bleibt). Sonst stirbt jeder Steuer-Frame
