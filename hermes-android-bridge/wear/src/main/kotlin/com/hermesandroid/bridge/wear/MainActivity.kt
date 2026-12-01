@@ -230,6 +230,7 @@ class MainActivity : ComponentActivity() {
         val connection by vm.connection.collectAsState()
         val snapshotSeen by vm.snapshotSeen.collectAsState()
         val offlineHint by vm.offlineHint.collectAsState()
+        val ownStatus by vm.ownStatus.collectAsState()
         val voiceWaiting by vm.voiceWaiting.collectAsState()
         val voiceReady by vm.voiceReady.collectAsState()
         val keyboard = LocalSoftwareKeyboardController.current
@@ -246,7 +247,7 @@ class MainActivity : ComponentActivity() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ChatHeader(agent = agent)
-            ChatHintRows(hint = hint, offlineHint = offlineHint)
+            ChatHintRows(hint = hint, offlineHint = offlineHint, ownStatus = ownStatus)
             ChatList(
                 msgs = msgs,
                 voiceWaiting = voiceWaiting,
@@ -276,9 +277,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** UX-Zeilen (Spec §5 wörtlich) + Drill-Hinweis (debug-only). */
+    /** UX-Zeilen (Spec §5 wörtlich) + Drill-Hinweis (debug-only) + eigene Phase. */
     @Composable
-    private fun ChatHintRows(hint: WearUiRules.Hint, offlineHint: Boolean) {
+    private fun ChatHintRows(
+        hint: WearUiRules.Hint,
+        offlineHint: Boolean,
+        ownStatus: com.hermesandroid.bridge.client.WearRelayPhase?,
+    ) {
+        if (ownStatus != null) {
+            // Eigen-Modus (roadmap §5): die Handy-Link-Welt ruht — die Zeile
+            // ehrlich aus dem Bein-Phase ([L7]-Welt LINKED = eigenständig aktiv;
+            // sonst D10-Offline-Zeile, KEINE Phantom-Zeile).
+            if (ownStatus == com.hermesandroid.bridge.client.WearRelayPhase.LINKED) {
+                HintText(stringResource(R.string.wear_own_status_active))
+            } else {
+                HintText(stringResource(R.string.wear_own_status_offline))
+            }
+            if (vm.drillActive && BuildConfig.DEBUG) {
+                HintText(stringResource(R.string.wear_drill_hint))
+            }
+            return
+        }
         if (offlineHint || hint == WearUiRules.Hint.PHONE_AWAY) {
             HintText(stringResource(R.string.wear_phone_not_connected))
         } else if (hint == WearUiRules.Hint.NO_SESSION) {

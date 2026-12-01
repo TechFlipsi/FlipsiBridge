@@ -8,7 +8,17 @@ import com.hermesandroid.bridge.wearcontract.P2WChatSnapshot
 import com.hermesandroid.bridge.wearcontract.P2WOfflineHint
 import com.hermesandroid.bridge.wearcontract.P2WPinConfig
 import com.hermesandroid.bridge.wearcontract.P2WVoiceReady
+import com.hermesandroid.bridge.client.ChatBackfillRules
+import com.hermesandroid.bridge.client.WearRelayClient
+import com.hermesandroid.bridge.client.WearRelayIdentity
+import com.hermesandroid.bridge.client.WearRelayOkHttpWire
+import com.hermesandroid.bridge.client.WearRelayPhase
+import com.hermesandroid.bridge.client.WearRelayPlan
+import com.hermesandroid.bridge.client.WearRelaySendResult
+import com.hermesandroid.bridge.client.WearRelayWire
+import com.hermesandroid.bridge.wearcontract.P2WMode
 import com.hermesandroid.bridge.wearcontract.WearChatStoreRules
+import com.hermesandroid.bridge.wearcontract.WearOwnChatStore
 import com.hermesandroid.bridge.wearcontract.WearTransport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +68,13 @@ class WearChatViewModel(
     private val pairingVault: WearPairingVault? = null,
     private val pairingKeySource: WearPairingEngine.WearPairingKeySource? = null,
     private val pairingLog: (String) -> Unit = {},
+    /**
+     * [W30 M2-L2] Eigen-Bein-Draht-Fabrik (Betrieb: [WearRelayOkHttpWire];
+     * JVM-Test/Defekt: null = kein eigenes Bein — Spiegel-Welt bleibt).
+     */
+    private val relayWireFactory: (() -> WearRelayWire)? = null,
+    /** [L4]-Umschlag der Eigen-Bein-Zeilen (Kurzel/Längen, nie Inhalte). */
+    private val relayLog: (String) -> Unit = {},
 ) {
 
     companion object {
@@ -151,6 +168,131 @@ class WearChatViewModel(
         runCatching { Log.i(TAG, line) }
     }
 
+    // ── Eigen-Modus (W30 M2-L2) ─────────────────────────────────────────────
+
+    /** Phasen des eigenen Beins (null = kein Eigen-Modus / Spiegel-Welt). */
+    private val _ownStatus = MutableStateFlow<WearRelayPhase?>(null)
+    val ownStatus: StateFlow<WearRelayPhase?> = _ownStatus.asStateFlow()
+
+    private var ownBridge: WearOwnChatBridge? = null
+
+    /** [L4]-Umschlag: der Eigen-Bein logSink (Kurzel/Längen-Verband der Brücke). */
+    private fun logQuietlyOwn(line: String) {
+        runCatching { Log.i(TAG, "own: $line") }
+        relayLog(line)
+    }
+
+    /** Brücke FAUL bauen (Vault-Verband; ohne Vault kein Eigen-Bein — ehrlich). */
+    private fun ensureOwnBridge(): WearOwnChatBridge? {
+        ownBridge?.let { return it }
+        val vault = pairingVault ?: return null
+        val relayUi = object : WearOwnChatBridge.WearOwnChatUi {
+            override fun onOwnPhase(phase: WearRelayPhase) {
+                _ownStatus.value = phase
+            }
+
+            override fun onAgentReply(text: String, msgId: String?, ts: Long) {
+                val before = _msgs.value
+                _msgs.value = WearOwnChatStore.appendAgentReply(before, text, msgId, ts)
+                announceIncoming(before, _msgs.value)
+            }
+
+            override fun onChatHistory(entries: List<ChatBackfillRules.BackfillEntry>) {
+                // B6-Ingest → In-Memory (D3; Cap/Sortierung über den Store).
+                _msgs.value = WearOwnChatStore.mergeBackfill(
+                    _msgs.value,
+                    entries.map {
+                        WearOwnChatStore.ChatHistoryEntry(it.msgId, it.text, it.fromAgent, it.ts)
+                    },
+                    clock(),
+                )
+            }
+
+            override fun onOwnSent(msgId: String, ok: Boolean) {
+                _msgs.value = WearOwnChatStore.markOwnSent(_msgs.value, msgId, ok)
+            }
+
+            override fun onSpoolChanged(pendingCount: Int, droppedTotal: Int) {
+                // Ehrliche Spool-Zeile (Verlust zählt — [L4] nur Zahlen).
+                runCatching {
+                    Log.i(TAG, "own spool: pending=$pendingCount dropped=$droppedTotal")
+                }
+            }
+
+            override fun onOwnReset() {
+                // §6 Rückwechsel Mitgelt: RAM-Verlauf verwerfen, kein Doppel-
+                // Quellen-Verband (frischer Snapshot beim M1-Connect).
+                _msgs.value = emptyList()
+                _snapshotSeen.value = false
+            }
+        }
+        val created = WearOwnChatBridge(
+            door = object : WearOwnEngineDoor {
+                override fun beginConnectWave(): WearRelayPlan? =
+                    pairing?.beginConnectWave()?.let { plan ->
+                        WearRelayPlan(
+                            plan.deviceId,
+                            plan.relayUrl,
+                            plan.pairingCodeB64,
+                            plan.idPubHex,
+                            plan.spkPubHex,
+                        )
+                    }
+
+                override fun notifyConnectDenied(detail: String?) {
+                    pairing?.notifyConnectDenied(detail)
+                }
+
+                override fun notifyEnrolled() {
+                    pairing?.notifyEnrolled()
+                }
+
+                override fun notifySessionActive() {
+                    pairing?.notifySessionActive()
+                }
+
+                override fun setOnMirrorRequested(callback: (() -> Unit)?) {
+                    pairing?.onMirrorRequested = callback
+                }
+            },
+            freshPlan = {
+                // Retry-Pläne je Runde FRISCH (Re-Provision [L2] zieht ohne Tap).
+                val url = vault.savedRelayUrl() ?: return@freshPlan null
+                val code = vault.savedPairingCodeB64() ?: return@freshPlan null
+                val identity = vault.savedIdentity() ?: return@freshPlan null
+                WearRelayPlan(
+                    vault.deviceId(),
+                    url,
+                    code,
+                    identity.idPubHex,
+                    identity.spkPubHex,
+                )
+            },
+            legFactory = { host, planProvider ->
+                WearRelayClient(
+                    wire = runCatching { relayWireFactory?.invoke() }
+                        .getOrNull() ?: WearRelayOkHttpWire(),
+                    host = host,
+                    planProvider = planProvider,
+                    identityProvider = {
+                        vault.savedIdentity()?.let { ident ->
+                            WearRelayIdentity(
+                                ident.idPrivRaw,
+                                ident.idPubHex,
+                                ident.spkPrivRaw,
+                                ident.spkPubHex,
+                            )
+                        }
+                    },
+                    logSink = ::logQuietlyOwn,
+                )
+            },
+            logSink = ::logQuietlyOwn,
+        )
+        ownBridge = created
+        return created
+    }
+
     // ── Lebenszyklus ────────────────────────────────────────────────────────
 
     /** Callbacks binden + Transport starten (Brief: beim App-Öffnen). */
@@ -207,7 +349,24 @@ class WearChatViewModel(
                 _offlineHint.value = true
             }
             is P2WPairConfig -> pairing?.onPairConfig(frame)
-            is P2WMode -> pairing?.onMode(frame)
+            is P2WMode -> {
+                pairing?.onMode(frame)
+                when (frame.mode) {
+                    P2WMode.MODE_OWN -> runCatching { ensureOwnBridge()?.startOwnMode() }
+                        .onFailure { e ->
+                            runCatching {
+                                Log.w(TAG, "own-bein start: ${e.javaClass.simpleName}")
+                            }
+                        }
+                    P2WMode.MODE_MIRROR -> {
+                        // §6: eigenes Bein sauber schließen (onOwnReset räumt
+                        // den RAM-Verlauf; status ruht auf null = Spiegel-Welt).
+                        ownBridge?.stopOwnMode()
+                        _ownStatus.value = null
+                    }
+                    else -> {}
+                }
+            }
             else -> {}
         }
     }
@@ -236,7 +395,27 @@ class WearChatViewModel(
      */
     fun sendText(text: String) {
         if (text.isBlank()) return
-        runCatching { transport.sendFrame(WearFrameCodec.encodeTextSend(nextClientMsgId(), text)) }
+        val trimmed = text.trim()
+        val bridge = ownBridge
+        if (bridge != null && bridge.active) {
+            // Eigen-Modus (roadmap §5): das eigene Bein schickt chat.send.enc
+            // zum Agenten ([L7]-Gate im Client — offline/zu gate → Spool).
+            // Der M1-Spiegel-Sendenweg ruht dort bewusst (§6, keine Doppel-
+            // Quellen); REFUSED → ehrliche failed-Bubble statt Spiegel-Lüge.
+            val outcome = bridge.sendOwnText(trimmed)
+            if (outcome != null) {
+                _msgs.value = WearOwnChatStore.appendOwnBubble(
+                    _msgs.value, outcome.msgId, trimmed, clock(),
+                )
+                if (outcome.result == WearRelaySendResult.REFUSED) {
+                    _msgs.value = WearOwnChatStore.markOwnSent(
+                        _msgs.value, outcome.msgId, ok = false,
+                    )
+                }
+                return
+            }
+        }
+        runCatching { transport.sendFrame(WearFrameCodec.encodeTextSend(nextClientMsgId(), trimmed)) }
             .onFailure { e ->
                 Log.w(TAG, "sendText-Verlust (sendFrame): ${e.javaClass.simpleName}: ${e.message?.take(80)}")
             }

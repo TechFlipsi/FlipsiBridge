@@ -17,4 +17,7 @@
     <string name="wear_composer_hint">Nachricht</string>
     <string name="wear_send">Senden</string>
     <string name="wear_recording">Aufnahme …</string>
+    <string name="wear_own_status_active">Eigenständig (eigenes Netz)</string>
+    <string name="wear_own_status_offline">Kein Netzwerk — Agent nicht erreichbar.</string>
+
 </resources>
