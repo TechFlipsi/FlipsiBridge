@@ -460,3 +460,34 @@ async def test_pairing_admin_frame_writes_under_devices_lock():
     # Abschnitte sauber geöffnet/geschlossen (kein Leck, beide Frames je 1):
     assert lock_probe.opened == lock_probe.closed == 2
     assert lock_probe.held is False
+
+
+@pytest.mark.asyncio
+async def test_admin_fallback_no_admin_alive_last_slot_manages():
+    """F3-Verband (W30-W12): OHNE lebenden Admin-Slot übt der letzte lebende
+    Slot bewusst NOTVERWALTUNG aus (Anti-Deadlock-Pfad, Parität
+    _pairing_request_emit [1045–1050]) — approve geht durch."""
+    state = relay._RelayState(CODE, PORT)
+    state.devices_lock = relay._NoAsyncLock()
+    # NUR ein NON-ADMIN-Slot lebt (z. B. Uhr, Admin wurde revokted):
+    state.devices[WATCH] = types.SimpleNamespace(
+        ws=types.SimpleNamespace(closed=False), closed=False, admin=False)
+    await relay._handle_pairing_admin_frame(
+        state, WATCH, {"type": "pairing.approve", "device_id": "watch-applicant-7"})
+    assert state.pairing_approvals["watch-applicant-7"]["used"] is False
+
+
+@pytest.mark.asyncio
+async def test_admin_fallback_with_live_admin_rejects_non_admin():
+    """F3-Verband (W30-W12): MIT lebendem Admin-Slot wird ein NON-ADMIN-Slot
+    abgewiesen (fail-closed PH5-T7) — keine Freigabe, kein Tor-Einfluss."""
+    state = relay._RelayState(CODE, PORT)
+    state.devices_lock = relay._NoAsyncLock()
+    state.devices[WATCH] = types.SimpleNamespace(
+        ws=types.SimpleNamespace(closed=False), closed=False, admin=False)
+    state.devices[PHONE] = types.SimpleNamespace(
+        ws=types.SimpleNamespace(closed=False), closed=False, admin=True)
+    await relay._handle_pairing_admin_frame(
+        state, WATCH, {"type": "pairing.approve", "device_id": "watch-applicant-7"})
+    assert state.pairing_approvals == {}
+    assert state.pairing_requests == {}

@@ -1166,8 +1166,18 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
     approve: Anfrage (falls vorhanden) verbrauchen + Freigabe (TTL 10 min,
     einmalig) je device_id anlegen — der NÄCHSTE Handshake dieses Geräts
     enrollt. deny: Anfrage räumen (kein stiller Anschluss; Admin sieht nichts
-    mehr). Rechts-Norm: NUR der ADMIN-Slot verwaltet (PH5-T7); ein Non-Admin-
-    Gerät (falls je keins) wird abgewiesen — fail-closed.
+    mehr). Rechts-Norm: NUR der ADMIN-Slot verwaltet (PH5-T7) — fail-closed,
+    SOLANGE ein Admin-Slot lebt. OHNE JEDEN lebenden Admin-Slot übt der letzte
+    lebende Slot bewusst NOTVERWALTUNG aus (Anti-Deadlock-Pfad: sonst bliebe
+    das Tor ohne Admin für immer zugesperrt — Approve/Deny wären beide tot und
+    KEIN Slot könnte wieder freigeben; Parität: _pairing_request_emit fragt in
+    genau dieser Situation ebenfalls jeden lebenden Slot [1045–1050:
+    „sonst verstummte das Tor"]). Der bewusste Fallback gilt dem W30-Uhr-Bein
+    unverändert: ein Uhr-Slot verwaltet NUR temporär, bis wieder ein Admin
+    lebt (z. B. Admin-Re-Connect); mit lebendem Admin wird er abgewiesen.
+    Siehe auch device_revoke (1933–1934): dort ist der Fallback bewusst ABSENT
+    (Fremd-Entfernen NUR Admin) — die Notverwaltung beschränkt sich auf die
+    Tor-verwaltung approve/deny.
 
     Lock-Verband (W30-W12, Jäger F2): die GESAMTE Tor-Map-Mutation läuft unter
     devices_lock — dieselben Dicts mutiert device_revoke (Räumung der Anfrage-
@@ -1180,8 +1190,8 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
     außerhalb (await-Punkt — _pairing_request_emit hält den Lock selbst kurz
     für den Slot-Sammelschuss). Lock-Reihenfolge/Deadlock-Rückführung
     (W30-W12-Gegenlese): devices_lock wird hier ALLEIN gehalten — im kritischen
-    Abschnitt wird KEIN zweiter Lock erworben und das Kritischen Abschnitt
-    ruft keine Funktion, die wieder devices_lock nimmt; der einzige Aufrufer
+    Abschnitt wird KEIN zweiter Lock erworben und der Abschnitt ruft keine
+    Funktion, die wieder devices_lock nimmt; der einzige Aufrufer
     (_on_phone_message via _guard_phone_frame) hält keinen Lock. Keine
     zirkuläre Warte-Beziehung möglich."""
     async with (state.devices_lock or _NoAsyncLock()):
@@ -1190,6 +1200,9 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
             logger.warning("pairing-Frame von unbekanntem Slot %s — verworfen",
                            _mask_id(sender_device_id))
             return
+        # Admin-Fallback bewusst (kein fail-open bei vorhandener Verwaltung):
+        # NUR wenn KEIN lebender Slot admin ist, verwaltet der letzte lebende
+        # Slot temporär (Anti-Deadlock — siehe KDoc; Parität _pairing_request_emit).
         is_admin = bool(slot.admin) or not any(
             other.admin for other in state.devices.values())
         if not is_admin:
