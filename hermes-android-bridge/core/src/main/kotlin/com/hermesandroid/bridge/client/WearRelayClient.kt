@@ -441,7 +441,6 @@ class WearRelayClient(
     private var roundPlan: WearRelayPlan? = null
 
     private fun planDeviceId(): String = roundPlan?.deviceId ?: ""
-    private fun planAgentUrl(): String? = roundPlan?.let { WearRelayUrlRules.build(it.relayUrl) }?.httpBase
 
     // ── relay.state (Agenten-Lage) ───────────────────────────────────────────
 
@@ -516,8 +515,7 @@ class WearRelayClient(
             logSink("identity fehlt (fail-closed) — kein handshake")
             return
         }
-        val base = planAgentUrl() ?: return
-        val agentKeyJson = wire.getJson("$base/key_get?agent_id=${
+        val agentKeyJson = wire.getJson("/key_get?agent_id=${
             URLEncoder.encode(agent, Charsets.UTF_8)
         }")
         when (val keys = AgentPrekeyPolicy.classify(agentKeyJson)) {
