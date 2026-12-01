@@ -1,0 +1,184 @@
+package com.hermesandroid.bridge.wearcontract
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * W30 M2-L: WearPairingRules-Validatoren (Design-SSOT §4/§11) — cfg-Felder,
+ * Modus-/Schritt-Konstanten, Detail-Allowlist und die [L5]-Guide-Caps.
+ */
+class WearPairingRulesTest {
+
+    private fun cfg(
+        relayUrl: String = "https://192.168.1.7:8443",
+        code: String? = "QUJDREVGRw==",
+        agentId: String = "agent-core",
+        alias: String = "Sirs Uhr",
+    ) = P2WPairConfig(P2WPairConfig.TYPE, relayUrl, code, agentId, alias)
+
+    // ── Validierung (PinVerifyRules-Form) ────────────────────────────────────
+
+    @Test
+    fun `gültige cfg — mit und ohne code`() {
+        val ok = WearPairingRules.validate(cfg())
+        assertTrue(ok.ok)
+        assertEquals(WearPairingRules.REASON_OK, ok.reason)
+
+        val ohne = WearPairingRules.validate(cfg(code = null))
+        assertTrue(ohne.ok)  // null = Handy hält keines — legal, Uhr bricht dann ehrlich ab
+    }
+
+    @Test
+    fun `blank relay url verworfen`() {
+        val check = WearPairingRules.validate(cfg(relayUrl = ""))
+        assertFalse(check.ok)
+        assertEquals(WearPairingRules.REASON_RELAY_URL_BLANK, check.reason)
+
+        val ws = WearPairingRules.validate(cfg(relayUrl = "ws://10.0.2.2:8792"))
+        assertTrue(ws.ok)  // Drill-Welt ws:// ist legal — nur non-blank ist Vertragsform
+    }
+
+    @Test
+    fun `code nicht base64 verworfen`() {
+        val check = WearPairingRules.validate(cfg(code = "!!!nicht-b64!!!"))
+        assertFalse(check.ok)
+        assertEquals(WearPairingRules.REASON_CODE_NOT_BASE64, check.reason)
+
+        val blank = WearPairingRules.validate(cfg(code = ""))
+        assertFalse(blank.ok)  // blank = NICHT null = kaputter Transfer
+        assertEquals(WearPairingRules.REASON_CODE_NOT_BASE64, blank.reason)
+    }
+
+    @Test
+    fun `blank agentId und blank alias verworfen`() {
+        assertEquals(WearPairingRules.REASON_AGENT_ID_BLANK, WearPairingRules.validate(cfg(agentId = "")).reason)
+        assertEquals(WearPairingRules.REASON_ALIAS_BLANK, WearPairingRules.validate(cfg(alias = "")).reason)
+    }
+
+    @Test
+    fun `base64-Norm ist RFC 4648 standard (pin-parität)`() {
+        assertTrue(WearPairingRules.isBase64("aGFzaA=="))
+        assertTrue(WearPairingRules.isBase64("QUJD"))
+        assertFalse(WearPairingRules.isBase64(null))
+        assertFalse(WearPairingRules.isBase64("a_gf"))
+        val raw = byteArrayOf(1, 2, 3, 200.toByte())
+        // Roundtrip: base64Of → isBase64 → decode identisch (Norm-Verband).
+        val encoded = WearPairingRules.base64Of(raw)
+        assertTrue(java.util.Arrays.equals(raw, java.util.Base64.getDecoder().decode(encoded)))
+    }
+
+    // ── Modus + Schritte ─────────────────────────────────────────────────────
+
+    @Test
+    fun `mode-konstanten nur own und mirror`() {
+        assertTrue(WearPairingRules.isValidMode(P2WMode.MODE_OWN))
+        assertTrue(WearPairingRules.isValidMode(P2WMode.MODE_MIRROR))
+        assertFalse(WearPairingRules.isValidMode("own2"))
+        assertFalse(WearPairingRules.isValidMode(""))
+        assertEquals("mirror", P2WMode.MODE_MIRROR)
+        assertEquals("own", P2WMode.MODE_OWN)
+    }
+
+    @Test
+    fun `exakt 7 schrittkonstanten, alle zustellbar`() {
+        assertEquals(
+            listOf(
+                "cfg_received", "cfg_invalid", "keys_generated",
+                "connect_try", "connect_denied", "enrolled", "session_active",
+            ),
+            WearPairingRules.ALL_STEPS,
+        )
+        for (step in WearPairingRules.ALL_STEPS) {
+            assertTrue(WearPairingRules.isValidStep(step))
+        }
+        assertFalse(WearPairingRules.isValidStep("cfg_received2"))
+        assertFalse(WearPairingRules.isValidStep(""))
+    }
+
+    @Test
+    fun `detail-allowlist ist exakt die X-Bridge-Error-Familie`() {
+        assertTrue(WearPairingRules.isValidDetail(null))
+        for (detail in WearPairingRules.ALL_DETAILS) {
+            assertTrue(WearPairingRules.isValidDetail(detail))
+        }
+        assertEquals("code-in-use", WearPairingRules.DETAIL_CODE_IN_USE)
+        assertEquals("device-cap", WearPairingRules.DETAIL_DEVICE_CAP)
+        assertEquals("password-required", WearPairingRules.DETAIL_PASSWORD_REQUIRED)
+        assertEquals("password-invalid", WearPairingRules.DETAIL_PASSWORD_INVALID)
+        // NIE Schlüssel-/Code-Material als Detail:
+        assertFalse(WearPairingRules.isValidDetail("QUJDREVGRw=="))
+        assertFalse(WearPairingRules.isValidDetail("code=QUJD"))
+        assertFalse(WearPairingRules.isValidDetail(""))
+    }
+
+    // ── [L5] Guide-Welle-Caps ────────────────────────────────────────────────
+
+    @Test
+    fun `caps — ausserhalb der welle sendet die uhr keinen frame`() {
+        val caps = WearPairingRules.GuideWaveCaps()
+        assertFalse(caps.maySendStep(WearPairingRules.STEP_CFG_RECEIVED))
+        assertFalse(caps.maySendKeyPresent())
+        assertFalse(caps.waveActive)
+        caps.markStepSent(WearPairingRules.STEP_CFG_RECEIVED)
+        caps.markKeyPresentSent()
+        assertFalse(caps.maySendStep(WearPairingRules.STEP_CFG_RECEIVED))
+    }
+
+    @Test
+    fun `caps — je schritt max 1 je welle, welle offen bis endWave`() {
+        val caps = WearPairingRules.GuideWaveCaps()
+        caps.beginWave()
+        assertTrue(caps.waveActive)
+        assertTrue(caps.maySendStep(WearPairingRules.STEP_KEYS_GENERATED))
+        caps.markStepSent(WearPairingRules.STEP_KEYS_GENERATED)
+        // Wiederholung desselben Schritts = verboten (kein Frame-Spam):
+        assertFalse(caps.maySendStep(WearPairingRules.STEP_KEYS_GENERATED))
+        // ANDERE Schritte bleiben frei:
+        assertTrue(caps.maySendStep(WearPairingRules.STEP_CONNECT_TRY))
+        // Unbekannter Schritt niemals zustellbar:
+        assertFalse(caps.maySendStep("phantom_step"))
+    }
+
+    @Test
+    fun `caps — w2p_key_present max 1 je guide-welle`() {
+        val caps = WearPairingRules.GuideWaveCaps()
+        caps.beginWave()
+        assertTrue(caps.maySendKeyPresent())
+        caps.markKeyPresentSent()
+        assertFalse(caps.maySendKeyPresent())
+        // Neue Welle (Re-Provision [L2]) = freigeben:
+        caps.beginWave()
+        assertTrue(caps.maySendKeyPresent())
+    }
+
+    @Test
+    fun `caps — endWave räumt und sperrt sofort`() {
+        val caps = WearPairingRules.GuideWaveCaps()
+        caps.beginWave()
+        caps.markStepSent(WearPairingRules.STEP_ENROLLED)
+        caps.endWave()
+        assertFalse(caps.waveActive)
+        assertTrue(!caps.maySendStep(WearPairingRules.STEP_ENROLLED))
+        assertTrue(!caps.maySendKeyPresent())
+        // frische Welle startet ohne Alt-Zähler:
+        caps.beginWave()
+        assertTrue(caps.maySendStep(WearPairingRules.STEP_ENROLLED))
+    }
+
+    @Test
+    fun `caps — getrennte budgets je schritt (J4F1-parität, NIEMALS geteilt)`() {
+        val caps = WearPairingRules.GuideWaveCaps()
+        caps.beginWave()
+        // Alle 7 Schritte sind EIGENE Budgets — eine Sendung verdrängt kein anderes:
+        for (step in WearPairingRules.ALL_STEPS) {
+            assertTrue("step $step sollte frei sein", caps.maySendStep(step))
+            caps.markStepSent(step)
+        }
+        for (step in WearPairingRules.ALL_STEPS) {
+            assertFalse("step $step sollte verbraucht sein", caps.maySendStep(step))
+        }
+        assertTrue(caps.maySendKeyPresent()) // KeyPresent hat EIGENES Budget
+    }
+}

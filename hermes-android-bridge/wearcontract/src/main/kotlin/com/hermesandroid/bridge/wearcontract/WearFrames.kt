@@ -160,3 +160,84 @@ data class P2WOfflineHint(
         const val TYPE = "p2w_offline"
     }
 }
+
+// ── W30 M2-L: Uhr-Pairing „Eigenständig“ (Design-SSOT w30-m2-watch-pairing-design §4) ──
+//
+// ADDITIVE 4 Frames zu den 9 Bestands-Typen ([L8]) — Feldnamen verbindlich,
+// Gson-Konventionen (fehlende Felder = null/false, Diskriminator `type`).
+// [L1]: p2w_pair_cfg trägt KEIN Passwort-Feld — das W17.2-Kopplungs-Passwort
+// verlässt das Handy NIE (fail-closed Enroll nur über approve; ein gesetztes
+// PW-Tor antwortet der passwortlosen Uhr `password-required` [Detail-Kurzel]).
+
+/**
+ * Konfig-Transfer Handy→Uhr (§4, Guide-Schritt 2): Relay-Stand + Kopplungs-
+ * code (Base64 RFC 4648 — Norm wie P2WPinConfig.hashBase64) + Agent-Anker.
+ * `pairingCodeB64` ist das EINZIGE Geheimnis auf dem gerätekoppelten
+ * Wear-Link (§9: gleiche Vertrauensstufe wie der M1-PIN-Spiegel). null =
+ * Handy hält keines (fail: Uhr bricht mit cfg_invalid ab).
+ */
+data class P2WPairConfig(
+    val type: String = TYPE,
+    val relayUrl: String,
+    val pairingCodeB64: String?,
+    val agentId: String,
+    val alias: String,
+) {
+    companion object {
+        const val TYPE = "p2w_pair_cfg"
+    }
+}
+
+/**
+ * Modus-Umschalter Handy→Uhr (§6): MODE_OWN startet/stützt den Eigenständig-
+ * Betrieb (Guide-Konfig fließt nur in diesem Modus), MODE_MIRROR schließt
+ * den eigenen Relay-Bein sauber und kehrt zur Mitgelt-Spiegel-Sitzung
+ * zurück (Identity/Registry-Entry bleiben — Reconnect ohne Tor). Kein
+ * Auto-Wechsel bei Link-Verlust (D6) — bewusster Handy-Act.
+ */
+data class P2WMode(
+    val type: String = TYPE,
+    val mode: String,
+) {
+    companion object {
+        const val TYPE = "p2w_mode"
+        const val MODE_MIRROR = "mirror"
+        const val MODE_OWN = "own"
+    }
+}
+
+/**
+ * Schlüssel-Vorlage Uhr→Handy (§4, Guide-Schritt 4): Uhren-EIGENE UUID
+ * (auf der Uhr erzeugt, Vault-Spiegel-Norm — NICHT vom Handy vorgegeben)
+ * + HEX-Pubs in der /key_publish-Norm. NUR pubs — private Keys verlassen
+ * die Uhr nie (IdentityStore-Verband). Das Handy leitet den Uhr-Fingerprint
+ * selbst ab (fingerprintOfPub) und hält [deviceId] nur im Guide-Speicher (D8).
+ */
+data class W2PKeyPresent(
+    val type: String = TYPE,
+    val deviceId: String,
+    val ikPubHex: String,
+    val spkPubHex: String,
+) {
+    companion object {
+        const val TYPE = "w2p_key_present"
+    }
+}
+
+/**
+ * Fortschritt/Ergebnis Uhr→Handy (§4): ein Schritt-Kurzel je Guide-Station
+ * (Konstanten in [WearPairingRules.STEP_*]); ok=false mit [detail] = struktu-
+ * rierte Relay-Fehl-Kurzel aus der X-Bridge-Error-Familie (Allowlist in
+ * [WearPairingRules.isValidDetail]) — NIE Schlüssel-/Code-Werte im Frame.
+ * Rate/Cap [L5]: je Schritt max. 1 je Guide-Welle ([WearPairingRules.GuideWaveCaps]).
+ */
+data class W2PPairEvent(
+    val type: String = TYPE,
+    val step: String,
+    val ok: Boolean,
+    val detail: String? = null,
+) {
+    companion object {
+        const val TYPE = "w2p_pair_event"
+    }
+}
