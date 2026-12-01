@@ -15,6 +15,12 @@ import org.junit.Test
  * goal-Fallback bei leerer summary, Status-Wort-Ressourcen der 3
  * Protokoll-Stufen (Unbekanntes = Roh-Wert), Name-Fallback id → display_name,
  * Prefs-Schlüßel + Default beides AN und der 6-Frame-Toleranz-Verband.
+ *
+ * W30 M2 S4 (Test-Umzug an Subjekte gekoppelt [K3]): die 9 Parser-/Konstanten-
+ * Tests folgen dem Umzugs-Subjekt nach :core; die 3 Label-Tests
+ * (statusRes → R.string, RRule-Spiegel) bleiben beim Label-Subjekt in :app
+ * (client/AgentDoneNotifyLabelRulesTest.kt) — KEIN Test dupliziert, keine
+ * Assertion bearbeitet.
  */
 class AgentDoneNotifyRulesTest {
 
@@ -78,30 +84,6 @@ class AgentDoneNotifyRulesTest {
         assertNull(AgentDoneNotifyRules.parseSubagentDone(subagentDone(childSessionId = null, childStatus = null)))
     }
 
-    // ── Status-Worte (Protokoll → Ressourcen ×3) ──────────────────────────────
-
-    @Test
-    fun contractStatusesMapToResources() {
-        assertEquals(RRule.cron_sub_status_completed, AgentDoneNotifyRules.statusRes("completed"))
-        assertEquals(RRule.cron_sub_status_interrupted, AgentDoneNotifyRules.statusRes("interrupted"))
-        assertEquals(RRule.cron_sub_status_failed, AgentDoneNotifyRules.statusRes("failed"))
-    }
-
-    @Test
-    fun caseAndWhitespaceDoNotBreakTheMapping() {
-        assertEquals(RRule.cron_sub_status_completed, AgentDoneNotifyRules.statusRes("COMPLETED"))
-        assertEquals(RRule.cron_sub_status_failed, AgentDoneNotifyRules.statusRes("  failed "))
-    }
-
-    @Test
-    fun unknownStatusStaysRaw() {
-        // Unbekanntes/Leeres → null: die Notif zeigt den Roh-Wert statt einer
-        // erfundenen Übersetzung (ehrlich fail-soft).
-        assertNull(AgentDoneNotifyRules.statusRes("aborted"))
-        assertNull(AgentDoneNotifyRules.statusRes(""))
-        assertNull(AgentDoneNotifyRules.statusRes(null))
-    }
-
     // ── parseIdleTransition ───────────────────────────────────────────────────
 
     private fun idle(
@@ -160,11 +142,4 @@ class AgentDoneNotifyRulesTest {
         assertEquals("kort", AgentDoneNotifyRules.clipBody("  kort  "))
         assertEquals(120, AgentDoneNotifyRules.BODY_MAX_CHARS)
     }
-}
-
-/** Test-eigene Konstanten-Spiegel (R.string-IDs sind plain Ints, W15c). */
-object RRule {
-    val cron_sub_status_completed = com.hermesandroid.bridge.R.string.cron_sub_status_completed
-    val cron_sub_status_interrupted = com.hermesandroid.bridge.R.string.cron_sub_status_interrupted
-    val cron_sub_status_failed = com.hermesandroid.bridge.R.string.cron_sub_status_failed
 }

@@ -1,7 +1,6 @@
 package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
-import com.hermesandroid.bridge.R
 
 /**
  * W23-11-App (Arbeits-Brief; Frame-Verträge
@@ -31,6 +30,12 @@ import com.hermesandroid.bridge.R
  * Generik: display_name/Status-Texte kommen aus den Frames, KEIN
  * hartkodierter Name; die Status-Worte laufen über Ressourcen (×3), Unbekanntes
  * bleibt ehrlich als Roh-Wert.
+ *
+ * W30 M2 S4 (4. Ausnahme [K1], Label-Schere analog S3): die Label-Logik
+ * [statusRes] (R.string des Cron-Sub-Status-Verbands) bleibt :app — als
+ * SAME-PACKAGE-Extension in client/AgentDoneNotifyLabelRules.kt; die
+ * Call-Site-Syntax (AgentDoneNotifyRules.statusRes(...)) bleibt identisch.
+ * Diese Datei ist der :core-Parser-Verband (fail-soft, OHNE R).
  */
 object AgentDoneNotifyRules {
 
@@ -114,18 +119,6 @@ object AgentDoneNotifyRules {
             displayName = displayName,
             workingStartedAt = longOf(json, "working_started_at"),
         )
-    }
-
-    /**
-     * Status-Wort der Sub-Stufen — Protokoll-Strings des Vertrags in
-     * Ressourcen (×3); Unbekanntes/Leeres → null (die Stufe bleibt ehrlich
-     * als Roh-Wert der Stufe stehen statt erfundener Übersetzung).
-     */
-    fun statusRes(childStatus: String?): Int? = when (childStatus?.trim()?.lowercase(java.util.Locale.ROOT)) {
-        "completed" -> R.string.cron_sub_status_completed
-        "interrupted" -> R.string.cron_sub_status_interrupted
-        "failed" -> R.string.cron_sub_status_failed
-        else -> null
     }
 
     /** Notif-Text-Cap (Anzeige-Verband, Parität dem Chat-Notif-Bestand). */
