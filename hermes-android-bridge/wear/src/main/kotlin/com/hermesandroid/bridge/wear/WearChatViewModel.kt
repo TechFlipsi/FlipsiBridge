@@ -24,6 +24,7 @@ import com.hermesandroid.bridge.wearcontract.WearTransport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 
 /**
  * W30 M1 (Lane W): Zustand der Uhr-Chat-Sitzung (Brief Punkt 2) — die Uhr ist
@@ -193,24 +194,32 @@ class WearChatViewModel(
             }
 
             override fun onAgentReply(text: String, msgId: String?, ts: Long) {
-                val before = _msgs.value
-                _msgs.value = WearOwnChatStore.appendAgentReply(before, text, msgId, ts)
-                announceIncoming(before, _msgs.value)
+                // CAS-Sync (Jäger4 F4): relay-Thread × Send-/UI-Fäden — der
+                // read-modify-write-Zyklus verliert sonst Concurrent-Appends
+                // (sendText-Bubble zwischen Read und Write verschwindet).
+                var before: List<ChatMsgInfo> = emptyList()
+                val after = _msgs.updateAndGet {
+                    before = it
+                    WearOwnChatStore.appendAgentReply(it, text, msgId, ts)
+                }
+                announceIncoming(before, after)
             }
 
             override fun onChatHistory(entries: List<ChatBackfillRules.BackfillEntry>) {
                 // B6-Ingest → In-Memory (D3; Cap/Sortierung über den Store).
-                _msgs.value = WearOwnChatStore.mergeBackfill(
-                    _msgs.value,
-                    entries.map {
-                        WearOwnChatStore.ChatHistoryEntry(it.msgId, it.text, it.fromAgent, it.ts)
-                    },
-                    clock(),
-                )
+                _msgs.updateAndGet { current ->
+                    WearOwnChatStore.mergeBackfill(
+                        current,
+                        entries.map {
+                            WearOwnChatStore.ChatHistoryEntry(it.msgId, it.text, it.fromAgent, it.ts)
+                        },
+                        clock(),
+                    )
+                }
             }
 
             override fun onOwnSent(msgId: String, ok: Boolean) {
-                _msgs.value = WearOwnChatStore.markOwnSent(_msgs.value, msgId, ok)
+                _msgs.updateAndGet { WearOwnChatStore.markOwnSent(it, msgId, ok) }
             }
 
             override fun onSpoolChanged(pendingCount: Int, droppedTotal: Int) {
@@ -225,6 +234,15 @@ class WearChatViewModel(
                 // Quellen-Verband (frischer Snapshot beim M1-Connect).
                 _msgs.value = emptyList()
                 _snapshotSeen.value = false
+                // Spiegel-Bytes/Warte-Welt ebenfalls räumen (Jäger4 F10, §6-
+                // Doktrin: keine halb geräumten Artefakte — Parität zu
+                // handleConnection(false), der frische M1-Snapshot liefert neu).
+                synchronized(bytesLock) {
+                    voiceBytes.clear()
+                    pendingPlayId = null
+                }
+                _voiceWaiting.value = emptySet()
+                _voiceReady.value = emptySet()
             }
         }
         val created = WearOwnChatBridge(
@@ -336,11 +354,16 @@ class WearChatViewModel(
                 pruneVoiceCache(_msgs.value)
             }
             is P2WChatDelta -> {
-                val before = _msgs.value
-                _msgs.value = WearChatStoreRules.applyDelta(before, frame)
+                // CAS-Sync (Jäger4 F4-Familie): Delta-Spiegel vs. Eigen-Bein-
+                // Appends über Fäden — kein Stale-Stand schreibt zurück.
+                var before: List<ChatMsgInfo> = emptyList()
+                val after = _msgs.updateAndGet {
+                    before = it
+                    WearChatStoreRules.applyDelta(it, frame)
+                }
                 _agent.value = frame.agent
                 _offlineHint.value = false
-                announceIncoming(before, _msgs.value)
+                announceIncoming(before, after)
                 pruneVoiceCache(_msgs.value)
             }
             is P2WVoiceReady -> handleVoiceReady(frame)
@@ -419,20 +442,20 @@ class WearChatViewModel(
             // Quellen); REFUSED → ehrliche failed-Bubble statt Spiegel-Lüge.
             val outcome = bridge.sendOwnText(trimmed)
             if (outcome != null) {
-                _msgs.value = WearOwnChatStore.appendOwnBubble(
-                    _msgs.value, outcome.msgId, trimmed, clock(),
-                )
+                // CAS-Sync (Jäger4 F4): UI-Faden schreibt, Relay-Fäden lesen
+                // und fügen hinzu — kein Lost-Update über die Bubble-Welt.
+                _msgs.updateAndGet { WearOwnChatStore.appendOwnBubble(it, outcome.msgId, trimmed, clock()) }
                 if (outcome.result == WearRelaySendResult.REFUSED) {
-                    _msgs.value = WearOwnChatStore.markOwnSent(
-                        _msgs.value, outcome.msgId, ok = false,
-                    )
+                    _msgs.updateAndGet { WearOwnChatStore.markOwnSent(it, outcome.msgId, ok = false) }
                 }
                 return
             }
         }
         runCatching { transport.sendFrame(WearFrameCodec.encodeTextSend(nextClientMsgId(), trimmed)) }
             .onFailure { e ->
-                Log.w(TAG, "sendText-Verlust (sendFrame): ${e.javaClass.simpleName}: ${e.message?.take(80)}")
+                // [L4]-Redaktion (Jäger1 F6-Verband): NUR die Kurzel — die
+                // e.message-Fassade kann künftigen Transport-Inhalt tragen.
+                Log.w(TAG, "sendText-Verlust (sendFrame): ${e.javaClass.simpleName}")
             }
     }
 
@@ -491,9 +514,15 @@ class WearChatViewModel(
         }
         if (newIncoming.isEmpty()) return
         onIncomingVibrate()
+        // §6 (Jäger4 F11): der ReadUp gehört dem M1-SPIEGEL — im Eigen-Modus
+        // KEIN Spiegel-Frame (Handy kennt die own-leg msg_id nicht); die lokale
+        // Gelesen-Welt bleibt, die Vibration bleibt (Uhr-lokale Welt).
+        val mirrorReadUp = ownBridge?.active != true
         var current = after
         for (msg in newIncoming) {
-            transport.sendFrame(WearFrameCodec.encodeReadUp(msg.serverMsgId))
+            if (mirrorReadUp) {
+                transport.sendFrame(WearFrameCodec.encodeReadUp(msg.serverMsgId))
+            }
             current = WearChatStoreRules.applyReadUp(current, msg.serverMsgId)
         }
         if (current !== after) {

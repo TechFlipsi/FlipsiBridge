@@ -201,6 +201,11 @@ class TcpClientTransport(
      * (true je Connect-Erfolg, false je Session-Ende einer lebenden Session).
      */
     private fun connectAndRead(assembler: TcpFrameCodec.FrameAssembler): Boolean {
+        // Assembler-Reset JE Runde (Jäger3 F4): ein Strom-Bruch mid-frame darf
+        // den Teil-Frame nicht in die NÄCHSTE Verbindung verkleben — die KDoc
+        // des Assemblers verlangt nach einem Bruch erst [reset], die Maschine
+        // leistet den Verband JE Verbindung (sonst heilt der Loop NIE).
+        assembler.reset()
         try {
             val s = Socket()
             s.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)

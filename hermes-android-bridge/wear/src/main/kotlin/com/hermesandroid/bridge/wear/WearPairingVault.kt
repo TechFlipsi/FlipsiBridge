@@ -7,7 +7,8 @@ import java.util.UUID
 /**
  * W30 M2-L ([L9] Design §9): Datei-Vault auf der Uhr — exakt das Handy-Muster
  * (PairingManager VAULT_DIR/VAULT_FILE-Ketten): getDir("vault", MODE_PRIVATE),
- * Einzel-Dateien, delete+writeText. Verband siehe [WearPairingVaultInterface].
+ * Einzel-Dateien, atomarer tmp+rename-Tausch (Welle 12: kein delete-erste-
+ * Fenster mehr). Verband siehe [WearPairingVaultInterface].
  *
  * Identity-Zeile JSON über [WireJson] (selber Spiegel wie die Frames —
  * Gson-kompatibel, kein neuer Draht). KEINE Prefs-Verbindungen ([L9]).
@@ -35,9 +36,16 @@ class WearPairingFileVault(context: Context) : WearPairingVault {
 
     private fun writeText(name: String, value: String): Boolean = runCatching {
         val f = file(name)
+        // Atomarer Tausch (Jäger3 F5/Jäger4 F13): tmp-Datei VOLL schreiben,
+        // dann rename — schlägt der Schreibweg fehl (ENOSPC am Uhren-Flash,
+        // Prozess-Tod), weil der alte Stand vorher weg ist, passiert das NICHT
+        // mehr: der gute Stand bleibt. POSIX rename ersetzt atomar (Linux/
+        // Android); der Delete-Fallback greift NUR nach einem rename-Fehlschlag.
+        val tmp = file("$name.tmp")
+        tmp.writeText(value)
+        if (tmp.renameTo(f)) return@runCatching true
         f.delete()
-        f.writeText(value)
-        true
+        tmp.renameTo(f)
     }.getOrDefault(false)
 
     override fun savePairConfig(relayUrl: String, pairingCodeB64: String) {
@@ -49,6 +57,8 @@ class WearPairingFileVault(context: Context) : WearPairingVault {
 
     override fun savedPairingCodeB64(): String? = readText(PAIR_CODE_FILE)
 
+    /** Erst-Lese-RM-Raum gesichert (Jäger4 F5-Nachbar): kein Doppel-UUID-Verband. */
+    @Synchronized
     override fun deviceId(): String {
         val stored = readText(DEVICE_FILE)
         if (!stored.isNullOrBlank()) return stored

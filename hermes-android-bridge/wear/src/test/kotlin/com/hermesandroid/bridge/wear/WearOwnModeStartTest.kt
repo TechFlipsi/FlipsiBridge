@@ -193,4 +193,39 @@ class WearOwnModeStartTest {
         )
         assertTrue("warteschiene leer → kein phase", !awaitTrue(300) { vm0.ownStatus.value != null })
     }
+
+    // ── Welle 12 (Jäger4 F11): ReadUp-Eigen-Modus-Guard ─────────────────────
+
+    /** p2w_chat_delta mit EINER eingehenden Agent-Bubble (Spiegel-Schiene). */
+    private fun deltaJson(): String = "{\"type\":\"p2w_chat_delta\"," +
+        "\"agent\":{\"working\":false,\"label\":null}," +
+        "\"add\":[{\"serverMsgId\":\"m-delta-1\",\"fromUser\":false,\"ts\":42," +
+        "\"text\":\"agent sagt hallo\",\"state\":\"\",\"voice\":null}]," +
+        "\"upd\":[]}"
+
+    @Test
+    fun `spiegel-modus agent-antwort löst den readup zum handy aus (kontrolle)`() {
+        val vm0 = buildVm()
+        vm = vm0
+        vm0.handleFrame(deltaJson())
+        assertTrue(
+            "spiegel-welt meldet gelesen zum handy",
+            awaitTrue { transport.frames.any { it.contains("w2p_read_up") } },
+        )
+    }
+
+    @Test
+    fun `eigen-modus agent-antwort löst KEINEN spiegel-readup aus (S6-Verband)`() {
+        val vm0 = buildVm()
+        vm = vm0
+        vm0.handleFrame(cfgJson())
+        vm0.handleFrame(modeOwnJson())
+        assertTrue("eigen-bein läuft", awaitTrue { vm0.ownStatus.value != null })
+        vm0.handleFrame(deltaJson()) // Spiegel-Delta im Eigen-Modus
+        // Vibration bleibt (Uhr-lokal) — aber der Draht trägt KEIN w2p_read_up:
+        assertTrue(
+            "kein spiegel-read-up-frame im eigen-modus",
+            awaitTrue(500) { transport.frames.none { it.contains("w2p_read_up") } },
+        )
+    }
 }

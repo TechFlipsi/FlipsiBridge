@@ -313,4 +313,83 @@ class TcpClientTransportTest {
         }
         transport.stop()
     }
+
+    // ── Welle 12 (Jäger3 F4): FrameAssembler-Reset je Runde ─────────────────
+
+    /**
+     * Strom-Bruch MID-FRAME (Handy-Neustart während eines Frames): der
+     * Teil-Frame darf die NÄCHSTE Runde NICHT vergiften — der Assembler
+     * kehrt je frischer Verbindung wieder in den Grundzustand zurück
+     * (TcpFrameCodec-KDoc: nach Format-Bruch erst [reset], dann füttern —
+     * die Maschine setzt ihn JE Runde selbst, sonst scheitert jede weitere
+     * Runde ehrlich-still an `ID_LENGTH_INVALID`/Cap und heilt nie).
+     */
+    @Test
+    fun `framerueckstand nach strom-bruch vergiftet die nächste runde nicht (assembler-reset)`() {
+        val serverThread = Thread {
+            // Runde 1: HALBER Frame — Strom stirbt mid-frame:
+            val s1 = server.accept()
+            val torn = TcpFrameCodec.encode(
+                "frame",
+                "{\"type\":\"p2w_offline\",\"reason\":\"abgerissen\"}".toByteArray(Charsets.UTF_8),
+            )
+            s1.getOutputStream().apply {
+                write(torn.copyOfRange(0, torn.size / 2))
+                flush()
+            }
+            try {
+                Thread.sleep(250)
+            } catch (_: InterruptedException) {
+            }
+            runCatching { s1.close() }
+            // Runde 2: SAUBERER Frame — ohne Reset wäre der Rest im Puffer
+            // verklebt (Länge falsch) → catch → Runde false → nie Zustellung:
+            server.soTimeout = 8_000
+            val s2 = server.accept()
+            val clean = TcpFrameCodec.encode(
+                "frame",
+                "{\"type\":\"p2w_offline\",\"reason\":\"frische-runde\"}".toByteArray(Charsets.UTF_8),
+            )
+            s2.getOutputStream().apply {
+                write(clean)
+                flush()
+            }
+            try {
+                Thread.sleep(500)
+            } catch (_: InterruptedException) {
+            }
+            runCatching { s2.close() }
+        }
+        serverThread.isDaemon = true
+        serverThread.start()
+
+        val jsonFrames = ArrayList<String>()
+        val frameSeen = CountDownLatch(1)
+        val connectedTwice = CountDownLatch(2)
+        var ups = 0
+        val transport = TcpClientTransport("127.0.0.1", server.localPort, drillOn = true)
+        transport.onFile = { _, _ -> }
+        transport.onConnectionChanged = { up ->
+            if (up) {
+                ups++
+                connectedTwice.countDown()
+            }
+        }
+        transport.onFrame = { json ->
+            synchronized(jsonFrames) {
+                jsonFrames.add(json)
+                frameSeen.countDown()
+            }
+        }
+        transport.start()
+
+        assertTrue("zweite verbindung kam (auto-reconnect)", connectedTwice.await(15, TimeUnit.SECONDS))
+        assertTrue(
+            "sauberer frame der runde 2 kam durch (kein vergifteter assembler)",
+            frameSeen.await(8, TimeUnit.SECONDS),
+        )
+        assertEquals("genau EIN frame — kein Müll-Frameschatten", 1, jsonFrames.size)
+        assertTrue("frische runde war der inhalt", jsonFrames.single().contains("frische-runde"))
+        transport.stop()
+    }
 }
