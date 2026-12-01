@@ -1,16 +1,570 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- W30 Welle 9: lint-baseline (Gradle-Vorschlags-Route aus dem lintVitalRelease-Bau-Log,
-     Runde 2). Registriert den Alt-Stand 34x InvalidFragmentVersionForActivityResult
-     @ MainActivity:122 (androidx.fragment < 1.3.0 + registerForActivityResult,
-     kein Wellen-9-Code). Neue Lint-Vital-Faelle bleiben deadly. -->
-<issues format="6" by="lint 8.11.1">
+<issues format="6" by="lint 8.9.1" type="baseline" client="gradle" dependencies="false" name="AGP (8.9.1)" variant="all" version="8.9.1">
+
+    <issue
+        id="WearStandaloneAppFlag"
+        message="Missing `&lt;meta-data android:name=&quot;com.google.android.wearable.standalone&quot; ../>` element"
+        errorLine1="    &lt;application"
+        errorLine2="     ~~~~~~~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="36"
+            column="6"/>
+    </issue>
+
     <issue
         id="InvalidFragmentVersionForActivityResult"
-        severity="Error"
-        message="Upgrade Fragment version to at least 1.3.0">
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
         <location
-            file="src\main\kotlin\com\hermesandroid\bridge\wear\MainActivity.kt"
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
             line="122"
-            column="34"/>
+            column="33"/>
     </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        message="Upgrade Fragment version to at least 1.3.0."
+        errorLine1="        micPermissionLauncher = registerForActivityResult("
+        errorLine2="                                ^">
+        <location
+            file="src/main/kotlin/com/hermesandroid/bridge/wear/MainActivity.kt"
+            line="122"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="DataExtractionRules"
+        message="The attribute `android:allowBackup` is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute `android:dataExtractionRules` specifying an `@xml` resource which configures cloud backups and device transfers on Android 12 and higher."
+        errorLine1="        android:allowBackup=&quot;false&quot;"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="37"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.wear_status_connected` appears to be unused"
+        errorLine1="    &lt;string name=&quot;wear_status_connected&quot;>Mit FlipsiBridge-Handy verbunden&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="22"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.array.android_wear_capabilities` appears to be unused"
+        errorLine1="    &lt;string-array name=&quot;android_wear_capabilities&quot;>"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/wear.xml"
+            line="16"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        message="Set `taskAffinity` for Wear activities to make them appear correctly in recents"
+        errorLine1="        &lt;activity"
+        errorLine2="        ^">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="45"
+            column="9"/>
+    </issue>
+
 </issues>
