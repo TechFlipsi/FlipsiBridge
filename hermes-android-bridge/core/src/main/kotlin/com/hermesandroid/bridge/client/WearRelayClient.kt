@@ -156,6 +156,13 @@ class WearRelayClient(
         /** Wartezeit auf den relay.state-Hallo je Connect (ms). */
         const val HELLO_TIMEOUT_MS = 6_000L
 
+        /**
+         * Frist eines ausstehenden hello (ms) — verlorener hello_ack (POST
+         * ok, Antwort unterwegs tot) räumt [pendingHello] in [tickDues] ab
+         * statt den Agenten dauerhaft zu sperren (H-3 Welle 12).
+         */
+        const val PENDING_HELLO_STALE_MS = 15_000L
+
         /** J5-Nachstellung: max geparkte chat.event.enc vor dem hello_ack. */
         const val J5_CACHE_MAX = 4
 
@@ -172,7 +179,8 @@ class WearRelayClient(
         const val FRAME_CHAT_BACKFILL_ENC = "chat.backfill.enc"
     }
 
-    private class PendingHello(val agentId: String, val peer: PhoneCryptoPeer)
+    /** Hello-Verbindungen in Flugbahn: Agent + Peer + GEBURTSZEIT (H-3-Frist). */
+    private class PendingHello(val agentId: String, val peer: PhoneCryptoPeer, val bornAt: Long)
 
     private class AgentPresence(val agentId: String, val online: Boolean, val sessionActiveOwn: Boolean)
 
@@ -189,7 +197,7 @@ class WearRelayClient(
     /** Verifizierte E2E-Sessions (agentId → Peer), Heap-only. */
     private val peers = LinkedHashMap<String, PhoneCryptoPeer>()
 
-    /** Hello-Runden in Flugbahn (session_id → Agent+Peer). */
+    /** Hello-Runden in Flugbahn (session_id → Agent+Peer+Geburtszeit). */
     private val pendingHello = LinkedHashMap<String, PendingHello>()
 
     /** Agenten-Lage aus relay.state (Empfangs-Reihenfolge stabil). */
@@ -460,8 +468,11 @@ class WearRelayClient(
             agentPresence.clear()
             agentPresence.putAll(fresh)
             if (changedSet || reconcileSessions) {
-                // Budgets je Frisch-Runde neu (ehrliche Verfügbarkeit).
+                // Budgets je Frisch-Runde neu (ehrliche Verfügbarkeit) —
+                // H-3: JEDES Budget der Maschine, helloAckFailures inklusive
+                // (Policy-KDoc „Neu-Handshake-Versuche je Connect-Zyklus").
                 prekeyFailures.clear()
+                helloAckFailures.clear()
                 nextHelloAt.clear()
             }
             if (reconcileSessions) {
@@ -532,7 +543,9 @@ class WearRelayClient(
                     keyGen = keyGen,
                 )
                 val hello = peer.makeHello(sessionId, chatId, deviceId = planDeviceId())
-                synchronized(stateLock) { pendingHello[sessionId] = PendingHello(agent, peer) }
+                synchronized(stateLock) {
+                    pendingHello[sessionId] = PendingHello(agent, peer, clockNow())
+                }
                 val code = wire.postJson("/crypto_hello", hello.toString())
                 if (code in 200..299) {
                     logSink("crypto_hello gesendet: sid=${sessionId.take(8)} agent=${agent.take(16)}")
@@ -567,6 +580,42 @@ class WearRelayClient(
         if (stopped || wire.isClosed()) return
         for (agent in currentOnlineAgents()) {
             if (needsHello(agent)) startHandshake(agent)
+        }
+        sweepStalePendingHellos()
+    }
+
+    /**
+     * H-3 (Welle 12): Lost-ack-Räumen — ein [PendingHello] ohne eingehenden
+     * hello_ack verliert seine Tor-Wirkung nach [PENDING_HELLO_STALE_MS]; der
+     * Fail zählt Ehrlich in [helloAckFailures] (Policy-Parität: Retry 1–2,
+     * danach ehrliches Warten bis zur FRISCHEN Runde mit Budget-Reset).
+     */
+    private fun sweepStalePendingHellos() {
+        val staleAgents = synchronized(stateLock) {
+            val now = clockNow()
+            val out = ArrayList<String>()
+            val it = pendingHello.entries.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                if (now - e.value.bornAt >= PENDING_HELLO_STALE_MS) {
+                    out.add(e.value.agentId)
+                    it.remove()
+                }
+            }
+            out
+        }
+        if (staleAgents.isEmpty()) return
+        for (agent in staleAgents) {
+            val fails = synchronized(stateLock) {
+                (helloAckFailures[agent] ?: 0) + 1
+            }.also { f -> synchronized(stateLock) { helloAckFailures[agent] = f } }
+            if (HelloAckFailurePolicy.shouldRetry(fails)) {
+                logSink("hello_ack frist-abgelaufen (agent=${agent.take(16)}) versuch=$fails — neu-handshake")
+                synchronized(stateLock) { nextHelloAt.remove(agent) }
+                startHandshake(agent)
+            } else {
+                logSink("hello_ack endgültig ausgeblieben (frist, agent=${agent.take(16)}) — wartet auf frische runde")
+            }
         }
     }
 

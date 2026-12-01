@@ -324,6 +324,77 @@ class WearRelaySequenceTest {
         assert(count >= 3)
     }
 
+    // ── H-3 (Welle 12): Lost-ack-Frist + Budget-Frisch-Runde ────────────────
+
+    private val h3Clock = java.util.concurrent.atomic.AtomicLong(1_000_000_000L)
+
+    /** Client am VIRTUELLEN Uhrwerk (Frist-Tests deterministisch). */
+    private fun startClientAtVirtualClock() {
+        repeat(4) {
+            wire.getResults.put(JsonObject().apply {
+                addProperty("agent_id", agentId)
+                addProperty("ik_pub", agent.ikPubHex)
+                addProperty("spk_pub", agent.spkPubHex)
+            })
+        }
+        wire.connectOutcomes.put(WearRelayConnectOutcome.Established)
+        client = WearRelayClient(
+            wire = wire,
+            host = host,
+            planProvider = { plan() },
+            identityProvider = { identity() },
+            clockNow = { h3Clock.get() },
+            sleeper = { ms -> sleeps.add(ms) },
+            logSink = { line -> logs.add(line) },
+        )
+        client.start()
+        wire.incoming.put(relayState(agentId).toString())
+    }
+
+    @Test
+    fun `h3 verlorener hello_ack — frist räumt pendingHello, budget zählt, frische runde entriegelt`() {
+        startClientAtVirtualClock()
+        val t0 = 1_000_000_000L
+        val stale = WearRelayClient.PENDING_HELLO_STALE_MS
+
+        // Handshake 1: POST ok, hello_ack kommt NIE → das Tor sperrt:
+        assertTrue(awaitTrue { wire.postRequestsTo("/crypto_hello").isNotEmpty() })
+        assertEquals("kein zweiter versuch am offenen tor (pendingHello)", 1,
+            wire.postRequestsTo("/crypto_hello").size)
+
+        // Frist 1/2 räumt Ehrlich: fail zählt + Neu-Handshake je sofort:
+        h3Clock.set(t0 + stale + 5)
+        assertTrue("retry über frist 1", awaitTrue { wire.postRequestsTo("/crypto_hello").size >= 2 })
+        h3Clock.set(t0 + 2 * stale + 10)
+        assertTrue("retry über frist 2", awaitTrue { wire.postRequestsTo("/crypto_hello").size >= 3 })
+
+        // Dritter Fehlschlag = Erschöpfung (HelloAckFailurePolicy.shouldRetry(3)=false),
+        // KEIN endloser Neu-Handshake-Sturm in derselben Runde:
+        h3Clock.set(t0 + 4 * stale + 20)
+        Thread.sleep(1800)
+        assertEquals("kein 4. hello in der toten runde", 3,
+            wire.postRequestsTo("/crypto_hello").size)
+
+        // Frische Connect-Runde: reconcile räumt JEDES Budget (inkl. helloAckFailures)
+        // → der Agent ist ehrlich wieder verfügbar. Nachschiebe-Schleife, weil die
+        // relay.state-Kopie je Runde genau EINMAL im Hallo-Verband zählt; je neuer
+        // connect()-Runde eröffnet der ECHTE Draht das Tor wieder (closed=false) —
+        // genau diese Semantik übernimmt [FakeRelayWire.open]:
+        wire.connectOutcomes.put(WearRelayConnectOutcome.Established)
+        wire.connectOutcomes.put(WearRelayConnectOutcome.Established)
+        wire.close()
+        val deadline = System.currentTimeMillis() + 9000
+        while (System.currentTimeMillis() < deadline &&
+            wire.postRequestsTo("/crypto_hello").size < 4
+        ) {
+            if (wire.connectRequests.size >= 2) wire.open() // runde 2 trug den connect
+            wire.incoming.put(relayState(agentId).toString())
+            Thread.sleep(150)
+        }
+        assertTrue("frische runde entriegelt den agenten (budget neu)",
+            wire.postRequestsTo("/crypto_hello").size >= 4)
+    }
+
     // ── Werkzeuge für die Agenten-Feind-Simulation ──────────────────────────
 
     private fun JsonObject.asArray(name: String): JsonArray? = get(name) as? JsonArray
@@ -370,6 +441,16 @@ class FakeRelayWire : WearRelayWire {
 
     override fun close() {
         closed.set(true)
+    }
+
+    /**
+     * H-3-Testband: echte Draht-Semantik nachbildet — die ECHTE WearRelayOkHttpWire
+     * schaltet `closed` je connect()-Runde auf false zurück (Warte-/Sende-Tor neu
+     * eröffnet); der Fake setzt es nur dauerhaft. [open] stellt genau diesen
+     * Rücksetz-Schritt für die Frisch-Runden-Beweise bereit (kein Repo-Verband).
+     */
+    fun open() {
+        closed.set(false)
     }
 
     fun postRequestsTo(pathSuffix: String): List<JsonObject> =
