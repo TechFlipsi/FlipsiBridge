@@ -74,9 +74,13 @@ class TcpClientTransport(
         /** Backoff-Deckel (~5 s): Ruhe-Abstand der Loops nach dem ersten Fehlschlag. */
         const val BACKOFF_CAP_MS = 5_000L
 
-        /** Backoff je Fehl-Runde (attempt 0-based): 300/600/1200/2400/…, Deckel [BACKOFF_CAP_MS]. */
-        fun backoffMs(attempt: Int): Long =
-            (BACKOFF_BASE_MS shl attempt.coerceIn(0, 16)).coerceAtMost(BACKOFF_CAP_MS)
+        /** Backoff je Fehl-Runde (attempt 0-based): 300/600/1200/2400, Deckel
+         *  [BACKOFF_CAP_MS] ab attempt >= 4 (keine Zwischenstufe 4800 unter dem
+         *  Deckel — Deckelwert steht ab Stufe 4 vertragskonform an). */
+        fun backoffMs(attempt: Int): Long {
+            val a = attempt.coerceIn(0, 16)
+            return if (a >= 4) BACKOFF_CAP_MS else BACKOFF_BASE_MS shl a
+        }
     }
 
     override val isConnected: Boolean get() = connected
