@@ -71,6 +71,7 @@ import com.hermesandroid.bridge.ui.rules.LocalWindowSizeClass
 import com.hermesandroid.bridge.ui.rules.WindowFoldRules
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.hermesandroid.bridge.core.CronJobState
 
 
 /**
@@ -833,9 +834,9 @@ private fun CronJobRow(
 ) {
     val state = row.item.state
     val tint = when {
-        state == DashboardRules.CronJobState.RUNNING -> FlipsiColors.Ember
-        state == DashboardRules.CronJobState.PLANNED && row.overdue -> FlipsiColors.SignalRedText
-        state == DashboardRules.CronJobState.PLANNED -> FlipsiColors.SignalGreen
+        state == CronJobState.RUNNING -> FlipsiColors.Ember
+        state == CronJobState.PLANNED && row.overdue -> FlipsiColors.SignalRedText
+        state == CronJobState.PLANNED -> FlipsiColors.SignalGreen
         else -> FlipsiColors.TextSecondary
     }
     Row(
@@ -885,7 +886,7 @@ private fun CronJobRow(
                 onClick = {
                     onToggleRequest(
                         row,
-                        if (state == DashboardRules.CronJobState.PAUSED) {
+                        if (state == CronJobState.PAUSED) {
                             CronPauseResumeRules.Op.RESUME
                         } else {
                             CronPauseResumeRules.Op.PAUSE
@@ -900,14 +901,14 @@ private fun CronJobRow(
             ) {
                 Icon(
                     painterResource(
-                        if (state == DashboardRules.CronJobState.PAUSED) {
+                        if (state == CronJobState.PAUSED) {
                             R.drawable.ic_play
                         } else {
                             R.drawable.ic_pause
                         },
                     ),
                     contentDescription = stringResource(
-                        if (state == DashboardRules.CronJobState.PAUSED) R.string.cron_resume_a11y
+                        if (state == CronJobState.PAUSED) R.string.cron_resume_a11y
                         else R.string.cron_pause_a11y,
                     ),
                     tint = if (busy) FlipsiColors.TextSecondary else FlipsiColors.TextPrimary,
@@ -953,11 +954,11 @@ private fun CronJobRow(
 @Composable
 private fun cronStatusWord(row: DashboardRules.CronJobView): String =
     when {
-        row.item.state == DashboardRules.CronJobState.RUNNING ->
+        row.item.state == CronJobState.RUNNING ->
             stringResource(R.string.dash_cron_running)
-        row.item.state == DashboardRules.CronJobState.PLANNED && row.overdue ->
+        row.item.state == CronJobState.PLANNED && row.overdue ->
             stringResource(R.string.dash_cron_overdue)
-        row.item.state == DashboardRules.CronJobState.PLANNED ->
+        row.item.state == CronJobState.PLANNED ->
             stringResource(R.string.dash_cron_planned)
         else -> stringResource(R.string.dash_cron_paused)
     }
@@ -970,7 +971,7 @@ private fun cronStatusWord(row: DashboardRules.CronJobView): String =
  */
 @Composable
 private fun cronNextRunText(row: DashboardRules.CronJobView): String? {
-    if (row.item.state != DashboardRules.CronJobState.PLANNED) return null
+    if (row.item.state != CronJobState.PLANNED) return null
     val minutes = row.minutesFromNow ?: return null
     val hours = row.hoursFromNow ?: (minutes / 60L)
     val days = hours / 24L

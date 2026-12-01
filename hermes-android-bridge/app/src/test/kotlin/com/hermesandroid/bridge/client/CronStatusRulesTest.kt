@@ -1,7 +1,8 @@
 package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
-import com.hermesandroid.bridge.ui.dashboard.DashboardRules
+import com.hermesandroid.bridge.core.CRON_ROW_CAP
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -109,12 +110,12 @@ class CronStatusRulesTest {
         // transportiert die Kopplungs-Aussage (CRON_ROW_CAP = 32, Adapter-Frame-Cap
         // _CRON_STATUS_JOBS_MAX=32).
         assertEquals(
-            DashboardRules.CRON_ROW_CAP,
+            CRON_ROW_CAP,
             32,
         ) // App-Cap muss am Adapter-Frame-Cap (_CRON_STATUS_JOBS_MAX=32) hängen
         assertTrue(CronStatusRules.effectiveTruncated(
-            frameFlag = false, jobsSize = DashboardRules.CRON_ROW_CAP + 1))
+            frameFlag = false, jobsSize = CRON_ROW_CAP + 1))
         assertFalse(CronStatusRules.effectiveTruncated(
-            frameFlag = false, jobsSize = DashboardRules.CRON_ROW_CAP))
+            frameFlag = false, jobsSize = CRON_ROW_CAP))
     }
 }

@@ -2,6 +2,7 @@ package com.hermesandroid.bridge.ui.cron
 
 import com.hermesandroid.bridge.ui.dashboard.DashboardRules
 import java.util.Locale
+import com.hermesandroid.bridge.core.CronJobItem
 
 /**
  * W23-11-App (Arbeits-Brief): Gruppier-Regeln
@@ -60,10 +61,10 @@ object CronScreenRules {
      * Alt-Slot am Ersatzstand; LinkedHashMap).
      */
     fun replaceAgentJobs(
-        current: Map<String, List<DashboardRules.CronJobItem>>,
+        current: Map<String, List<CronJobItem>>,
         agentKey: String,
-        jobs: List<DashboardRules.CronJobItem>,
-    ): Map<String, List<DashboardRules.CronJobItem>> {
+        jobs: List<CronJobItem>,
+    ): Map<String, List<CronJobItem>> {
         val next = LinkedHashMap(current)
         // REPLACE reiht FRISCH ein (remove + put): die Faltung spiegelt den
         // Fluss, nicht den Erst-Kontakt (ein Alt-Slot wäre eine Leiche eines
@@ -83,8 +84,8 @@ object CronScreenRules {
      * = Gruppen-Reihenfolge; die Karte sortiert ohnehin via cronSortedRows).
      */
     fun flattenJobs(
-        merged: Map<String, List<DashboardRules.CronJobItem>>,
-    ): List<DashboardRules.CronJobItem> = merged.values.flatten()
+        merged: Map<String, List<CronJobItem>>,
+    ): List<CronJobItem> = merged.values.flatten()
 
     /**
      * PRO-AGENT-Faltung der Anzeige:
@@ -105,7 +106,7 @@ object CronScreenRules {
      * presence-Auflösung — der Name lebt je [AgentRef], sonst die agent_id).
      */
     fun groups(
-        jobsByAgent: Map<String, List<DashboardRules.CronJobItem>>,
+        jobsByAgent: Map<String, List<CronJobItem>>,
         agents: List<AgentRef>,
         nowMs: Long,
         pendingFocusAgentId: String? = null,
@@ -135,8 +136,8 @@ object CronScreenRules {
             )
         }
         // ── 2) Frame-Zweige ohne Presence-Eintrag + 3) „unbekannt“-Eimer:
-        val leftovers = ArrayList<Pair<String, List<DashboardRules.CronJobItem>>>()
-        var unknownBucket: List<DashboardRules.CronJobItem>? = null
+        val leftovers = ArrayList<Pair<String, List<CronJobItem>>>()
+        var unknownBucket: List<CronJobItem>? = null
         jobsByAgent.forEach { (agentKey, jobs) ->
             if (jobs.isEmpty()) return@forEach  // leere Gruppen fliegen (kein Dropdown-Geraffel)
             when {

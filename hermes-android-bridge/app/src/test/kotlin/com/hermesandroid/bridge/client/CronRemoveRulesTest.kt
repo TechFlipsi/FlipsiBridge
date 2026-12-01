@@ -2,7 +2,9 @@ package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.hermesandroid.bridge.ui.dashboard.DashboardRules
+import com.hermesandroid.bridge.core.CronJobItem
+import com.hermesandroid.bridge.core.CronJobState
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -177,16 +179,16 @@ class CronRemoveRulesTest {
             // Boss-Zeile MIT Verbriefung steht WEITERHIN im frischen Stand
             // (not-supported-Fall) — ihr Merker wartet weiter auf Ack bzw. Deckel.
             "boss" to listOf(
-                DashboardRules.CronJobItem(
+                CronJobItem(
                     "B",
-                    DashboardRules.CronJobState.PLANNED,
+                    CronJobState.PLANNED,
                     nextAtMs = null,
                     cronId = "there-after-not-supported",
                 ),
             ),
             // Job OHNE Verbriefung (Alt-Stand): trägt nie einen Merker.
             "worker" to listOf(
-                DashboardRules.CronJobItem("W", DashboardRules.CronJobState.RUNNING, nextAtMs = null, cronId = null),
+                CronJobItem("W", CronJobState.RUNNING, nextAtMs = null, cronId = null),
             ),
         )
         // "gone" trägt KEINE Zeile mehr im frischen Stand → Merker erledigt;
@@ -207,7 +209,7 @@ class CronRemoveRulesTest {
         // Der Merker trägt noch einen Job im Stand → GLEICHE Instanz zurück.
         val merged = mapOf(
             "boss" to listOf(
-                DashboardRules.CronJobItem("B", DashboardRules.CronJobState.PLANNED, nextAtMs = null, cronId = "a"),
+                CronJobItem("B", CronJobState.PLANNED, nextAtMs = null, cronId = "a"),
             ),
         )
         assertSame(pending, CronRemoveRules.sweepPending(pending, merged))
@@ -215,7 +217,7 @@ class CronRemoveRulesTest {
 
     @Test
     fun sweepOnEmptyPendingIsNoOp() {
-        val merged = mapOf("boss" to listOf(DashboardRules.CronJobItem("B", DashboardRules.CronJobState.PLANNED, nextAtMs = null, cronId = "x")))
+        val merged = mapOf("boss" to listOf(CronJobItem("B", CronJobState.PLANNED, nextAtMs = null, cronId = "x")))
         assertSame(emptySet<String>(), CronRemoveRules.sweepPending(emptySet(), merged))
     }
 

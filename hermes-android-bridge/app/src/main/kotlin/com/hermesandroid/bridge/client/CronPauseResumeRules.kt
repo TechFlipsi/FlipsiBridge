@@ -1,7 +1,9 @@
 package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
-import com.hermesandroid.bridge.ui.dashboard.DashboardRules
+
+import com.hermesandroid.bridge.core.CronJobItem
+import com.hermesandroid.bridge.core.CronJobState
 
 /**
  * W26-App (Arbeits-Brief; Frame-Verträge je Backend-Lanes —
@@ -186,7 +188,7 @@ object CronPauseResumeRules {
      */
     fun sweepPending(
         current: Map<String, Op>,
-        jobsByAgent: Map<String, List<DashboardRules.CronJobItem>>,
+        jobsByAgent: Map<String, List<CronJobItem>>,
     ): Map<String, Op> {
         if (current.isEmpty()) return current
         var next = current
@@ -197,9 +199,9 @@ object CronPauseResumeRules {
                 .flatten()
                 .firstOrNull { it.cronId == cronId } ?: return@forEach
             val fulfilled = if (op == Op.PAUSE) {
-                row.state == DashboardRules.CronJobState.PAUSED
+                row.state == CronJobState.PAUSED
             } else {
-                row.state != DashboardRules.CronJobState.PAUSED
+                row.state != CronJobState.PAUSED
             }
             if (fulfilled) {
                 next = next - cronId

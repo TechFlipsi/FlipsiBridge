@@ -1,7 +1,8 @@
 package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
-import com.hermesandroid.bridge.ui.dashboard.DashboardRules
+
+import com.hermesandroid.bridge.core.CronJobItem
 
 /**
  * W23-11-App (Arbeits-Brief; Frame-Vertrag
@@ -141,7 +142,7 @@ object CronRemoveRules {
      */
     fun sweepPending(
         current: Set<String>,
-        jobsByAgent: Map<String, List<DashboardRules.CronJobItem>>,
+        jobsByAgent: Map<String, List<CronJobItem>>,
     ): Set<String> {
         if (current.isEmpty()) return current
         val stillThere = jobsByAgent.values.flatMap { jobs -> jobs.mapNotNull { it.cronId } }.toSet()

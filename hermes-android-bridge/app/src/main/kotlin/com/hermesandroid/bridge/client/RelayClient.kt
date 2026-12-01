@@ -69,6 +69,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import com.hermesandroid.bridge.core.CronJobItem
 
 /**
  * WebSocket client that connects OUT to the FlipsiBridge relay server.
@@ -1265,8 +1266,8 @@ object RelayClient {
      * Verbindungspunkten (Parität markAgentsOffline).
      */
     private val _cronJobs =
-        MutableStateFlow<List<DashboardRules.CronJobItem>>(emptyList())
-    val cronJobs: StateFlow<List<DashboardRules.CronJobItem>> =
+        MutableStateFlow<List<CronJobItem>>(emptyList())
+    val cronJobs: StateFlow<List<CronJobItem>> =
         _cronJobs.asStateFlow()
 
     /**
@@ -1279,8 +1280,8 @@ object RelayClient {
      * (TEIL 2) faltet ebenfalls hier.
      */
     private val _cronJobsByAgent =
-        MutableStateFlow<Map<String, List<DashboardRules.CronJobItem>>>(emptyMap())
-    val cronJobsByAgent: StateFlow<Map<String, List<DashboardRules.CronJobItem>>> =
+        MutableStateFlow<Map<String, List<CronJobItem>>>(emptyMap())
+    val cronJobsByAgent: StateFlow<Map<String, List<CronJobItem>>> =
         _cronJobsByAgent.asStateFlow()
 
     /**
@@ -4855,9 +4856,9 @@ object RelayClient {
      * (TEIL 2-Verbriefung, fail-soft — fehlt die Verbriefung, bleibt die
      * Zeile Sicht ohne Lösch-Element).
      */
-    private fun parseCronJobs(json: JsonObject): List<DashboardRules.CronJobItem> {
+    private fun parseCronJobs(json: JsonObject): List<CronJobItem> {
         val arr = json.get("jobs")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
-        val out = ArrayList<DashboardRules.CronJobItem>(arr.size())
+        val out = ArrayList<CronJobItem>(arr.size())
         for (element in arr) {
             val row = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
             val name = row.get("name")
@@ -4872,7 +4873,7 @@ object RelayClient {
             val cronId = row.get("cron_id")
                 ?.takeIf { it.isJsonPrimitive }?.asString?.trim()
                 ?.takeIf { it.isNotEmpty() }
-            out += DashboardRules.CronJobItem(
+            out += CronJobItem(
                 name = name,
                 state = DashboardRules.cronJobState(status),
                 nextAtMs = nextAt,

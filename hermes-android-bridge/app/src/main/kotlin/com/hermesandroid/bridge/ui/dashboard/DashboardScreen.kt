@@ -61,6 +61,7 @@ import com.hermesandroid.bridge.ui.rules.LocalWindowSizeClass
 import com.hermesandroid.bridge.ui.rules.WindowFoldRules
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.hermesandroid.bridge.core.CronJobState
 
 /**
  * W15 (Fixliste 9): Startseite = STATUS-DASHBOARD.
@@ -758,9 +759,9 @@ private fun CronJobRow(row: DashboardRules.CronJobView, divider: Boolean) {
     // Zustand nie NUR über Farbe (A11y): neben dem Punkt steht immer das Wort.
     val state = row.item.state
     val tint = when {
-        state == DashboardRules.CronJobState.RUNNING -> FlipsiColors.Ember
-        state == DashboardRules.CronJobState.PLANNED && row.overdue -> FlipsiColors.SignalRedText
-        state == DashboardRules.CronJobState.PLANNED -> FlipsiColors.SignalGreen
+        state == CronJobState.RUNNING -> FlipsiColors.Ember
+        state == CronJobState.PLANNED && row.overdue -> FlipsiColors.SignalRedText
+        state == CronJobState.PLANNED -> FlipsiColors.SignalGreen
         else -> FlipsiColors.TextSecondary
     }
     if (divider) {
@@ -819,11 +820,11 @@ private fun CronJobRow(row: DashboardRules.CronJobView, divider: Boolean) {
 @Composable
 private fun cronStatusWord(row: DashboardRules.CronJobView): String =
     when {
-        row.item.state == DashboardRules.CronJobState.RUNNING ->
+        row.item.state == CronJobState.RUNNING ->
             stringResource(R.string.dash_cron_running)
-        row.item.state == DashboardRules.CronJobState.PLANNED && row.overdue ->
+        row.item.state == CronJobState.PLANNED && row.overdue ->
             stringResource(R.string.dash_cron_overdue)
-        row.item.state == DashboardRules.CronJobState.PLANNED ->
+        row.item.state == CronJobState.PLANNED ->
             stringResource(R.string.dash_cron_planned)
         else -> stringResource(R.string.dash_cron_paused)
     }
@@ -838,7 +839,7 @@ private fun cronStatusWord(row: DashboardRules.CronJobView): String =
  */
 @Composable
 private fun cronNextRunText(row: DashboardRules.CronJobView): String? {
-    if (row.item.state != DashboardRules.CronJobState.PLANNED) return null
+    if (row.item.state != CronJobState.PLANNED) return null
     val minutes = row.minutesFromNow ?: return null
     val hours = row.hoursFromNow ?: (minutes / 60L)
     val days = hours / 24L

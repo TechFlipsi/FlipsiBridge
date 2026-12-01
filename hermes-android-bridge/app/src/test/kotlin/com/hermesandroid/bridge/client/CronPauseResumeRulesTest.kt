@@ -2,7 +2,9 @@ package com.hermesandroid.bridge.client
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.hermesandroid.bridge.ui.dashboard.DashboardRules
+import com.hermesandroid.bridge.core.CronJobItem
+import com.hermesandroid.bridge.core.CronJobState
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -166,9 +168,9 @@ class CronPauseResumeRulesTest {
     fun sweepDropsOnlyTargetStatusRows() {
         val feed = mapOf(
             "agent-a" to listOf(
-                DashboardRules.CronJobItem("JobA", DashboardRules.CronJobState.PAUSED, nextAtMs = null, cronId = "id-1"),
-                DashboardRules.CronJobItem("JobB", DashboardRules.CronJobState.PLANNED, nextAtMs = null, cronId = "id-2"),
-                DashboardRules.CronJobItem("JobC", DashboardRules.CronJobState.RUNNING, nextAtMs = null, cronId = "id-3"),
+                CronJobItem("JobA", CronJobState.PAUSED, nextAtMs = null, cronId = "id-1"),
+                CronJobItem("JobB", CronJobState.PLANNED, nextAtMs = null, cronId = "id-2"),
+                CronJobItem("JobC", CronJobState.RUNNING, nextAtMs = null, cronId = "id-3"),
             ),
         )
         val current = mapOf(

@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.hermesandroid.bridge.core.CronJobItem
+import com.hermesandroid.bridge.core.CronJobState
 
 /**
  * W23-11-App (TEIL 1): Gruppier-Regeln des 5. Tabs „Geplante Aufgaben“ —
@@ -23,9 +25,9 @@ class CronScreenRulesTest {
         name: String,
         nextAt: Long? = null,
         cronId: String? = null,
-    ) = DashboardRules.CronJobItem(
+    ) = CronJobItem(
         name = name,
-        state = DashboardRules.CronJobState.PLANNED,
+        state = CronJobState.PLANNED,
         nextAtMs = nextAt,
         cronId = cronId,
     )
