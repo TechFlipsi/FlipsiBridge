@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/); this project adheres to Conventional Commits.
 
+## [0.19.0] – 2026-12-02
+
+**Wear-OS-Uhr-Edition (NEU, HYBRID):**
+- Mitgelt-Chat-Modus: Uhr zeigt den Agenten-Chat als Spiegel des Handys (Text + Voice-Bubbles, Status, Vibration, PIN-Gate); schreiben per Composer, Voice-Aufnahme läuft über das Handy zum Agenten.
+- Eigenständig-Modus: Uhr-Pairing wird AM HANDY geführt (Konfig-Transfer, Fingerprint-Anzeige, Approve-Taste), Schlüssel-Erzeugung auf der Uhr, eigener Geräteslot am Relay — die Uhr chattet autonom direkt mit dem Relay, auch wenn das Handy offline ist (E2E je Agent, Spool mit idempotenter Auslieferung, Backfill, Auto-Reconnect mit Backoff).
+- Uhr-Verwaltung im Handy: Wear-Karte mit Pairing-Guide und Fingerprint, „Uhr neu koppeln“ nach Code-Rotation, Geräte-Verwaltung (Approve/Revoke) durch das Handy.
+
+**Architektur:** neues `:core`-Modul (Relay-/Crypto-/Spool-Logik UI-frei, 361 JVM-Tests) als Fundament für Handy und Uhr; Test-Bestand vollständig überführt (kein Test verloren).
+
+**Handy-App:**
+- Chat-Restore-Gatter-Fix: Chat-Verlauf erscheint zuverlässig nach Prozess-Tod/Kaltboot.
+- Onboarding-Wizard: Tablet-Breiten-Cap (640 dp, EXPANDED) und Sprach-Kachel-Zentrierung korrigiert.
+
+**Relay/Backend:**
+- Revoke-Tombstones: ein widerrufenes Gerät kommt mit seinem Kopplungscode nicht zurück (auch nicht bei leerer Registry); 403 „device-revoked“.
+- Tor-Fehler-Kurzel: „bad-token“ (403) und eigener Close-Code 4405 „device-cap“; Anmelde-Tor-Mutationen lock-gesichert.
+- Uhren-Bein gehärtet: pendingHello-Frist (15 s), WS-Handshake-Abbruch statt Zombie-Sockets, Frame-Assembler-Reset je Verbindung, Spool-Verdrängung ehrlich als „failed“.
+
+*Vollständige Beweiskette: W30-Protokoll im Projektarchiv.*
+
 ## [0.18.3] - 2026-11-30
 versionCode 61 (github) / 124 (play).
 ### Hinzugefügt

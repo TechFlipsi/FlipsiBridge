@@ -41,8 +41,11 @@ android {
         //     Gateway-Neustart: Session-Reset-Guard, Cron-Liste 16→32 mit
         //     Kappungs-Hinweis + ehrliche Verweigerungs-Snacks, Update-Check-
         //     Vergleichs-Fix, Offline-Status ehrlich).
-        versionCode = 61
-        versionName = "0.18.3"
+        // W30: 61 → 62 (github-Zähler) + versionName 0.19.0 (Wear-OS-Uhr: Mitgelt-Chat +
+        // Eigenständig-Modus mit Uhr-Pairing am Handy; :core-Extraktion; Revoke-Tombstones;
+        // Chat-Restore-Gatter-Fix; Wizard-Tablet-Cap).
+        versionCode = 62
+        versionName = "0.19.0"
     }
 
     buildFeatures {
@@ -90,7 +93,8 @@ android {
             // W27: 121 → 122 (Play-Zähler, vc 59/122, versionName 0.18.1, Design-Kontrast).
             // W28: 122 → 123 (Play-Zähler, vc 60/123, versionName 0.18.2, Slot-Replay + PW-Umfang + Boden).
             // W29: 123 → 124 (Play-Zähler, vc 61/124, versionName 0.18.3, E2E-Heilung + Cron-Vollansicht + Snacks).
-            versionCode = 124
+        // W30: 124 → 125 (Play-Zähler, vc 62/125, versionName 0.19.0, Wear-OS-Uhr-Edition).
+            versionCode = 125
             versionNameSuffix = "-play"
             targetSdk = 36
         }
