@@ -1,5 +1,6 @@
 package com.hermesandroid.bridge.wear
 
+import android.util.Log
 import com.hermesandroid.bridge.wearcontract.AgentStatusInfo
 import com.hermesandroid.bridge.wearcontract.ChatMsgInfo
 import com.hermesandroid.bridge.wearcontract.P2WChatDelta
@@ -57,6 +58,8 @@ class WearChatViewModel(
          * Handy-Media-Recorder-Config; Identisch-Kommentar zu Lane P).
          */
         const val VOICE_MIME = "audio/mp4"
+
+        private const val TAG = "WearChatVM"
 
         /** RAM-Cap der Voice-Bytes (Anzeige-Sitzung — die Neuesten bleiben). */
         private const val VOICE_BYTES_CAP = 8
@@ -199,7 +202,10 @@ class WearChatViewModel(
      */
     fun sendText(text: String) {
         if (text.isBlank()) return
-        transport.sendFrame(WearFrameCodec.encodeTextSend(nextClientMsgId(), text))
+        runCatching { transport.sendFrame(WearFrameCodec.encodeTextSend(nextClientMsgId(), text)) }
+            .onFailure { e ->
+                Log.w(TAG, "sendText-Verlust (sendFrame): ${e.javaClass.simpleName}: ${e.message?.take(80)}")
+            }
     }
 
     /**
