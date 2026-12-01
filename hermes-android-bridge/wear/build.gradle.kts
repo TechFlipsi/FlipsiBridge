@@ -123,6 +123,11 @@ dependencies {
     // Compile-Nachweis ist Gate G3 der PC-Bau-Welle (gradlew :wear:assembleDebug);
     // der Nutzungscode (Watch-Transport über :core-Klassen) ist Welle 2 von M2.
     implementation(project(":core"))
+    // w30-w11 Fix-R1: okhttp-Classpath-Lücke der :core-Client-API (WearRelayOkHttpWire
+    // exponiert okhttp3-Typen in Signaturen; :wear compileDebugKotlin brach mit
+    // „Cannot access class okhttp3.OkHttpClient" an WearChatViewModel.kt:277).
+    // Literal analog :core (:core/build.gradle.kts) — PC-Bau-Welle-Beweis.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation(libs.junit)
 }
