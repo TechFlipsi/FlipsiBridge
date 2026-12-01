@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -54,6 +55,19 @@ class TcpServerTransport(private val context: Context) : WearTransport, WearConn
     companion object {
         private const val TAG = "WearTcpDrill"
 
+        /**
+         * Drill-Bind-Adresse FEST-IPv4 (W30 W10 Lane Q, Soll-Stelle): das
+         * LITERAL statt [InetAddress.getLoopbackAddress]-Runtime-Auflösung —
+         * am Drill-Emulator löste die Runtime-Auflösung zu einem ::1-only
+         * Listener auf (procnet tcp6 LISTEN ::1:8792, 0 tcp4-Zeilen:
+         * w9 lg9_5556_procnet_a_vor.txt; drill3 Logcat „Uhr-Socket /::1
+         * verbunden“), den der adb-forward-Zug (adbd device-seitig: IPv4
+         * ZUERST, IPv6 nur als Fallback — adb sysdeps/posix/network.cpp
+         * [network_loopback_client]) nur per Fallback-Tour erreichte. Der
+         * IPv4-Literal bindet deterministisch AF_INET; Loopback-ONLY bleibt.
+         */
+        const val IPV4_LOOPBACK = "127.0.0.1"
+
         /** fileId-TAG der JSON-Frames im Drill-Socket (siehe Klassen-KDoc). */
         const val FRAME_TAG_JSON = "frame"
     }
@@ -83,9 +97,24 @@ class TcpServerTransport(private val context: Context) : WearTransport, WearConn
             try {
                 ServerSocket().use { serverSocket ->
                     serverSocket.reuseAddress = true
-                    serverSocket.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), WearSyncRules.TCP_DRILL_PORT))
+                    // W30 W10 (Lane Q): FEST-IPv4-Loopback statt Runtime-Auflösung
+                    // ([IPV4_LOOPBACK]-KDoc: getLoopbackAddress endete am Emu auf
+                    // ::1-only, 0 tcp4-Zeilen). Literal „127.0.0.1“ parst ohne DNS
+                    // zu einem Inet4Address; der require dokumentiert die
+                    // IPv4-Garantie bind-Zeit-fest und schlägt laut (fail-loud im
+                    // Drill-Kontext) statt still auf einem anderen Adressfamilien-
+                    // Listener zu landen. NICHT 0.0.0.0 — Loopback-ONLY bleibt.
+                    val bindAddress = InetAddress.getByName(IPV4_LOOPBACK)
+                    require(bindAddress is Inet4Address) {
+                        "Drill-Bind-Verband: „$IPV4_LOOPBACK“ löste nicht zu Inet4Address auf (${bindAddress.javaClass.simpleName})"
+                    }
+                    serverSocket.bind(InetSocketAddress(bindAddress, WearSyncRules.TCP_DRILL_PORT))
                     server.set(serverSocket)
-                    Log.i(TAG, "Drill-ServerSocket 127.0.0.1:${WearSyncRules.TCP_DRILL_PORT} offen — warte auf Uhr (10.0.2.2-Kette)")
+                    Log.i(
+                        TAG,
+                        "Drill-ServerSocket ${serverSocket.inetAddress?.hostAddress}:${WearSyncRules.TCP_DRILL_PORT} " +
+                            "offen (${serverSocket.inetAddress?.javaClass?.simpleName}) — warte auf Uhr (10.0.2.2-Kette)",
+                    )
                     while (coroutineContext.isActive) {
                         val socket = serverSocket.accept()
                         serve(socket)
