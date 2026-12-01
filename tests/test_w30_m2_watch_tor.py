@@ -518,3 +518,43 @@ async def test_bad_token_403_carries_bridge_error_header(tmp_path, monkeypatch):
         except aiohttp.WSServerHandshakeError as exc:
             assert exc.status == 403
             assert (exc.headers or {}).get("X-Bridge-Error") == "bad-token"
+
+
+# ── W30-W12 Lane F-2: 4403-Kurzel-Split (device-cap eigenes Close-Code) ─────
+
+def test_device_gate_close_tone_split():
+    """F5-Verband (W30-W12): Race-Slot-Töne je Entscheidung eigen — rejected
+    4403/'code-in-use' (App-Vertrag unangetastet), device-cap 4405/'device-cap'
+    (vorher still 4403 = App-seitige code-in-use-Missattribution), revoked
+    4404/'device-revoked' (B4). Client-Politik kann je Ton differenzieren."""
+    assert relay._device_gate_close_tone("rejected") == (4403, b"code-in-use")
+    assert relay._device_gate_close_tone("device-cap") == (4405, b"device-cap")
+    assert relay._device_gate_close_tone("revoked") == (4404, b"device-revoked")
+    # Drei unterschiedliche Kurzel (Code + Reason), keine Missattribution:
+    codes = {relay._device_gate_close_tone(d)[0] for d in
+             ("rejected", "device-cap", "revoked")}
+    reasons = {relay._device_gate_close_tone(d)[1] for d in
+               ("rejected", "device-cap", "revoked")}
+    assert codes == {4403, 4404, 4405} and len(reasons) == 3
+
+
+@pytest.mark.asyncio
+async def test_device_cap_precheck_403_device_cap_tone(tmp_path, monkeypatch):
+    """Cap-voll bei NEUER Anmeldung → 403 mit EIGENER 'device-cap'-Kurzel
+    (nicht code-in-use) — der HTTP-Ton an der Cap-Schwelle bleibt ehrlich."""
+    devices = {
+        PHONE: {"alias": "Handyslot", "admin": True, "epoch_of_enroll": 1},
+        "phone-echo-2": {"alias": "", "admin": False, "epoch_of_enroll": 1},
+        "phone-echo-3": {"alias": "", "admin": False, "epoch_of_enroll": 1},
+        "phone-echo-4": {"alias": "", "admin": False, "epoch_of_enroll": 1},
+    }
+    reg = tmp_path / "relay-devices.json"
+    reg.write_text(json.dumps({"v": 2, "ts": 0, "devices": devices}),
+                   encoding="utf-8")
+    monkeypatch.setenv("ANDROID_RELAY_CONFIG", _write_config(tmp_path))
+    monkeypatch.setenv("ANDROID_RELAY_DEVICE_REGISTRY", str(reg))
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE", _write_revoked(tmp_path, []))
+    start_relay(pairing_code=CODE, port=PORT)
+    async with await _http() as http:
+        status, bridge = await _rejected_connect(http, "watch-cap-newcomer-9")
+        assert (status, bridge) == (403, "device-cap")

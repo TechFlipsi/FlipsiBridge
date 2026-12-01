@@ -484,12 +484,33 @@ _DEVICE_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # mehr möglich — hier spricht das Relay denselben Sachverhalt als Close-Code;
 # Bereich 4000-4999 = private use, von aiohttp/OkHttp sauber transportiert).
 _WS_CLOSE_CODE_IN_USE = 4403
+_WS_CLOSE_REASON_IN_USE = b"code-in-use"
 # ── B4 Revoke (Multi-Gerät, Kap. 4.2): 4403-FAMILIE (44xx App-Bereich) — die
 # App klassifiziert 4403 als code-in-use (PairingHandshakePolicy), daher trägt
 # der Revoke-Kick einen EIGENEN Familiencode + die Vertrags-Reason 'device-revoked'
 # (App-Log zeigt sie; Reconnect des revokten Geräts landet fail-closed im Tor).
 _WS_CLOSE_CODE_DEVICE_REVOKED = 4404
 _WS_CLOSE_REASON_DEVICE_REVOKED = b"device-revoked"
+# W30-W12: device-cap im Race-Slot trägt den EIGENEN Familiencode 4405 + die
+# unveränderte Vertrags-Reason 'device-cap' — der 4403 wird App-seitig als
+# code-in-use klassizieren, für den Cap-Fall ist das eine Missattribution
+# (Parität zum 4404-Verband oben; Client-Politik kann je TON differenzieren,
+# ohne die Close-Reason parsen zu müssen).
+_WS_CLOSE_CODE_DEVICE_CAP = 4405
+_WS_CLOSE_REASON_DEVICE_CAP = b"device-cap"
+
+
+def _device_gate_close_tone(decision: str) -> tuple[int, bytes]:
+    """WS-Close-Ton je Gate-Entscheidung in der Race-Sektion (nach ws.prepare —
+    403-JSON kann dort nicht mehr reisen): rejected → 4403/'code-in-use' (App-
+    Vertrag), device-cap → 4405/'device-cap' (eigenes Kurzel, W30-W12 — vorher
+    trug der Cap-Fall still den code-in-use-geklassifizierten 4403), revoked →
+    B4-4404/'device-revoked' (H-1, Live-Revoke im Race-Fenster)."""
+    if decision == "device-cap":
+        return _WS_CLOSE_CODE_DEVICE_CAP, _WS_CLOSE_REASON_DEVICE_CAP
+    if decision == "revoked":
+        return _WS_CLOSE_CODE_DEVICE_REVOKED, _WS_CLOSE_REASON_DEVICE_REVOKED
+    return _WS_CLOSE_CODE_IN_USE, _WS_CLOSE_REASON_IN_USE
 
 
 def _parse_device_id(request: web.Request) -> Optional[str]:
@@ -4632,13 +4653,15 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
             state, device_id, remote_ip, pw_verified)
         if decision == "rejected":
             _slot_lock_reject_log(state, device_id, remote_ip, phase="race-check")
-            await ws.close(code=_WS_CLOSE_CODE_IN_USE, message=b"code-in-use")
+            close_code, close_reason = _device_gate_close_tone("rejected")
+            await ws.close(code=close_code, message=close_reason)
             return ws
         if decision == "device-cap":
             logger.warning(
                 "Phone WS rejected — device cap reached (%s, ip=%s, phase=race-check)",
                 _mask_id(gate_device_id), remote_ip)
-            await ws.close(code=_WS_CLOSE_CODE_IN_USE, message=b"device-cap")
+            close_code, close_reason = _device_gate_close_tone("device-cap")
+            await ws.close(code=close_code, message=close_reason)
             return ws
         if decision == "revoked":
             # H-1 (W30-W12): Revoke zwischen Pre-Check und Race-Sektion (Live-
@@ -4648,8 +4671,8 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
                 "Phone WS rejected — revoked device (H-1 Tombstone) "
                 "(%s, ip=%s, phase=race-check)",
                 _mask_id(gate_device_id), remote_ip)
-            await ws.close(code=_WS_CLOSE_CODE_DEVICE_REVOKED,
-                           message=_WS_CLOSE_REASON_DEVICE_REVOKED)
+            close_code, close_reason = _device_gate_close_tone("revoked")
+            await ws.close(code=close_code, message=close_reason)
             return ws
         if enroll_requested and decision == "enroll":
             # Enrollment ATOMAR mit der Slot-Registrierung: Freigabe verbrauchen
