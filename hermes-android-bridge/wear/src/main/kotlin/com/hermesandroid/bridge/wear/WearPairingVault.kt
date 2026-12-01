@@ -1,0 +1,83 @@
+package com.hermesandroid.bridge.wear
+
+import android.content.Context
+import java.io.File
+import java.util.UUID
+
+/**
+ * W30 M2-L ([L9] Design §9): Datei-Vault auf der Uhr — exakt das Handy-Muster
+ * (PairingManager VAULT_DIR/VAULT_FILE-Ketten): getDir("vault", MODE_PRIVATE),
+ * Einzel-Dateien, delete+writeText. Verband siehe [WearPairingVaultInterface].
+ *
+ * Identity-Zeile JSON über [WireJson] (selber Spiegel wie die Frames —
+ * Gson-kompatibel, kein neuer Draht). KEINE Prefs-Verbindungen ([L9]).
+ */
+class WearPairingFileVault(context: Context) : WearPairingVault {
+
+    private companion object {
+        const val VAULT_DIR = "vault"
+        const val RELAY_URL_FILE = "relay_url.v1"
+        const val PAIR_CODE_FILE = "pairing_wear_code.v1"
+        const val DEVICE_FILE = "pairing_wear_device.v1"
+        const val IDENTITY_FILE = "pairing_wear_identity.v1"
+    }
+
+    private val dir: File = context.getDir(VAULT_DIR, Context.MODE_PRIVATE)
+
+    private fun file(name: String): File = File(dir, name)
+
+    private fun readText(name: String): String? = runCatching {
+        val f = file(name)
+        if (!f.exists()) return null
+        val text = f.readText().trim()
+        if (text.isBlank()) null else text
+    }.getOrNull()
+
+    private fun writeText(name: String, value: String): Boolean = runCatching {
+        val f = file(name)
+        f.delete()
+        f.writeText(value)
+        true
+    }.getOrDefault(false)
+
+    override fun savePairConfig(relayUrl: String, pairingCodeB64: String) {
+        writeText(RELAY_URL_FILE, relayUrl.trim())
+        writeText(PAIR_CODE_FILE, pairingCodeB64.trim())
+    }
+
+    override fun savedRelayUrl(): String? = readText(RELAY_URL_FILE)
+
+    override fun savedPairingCodeB64(): String? = readText(PAIR_CODE_FILE)
+
+    override fun deviceId(): String {
+        val stored = readText(DEVICE_FILE)
+        if (!stored.isNullOrBlank()) return stored
+        val fresh = UUID.randomUUID().toString()
+        writeText(DEVICE_FILE, fresh)
+        return fresh
+    }
+
+    override fun saveIdentity(keys: WearIdentityKeys) {
+        writeText(
+            IDENTITY_FILE,
+            WireJson.write(
+                WireJson.obj(
+                    "idPriv" to WireHex.encode(keys.idPrivRaw),
+                    "idPub" to keys.idPubHex,
+                    "spkPriv" to WireHex.encode(keys.spkPrivRaw),
+                    "spkPub" to keys.spkPubHex,
+                ),
+            ),
+        )
+    }
+
+    override fun savedIdentity(): WearIdentityKeys? {
+        val map = readText(IDENTITY_FILE)?.let { WireJson.parseObject(it) } ?: return null
+        val idPriv = WireHex.decode(map?.get("idPriv") as? String ?: return null) ?: return null
+        val idPub = map?.get("idPub") as? String ?: return null
+        val spkPriv = WireHex.decode(map?.get("spkPriv") as? String ?: return null) ?: return null
+        val spkPub = map?.get("spkPub") as? String ?: return null
+        if (idPriv.isEmpty() || spkPriv.isEmpty() || idPub.isBlank() || spkPub.isBlank()) return null
+        return WearIdentityKeys(idPriv, idPub, spkPriv, spkPub)
+    }
+}

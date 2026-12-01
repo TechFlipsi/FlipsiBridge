@@ -258,3 +258,17 @@ internal object WireJson {
     /** Klarer Parse-Fehler (intern — [parseObject] wird zu null). */
     private class WireJsonException(message: String) : RuntimeException(message)
 }
+
+/** Hex-Norm der Identity-Ablage (kleingeschrieben, wie /key_publish-Hex). */
+internal object WireHex {
+    fun encode(raw: ByteArray): String =
+        raw.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    fun decode(hex: String): ByteArray? {
+        if (hex.isEmpty() || hex.length % 2 != 0) return null
+        if (hex.any { !(it.isDigit() || it in 'a'..'f' || it in 'A'..'F') }) return null
+        return ByteArray(hex.length / 2) { i ->
+            hex.substring(2 * i, 2 * i + 2).toInt(16).toByte()
+        }
+    }
+}

@@ -4,10 +4,14 @@ import com.hermesandroid.bridge.wearcontract.AgentStatusInfo
 import com.hermesandroid.bridge.wearcontract.ChatMsgInfo
 import com.hermesandroid.bridge.wearcontract.P2WChatDelta
 import com.hermesandroid.bridge.wearcontract.P2WChatSnapshot
+import com.hermesandroid.bridge.wearcontract.P2WMode
 import com.hermesandroid.bridge.wearcontract.P2WOfflineHint
+import com.hermesandroid.bridge.wearcontract.P2WPairConfig
 import com.hermesandroid.bridge.wearcontract.P2WPinConfig
 import com.hermesandroid.bridge.wearcontract.P2WVoiceReady
 import com.hermesandroid.bridge.wearcontract.VoiceInfo
+import com.hermesandroid.bridge.wearcontract.W2PKeyPresent
+import com.hermesandroid.bridge.wearcontract.W2PPairEvent
 import com.hermesandroid.bridge.wearcontract.W2PPlaybackRequest
 import com.hermesandroid.bridge.wearcontract.W2PReadUp
 import com.hermesandroid.bridge.wearcontract.W2PTextSend
@@ -67,6 +71,28 @@ object WearFrameCodec {
             ),
         )
 
+    /** [W30 M2-L] Schlüssel-Vorlage (§4 W2PKeyPresent) — NUR pubs, Hex-Norm /key_publish. */
+    fun encodeKeyPresent(deviceId: String, ikPubHex: String, spkPubHex: String): String =
+        WireJson.write(
+            WireJson.obj(
+                "type" to W2PKeyPresent.TYPE,
+                "deviceId" to deviceId,
+                "ikPubHex" to ikPubHex,
+                "spkPubHex" to spkPubHex,
+            ),
+        )
+
+    /** [W30 M2-L] Guide-Station (§4 W2PPairEvent) — detail=null → Feld weggelassen. */
+    fun encodePairEvent(step: String, ok: Boolean, detail: String? = null): String =
+        WireJson.write(
+            WireJson.obj(
+                "type" to W2PPairEvent.TYPE,
+                "step" to step,
+                "ok" to ok,
+                "detail" to detail,
+            ),
+        )
+
     /**
      * P2W-Frames dekodieren (Handy → Uhr): P2WChatSnapshot / P2WChatDelta /
      * P2WVoiceReady / P2WPinConfig / P2WOfflineHint — null = unbekannt oder
@@ -98,6 +124,15 @@ object WearFrameCodec {
             P2WOfflineHint.TYPE -> P2WOfflineHint(
                 reason = asString(root["reason"]) ?: "",
             )
+            P2WPairConfig.TYPE -> P2WPairConfig(
+                relayUrl = asString(root["relayUrl"]) ?: "",
+                pairingCodeB64 = asString(root["pairingCodeB64"]),
+                agentId = asString(root["agentId"]) ?: "",
+                alias = asString(root["alias"]) ?: "",
+            )
+            P2WMode.TYPE -> P2WMode(
+                mode = asString(root["mode"]) ?: "",
+            )
             else -> null
         }
     }
@@ -124,6 +159,16 @@ object WearFrameCodec {
             )
             W2PReadUp.TYPE -> W2PReadUp(
                 serverMsgId = asString(root["serverMsgId"]) ?: "",
+            )
+            W2PKeyPresent.TYPE -> W2PKeyPresent(
+                deviceId = asString(root["deviceId"]) ?: "",
+                ikPubHex = asString(root["ikPubHex"]) ?: "",
+                spkPubHex = asString(root["spkPubHex"]) ?: "",
+            )
+            W2PPairEvent.TYPE -> W2PPairEvent(
+                step = asString(root["step"]) ?: "",
+                ok = asBool(root["ok"]),
+                detail = asString(root["detail"]),
             )
             else -> null
         }

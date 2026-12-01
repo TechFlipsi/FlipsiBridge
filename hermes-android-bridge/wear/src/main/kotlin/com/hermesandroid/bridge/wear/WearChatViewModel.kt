@@ -50,6 +50,14 @@ class WearChatViewModel(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val onIncomingVibrate: () -> Unit = {},
     val drillActive: Boolean = false,
+    /**
+     * [W30 M2-L] Vault-Seam des Uhr-Pairings (Design [L9]): kein/gefakter
+     * Vault = KEIN Pairing-Verband (JVM-Tests/Defekt fail-soft); MainActivity
+     * setzt [WearPairingFileVault]. Key-Quelle analog injizierbar.
+     */
+    private val pairingVault: WearPairingVault? = null,
+    private val pairingKeySource: WearPairingEngine.WearPairingKeySource? = null,
+    private val pairingLog: (String) -> Unit = {},
 ) {
 
     companion object {
@@ -119,6 +127,30 @@ class WearChatViewModel(
 
     private var idSeq = 0
 
+    /**
+     * [W30 M2-L] Pairing-Verband — lazy am Vault-Seam (ohne Seed null). Die
+     * Engine sendet selbst über den Transport (Guide-Frames Uhr→Handy) und
+     * ist JVM-testbar; die Log-Zeilen sind [L4]-redigiert (Kurzel/Längen).
+     */
+    val pairing: WearPairingEngine? by lazy {
+        val vault = pairingVault ?: return@lazy null
+        WearPairingEngine(
+            transport = transport,
+            vault = vault,
+            keySource = pairingKeySource ?: WearPairingEngine.WearCryptoKeySource(),
+            logSink = ::logQuietlyPairing,
+        )
+    }
+
+    /**
+     * [L4]-Umschlag: die Engine-Zeilen tragen NUR Kurzel/Längen (Verband KDoc
+     * WearPairingEngine); der Logcat-Aufruf selbst läuft fail-soft (JVM-Tests
+     * ohne Android-Classpath fallen still durch, kein Test-Abbruch).
+     */
+    private fun logQuietlyPairing(line: String) {
+        runCatching { Log.i(TAG, line) }
+    }
+
     // ── Lebenszyklus ────────────────────────────────────────────────────────
 
     /** Callbacks binden + Transport starten (Brief: beim App-Öffnen). */
@@ -174,6 +206,8 @@ class WearChatViewModel(
                 // Handy kennt Agent/Relay nicht — ehrliche Zeile (Spec §2/§5).
                 _offlineHint.value = true
             }
+            is P2WPairConfig -> pairing?.onPairConfig(frame)
+            is P2WMode -> pairing?.onMode(frame)
             else -> {}
         }
     }

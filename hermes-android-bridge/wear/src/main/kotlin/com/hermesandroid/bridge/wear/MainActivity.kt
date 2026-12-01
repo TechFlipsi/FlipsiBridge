@@ -116,6 +116,9 @@ class MainActivity : ComponentActivity() {
             clock = { System.currentTimeMillis() },
             onIncomingVibrate = ::buzzShort,
             drillActive = picked.drill,
+            // [W30 M2-L]: Vault-Spiegel-Norm [L9] — Konfig/Code/Identity im
+            // getDir("vault"); KEIN Pairing-Frame ohne lebenden Vault.
+            pairingVault = WearPairingFileVault(this),
         )
         vm.start() // Callbacks binden + Transport starten (Snapshot kommt vom Handy)
         recorder = WearVoiceRecorder(this)
