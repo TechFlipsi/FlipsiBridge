@@ -3,6 +3,10 @@ package com.hermesandroid.bridge.wear
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.hermesandroid.bridge.wearcontract.P2WMode
+import com.hermesandroid.bridge.wearcontract.P2WPairConfig
+import com.hermesandroid.bridge.wearcontract.W2PKeyPresent
+import com.hermesandroid.bridge.wearcontract.W2PPairEvent
 import com.hermesandroid.bridge.wearcontract.W2PPlaybackRequest
 import com.hermesandroid.bridge.wearcontract.W2PReadUp
 import com.hermesandroid.bridge.wearcontract.W2PTextSend
@@ -44,8 +48,28 @@ object WearFrameRouter {
             W2PVoiceSend.TYPE -> gsonParse(obj, W2PVoiceSend::class.java)
             W2PPlaybackRequest.TYPE -> gsonParse(obj, W2PPlaybackRequest::class.java)
             W2PReadUp.TYPE -> gsonParse(obj, W2PReadUp::class.java)
+            // W30 M2-L [L6] Zustell-Pflicht: JE neuer Vertrags-Typ hat EINEN
+            // Branch — ALLOWLIST ≠ ZUSTELLUNG. Die zwei W2P-Typen sind die
+            // physisch zustellbaren (Uhr→Handy); die zwei P2W-Typen sind die
+            // richtungs-Abwehr (P2W kehrt nicht zurück — Race-Verband Design
+            // §6 verwirft still; hier nur explizit MAPPBAR, nie else-verworfen).
+            W2PKeyPresent.TYPE -> gsonParse(obj, W2PKeyPresent::class.java)
+            W2PPairEvent.TYPE -> gsonParse(obj, W2PPairEvent::class.java)
+            P2WPairConfig.TYPE -> gsonParse(obj, P2WPairConfig::class.java)
+            P2WMode.TYPE -> gsonParse(obj, P2WMode::class.java)
             else -> null
         }
+    }
+
+    /**
+     * [L4]-Redaktion: der TYPE-Strand eines Frames OHNE Body-Inhalt
+     * (Logcat-Pflicht: pairingCodeB64 & Co. landen NIE in einer Log-Zeile).
+     * null/„?“-Form beim Aufrufer = unlesbarer Frame (Länge statt Inhalt).
+     */
+    fun peekType(json: String): String? {
+        val obj = parseObject(json) ?: return null
+        return runCatching { obj.get(FIELD_TYPE)?.takeIf { it.isJsonPrimitive }?.asString }
+            .getOrNull()
     }
 
     private fun parseObject(json: String): JsonObject? =

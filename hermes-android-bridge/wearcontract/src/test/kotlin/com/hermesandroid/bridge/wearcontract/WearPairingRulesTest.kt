@@ -113,6 +113,27 @@ class WearPairingRulesTest {
         assertFalse(WearPairingRules.isValidDetail(""))
     }
 
+    @Test
+    fun `detail-form je step gebunden (cfg=REASON, denied=X-Bridge-Familie)`() {
+        // cfg_invalid trägt die REASON-Formen der cfg-Validierung:
+        for (reason in WearPairingRules.ALL_REASONS) {
+            assertTrue(WearPairingRules.isValidDetailForStep(WearPairingRules.STEP_CFG_INVALID, reason))
+        }
+        // connect_denied trägt die X-Bridge-Error-Familie:
+        for (detail in WearPairingRules.ALL_DETAILS) {
+            assertTrue(WearPairingRules.isValidDetailForStep(WearPairingRules.STEP_CONNECT_DENIED, detail))
+        }
+        // KEINE Vermischung (kein Code-/Schlüssel-Material möglich):
+        assertFalse(WearPairingRules.isValidDetailForStep(WearPairingRules.STEP_CFG_INVALID, WearPairingRules.DETAIL_DEVICE_CAP))
+        assertFalse(WearPairingRules.isValidDetailForStep(WearPairingRules.STEP_CONNECT_DENIED, WearPairingRules.REASON_CODE_NOT_BASE64))
+        // Andere Schritte: nur null (kein Fehl-Detail im Vertrag):
+        assertTrue(WearPairingRules.isValidDetailForStep(WearPairingRules.STEP_ENROLLED, null))
+        assertFalse(WearPairingRules.isValidDetailForStep(WearPairingRules.STEP_ENROLLED, "everything"))
+        // Die allgemeine Allowlist bleibt exakt die X-Bridge-Familie:
+        assertTrue(WearPairingRules.isValidDetail(WearPairingRules.DETAIL_PASSWORD_REQUIRED))
+        assertFalse(WearPairingRules.isValidDetail(WearPairingRules.REASON_CODE_NOT_BASE64))
+    }
+
     // ── [L5] Guide-Welle-Caps ────────────────────────────────────────────────
 
     @Test

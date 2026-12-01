@@ -6,20 +6,30 @@ import android.util.Log
 import com.hermesandroid.bridge.BuildConfig
 import com.hermesandroid.bridge.chat.ChatHistoryStore
 import com.hermesandroid.bridge.client.RelayClient
+import com.hermesandroid.bridge.crypto.CryptoEngine
 import com.hermesandroid.bridge.security.AppLockManager
+import com.hermesandroid.bridge.auth.PairingManager
+import com.hermesandroid.bridge.wearcontract.P2WMode
+import com.hermesandroid.bridge.wearcontract.P2WPairConfig
 import com.hermesandroid.bridge.wearcontract.P2WChatSnapshot
 import com.hermesandroid.bridge.wearcontract.P2WVoiceReady
+import com.hermesandroid.bridge.wearcontract.W2PKeyPresent
+import com.hermesandroid.bridge.wearcontract.W2PPairEvent
 import com.hermesandroid.bridge.wearcontract.W2PPlaybackRequest
 import com.hermesandroid.bridge.wearcontract.W2PReadUp
 import com.hermesandroid.bridge.wearcontract.W2PTextSend
 import com.hermesandroid.bridge.wearcontract.W2PVoiceSend
 import com.hermesandroid.bridge.wearcontract.WearChatStoreRules
+import com.hermesandroid.bridge.wearcontract.WearPairingRules
 import com.hermesandroid.bridge.wearcontract.WearTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -112,6 +122,15 @@ class WearSyncEngine private constructor(
     }
 
     private val deltaAccumulator = WearSyncRules.DeltaAccumulator()
+
+    /**
+     * W30 M2-L: Guide-Verband des Uhr-Pairings (Eigenständig-Modus) — RAM-only
+     * ([D8]: deviceId/FP nie persistiert), UI liest [pairGuide]; der Freigabe-
+     * Stand lebt SEPARAT im bestehenden RelayClient.pairingFrame (KEIN
+     * zweites Tor-Handling, Design §3).
+     */
+    private val _pairGuide = MutableStateFlow(WearPairingGuideRules.initial())
+    val pairGuide: StateFlow<WearPairingGuideRules.GuideState> = _pairGuide.asStateFlow()
 
     /** Message-Index: Broker-msg_id → agentId (Snapshot-Load + Sende-Ergebnisse). */
     private val msgIndexByMsgId = ConcurrentHashMap<String, String>()
@@ -418,6 +437,103 @@ class WearSyncEngine private constructor(
         }
     }
 
+    // ── W30 M2-L: Uhr-Pairing-Guide (Eigenständig-Modus, Design §5/§6) ──────
+
+    /** D7-Default-Alias (Renaming bleibt DevicesCard-pairing.device_alias). */
+    const val DEFAULT_PAIR_ALIAS = "Sirs Uhr"
+
+    /**
+     * Guide-Start/Re-Provision [L2] (Handy führt, Uhr tippt nie): P2WMode(own)
+     * + frisches P2WPairConfig über den LIVINGEN Link — die Uhr ersetzt
+     * Code+relayUrl im Vault [L9] und läuft §5 erneut. Ohne Link/Stand =
+     * ehrliche ABORTED-Kurzel („no_link“/„cfg_incomplete“), false.
+     * [L4]: Log-Zeile trägt nur LÄNGEN (code_len/url_len), nie Inhalt.
+     */
+    fun startPairGuide(alias: String = DEFAULT_PAIR_ALIAS): Boolean {
+        val current = transport
+        if (current == null || !current.isConnected) {
+            _pairGuide.value = WearPairingGuideRules.GuideState(
+                WearPairingGuideRules.Stage.ABORTED, null, null, "no_link", emptySet())
+            Log.i(TAG, "Uhr-Pairing-Start ohne Wear-Link abgebrochen (no_link)")
+            return false
+        }
+        val relayUrl = (RelayClient.serverUrl
+            ?: runCatching { PairingManager.restoreUrlIfPrefsLost() }.getOrNull())
+            ?.trim().orEmpty()
+        val code = runCatching { PairingManager.getCode() }.getOrDefault("")
+        val agentId = mirroredAgentId
+            ?: runCatching {
+                RelayClient.agents.value.firstOrNull { it.agentId.isNotBlank() }?.agentId
+            }.getOrNull().orEmpty()
+        if (relayUrl.isBlank() || code.isBlank() || agentId.isBlank() || alias.isBlank()) {
+            _pairGuide.value = WearPairingGuideRules.GuideState(
+                WearPairingGuideRules.Stage.ABORTED, null, null, "cfg_incomplete", emptySet())
+            Log.i(TAG, "Uhr-Pairing-Start ohne Konfig-Stand abgebrochen (cfg_incomplete)")
+            return false
+        }
+        val cfg = P2WPairConfig(
+            relayUrl = relayUrl,
+            // Bearer-Kopplungscode Base64 (RFC 4648 — Norm wie hashBase64); [L1]:
+            // das W17.2-Passwort reist bewusst NIE in diesem Frame.
+            pairingCodeB64 = WearPairingRules.base64Of(code.toByteArray(Charsets.UTF_8)),
+            agentId = agentId,
+            alias = alias,
+        )
+        _pairGuide.value = WearPairingGuideRules.initial()
+        // Modus-Wort ZUERST (§5 Schritt 2), dann Konfig — die Uhr startet den
+        // Guide-Verband erst im own-Modus.
+        current.sendFrame(WearFrameRouter.toJson(P2WMode(mode = P2WMode.MODE_OWN)))
+        current.sendFrame(WearFrameRouter.toJson(cfg))
+        Log.i(
+            TAG,
+            "Uhr-Pairing-Konfig übertragen (url_len=${relayUrl.length} code_len=${code.length} " +
+                "agent_len=${agentId.length} alias_len=${alias.length})",
+        )
+        return true
+    }
+
+    /**
+     * Rückwechsel own→mirror (§6): P2WMode(mirror) über den Link, Guide-Speicher
+     * SOFORT räumen (D8) — Identity/Registry-Entry bleiben Uhren-seitig.
+     */
+    fun endPairGuideToMirror() {
+        val current = transport
+        if (current != null && current.isConnected) {
+            current.sendFrame(WearFrameRouter.toJson(P2WMode(mode = P2WMode.MODE_MIRROR)))
+        }
+        _pairGuide.value = WearPairingGuideRules.initial()
+        Log.i(TAG, "Uhr-Modus Rückwechsel zum Spiegel geschaltet (Guide-Speicher geräumt)")
+    }
+
+    /**
+     * w2p_key_present (§5 Schritt 4): Uhr-Fingerprint selbst ableiten
+     * (fingerprintOfPub/fingerprintDisplay — 2-Quell-Abgleich Quelle 1), ERSTE
+     * Annahme je Guide ([L5]); deviceId NUR im Guide-Speicher (D8, RAM).
+     */
+    private fun onW2PKeyPresent(frame: W2PKeyPresent) {
+        // [L4]: Fingerprint ist reine Ableitung (Pubs, kein Private-Material) —
+        // die Log-Zeile trägt nur Längen, nie Hex-Inhalt/Code-Material.
+        val fpDisplay = runCatching {
+            CryptoEngine.fingerprintDisplay(
+                CryptoEngine.fingerprintOfPub(CryptoEngine.fromHex(frame.ikPubHex)))
+        }.getOrNull()
+        val updated = WearPairingGuideRules.applyKeyPresent(
+            _pairGuide.value, frame.deviceId, fpDisplay) ?: return
+        _pairGuide.value = updated
+        Log.i(
+            TAG,
+            "Uhr-Fingerprint abgeleitet (dev_len=${frame.deviceId.length} " +
+                "ik_len=${frame.ikPubHex.length} fp_len=${fpDisplay?.length ?: 0})",
+        )
+    }
+
+    /** w2p_pair_event je Guide-Station ([L5]-Idempotenz in den Regeln). */
+    private fun onW2PPairEvent(frame: W2PPairEvent) {
+        val updated = WearPairingGuideRules.applyPairEvent(
+            _pairGuide.value, frame.step, frame.ok, frame.detail) ?: return
+        _pairGuide.value = updated
+    }
+
     // ── W2P-Verband ─────────────────────────────────────────────────────────
 
     /**
@@ -446,7 +562,37 @@ class WearSyncEngine private constructor(
                 Log.i(TAG, "w2p_read_up erhalten: server=${frame.serverMsgId.take(24)}")
                 onW2PReadUp(frame)
             }
-            else -> Log.i(TAG, "Frame verworfen (kein W2P-Typ): ${json.take(48)}")
+            is W2PKeyPresent -> {
+                // [L4]: Längen statt Inhalt — Hex/Code landen NIE im Logcat.
+                Log.i(
+                    TAG,
+                    "w2p_key_present erhalten: dev_len=${frame.deviceId.length} " +
+                        "ik_len=${frame.ikPubHex.length} spk_len=${frame.spkPubHex.length}",
+                )
+                onW2PKeyPresent(frame)
+            }
+            is W2PPairEvent -> {
+                // step/Detail sind Vertrags-Kurzel (Allowlist-geprüft in der
+                // Rules-Faser) — kein Schlüssel-/Code-Material möglich.
+                Log.i(TAG, "w2p_pair_event erhalten: step=${frame.step} ok=${frame.ok} detail=${frame.detail ?: "-"}")
+                onW2PPairEvent(frame)
+            }
+            is P2WPairConfig -> {
+                // Richtungs-Abwehr (Design §6 Race-Verband): P2W kehrt nicht
+                // zurück. [L4] P2WPairConfig-Pfad EXPLIZIT logfrei für Inhalt —
+                // nur der Typ-Strand + Länge.
+                Log.i(TAG, "p2w_pair_cfg am EMPFANG verworfen (Eigene-Richtung/Race, url_len=${frame.relayUrl.length} len_code=${frame.pairingCodeB64?.length ?: 0})")
+            }
+            is P2WMode -> {
+                Log.i(TAG, "p2w_mode am EMPFANG verworfen (Eigene-Richtung/Race)")
+            }
+            else -> {
+                // [L4]-Redaktion (Review-Fix): NIEMALS der Roh-Body (alte Form
+                // „json.take(48)“ hätte pairingCodeB64 in Logcat gelegt) — nur
+                // der Typ-Strand + Länge.
+                val discardedType = WearFrameRouter.peekType(json) ?: "?"
+                Log.i(TAG, "Frame verworfen (kein W2P-Typ): type=$discardedType len=${json.length}")
+            }
         }
     }
 

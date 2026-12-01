@@ -105,6 +105,14 @@ object WearPairingRules {
         DETAIL_PASSWORD_INVALID,
     )
 
+    /** REASON-Formen als cfg_invalid-Detail (eigene Vertrags-Vocabulary). */
+    val ALL_REASONS: List<String> = listOf(
+        REASON_RELAY_URL_BLANK,
+        REASON_CODE_NOT_BASE64,
+        REASON_AGENT_ID_BLANK,
+        REASON_ALIAS_BLANK,
+    )
+
     /**
      * Allowlist der Fehl-Kurzel (§4: exakt die X-Bridge-Error-Familie):
      * null = kein Detail (ok-Fall); alles andere im Frame = Verwerfen —
@@ -112,6 +120,19 @@ object WearPairingRules {
      */
     fun isValidDetail(detail: String?): Boolean =
         detail == null || detail in ALL_DETAILS
+
+    /**
+     * Step-gebundene Detail-Form (Verband): connect_denied → NUR die
+     * X-Bridge-Error-Familie (Relay-Tor-Töne); cfg_invalid → NUR die
+     * REASON-Formen der cfg-Validierung; alle anderen Schritte → null.
+     * Damit trägt KEIN Frame-Feld Code-/Schlüssel-Material.
+     */
+    fun isValidDetailForStep(step: String, detail: String?): Boolean = when {
+        detail == null -> true
+        step == STEP_CONNECT_DENIED -> detail in ALL_DETAILS
+        step == STEP_CFG_INVALID -> detail in ALL_REASONS
+        else -> false
+    }
 
     // ── [L5] Guide-Welle: eigener Rate-/Cap-Satz je Frame ────────────────────
 
