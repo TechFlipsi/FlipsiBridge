@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FlipsiBridge Wear-NSC (W30 WELLE-11, Fix-R2):
+  Gleiche Härtung wie die Handy-App (app/src/main/res/xml/network_security_config.xml):
+  Klartext (HTTP/ws) VERBOTEN, Ausnahme GENAU EIN DNS-Name — dashboard.lan
+  (statisch, Heim-DNS/hosts-Eintrag). Die Uhr verbindet im Eigen-Modus
+  DIREKT gegen dashboard.lan:8791 (M2-Drill-Verband) — deshalb braucht das
+  wear-Modul dieselbe NSC-Ausnahme wie die Handy-App.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- EIN generischer Heim-LAN-DNS-Name (hosts-Eintrag) -->
+        <domain includeSubdomains="false">dashboard.lan</domain>
+    </domain-config>
+</network-security-config>
