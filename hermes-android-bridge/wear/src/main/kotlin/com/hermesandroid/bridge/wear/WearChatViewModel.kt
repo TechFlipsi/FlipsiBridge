@@ -17,6 +17,7 @@ import com.hermesandroid.bridge.client.WearRelayPlan
 import com.hermesandroid.bridge.client.WearRelaySendResult
 import com.hermesandroid.bridge.client.WearRelayWire
 import com.hermesandroid.bridge.wearcontract.P2WMode
+import com.hermesandroid.bridge.wearcontract.P2WPairConfig
 import com.hermesandroid.bridge.wearcontract.WearChatStoreRules
 import com.hermesandroid.bridge.wearcontract.WearOwnChatStore
 import com.hermesandroid.bridge.wearcontract.WearTransport
@@ -255,12 +256,14 @@ class WearChatViewModel(
                     pairing?.onMirrorRequested = callback
                 }
             },
-            freshPlan = {
-                // Retry-Pläne je Runde FRISCH (Re-Provision [L2] zieht ohne Tap).
-                val url = vault.savedRelayUrl() ?: return@freshPlan null
-                val code = vault.savedPairingCodeB64() ?: return@freshPlan null
-                val identity = vault.savedIdentity() ?: return@freshPlan null
-                WearRelayPlan(
+            // Anonyme Funktion (keine Lambda-Labels im ctor-Verband): plain
+            // `return null` ehrlich in die leere-Welt (Re-Provision [L2] zieht
+            // FRISCH je Retry — kein Tap).
+            freshPlan = fun(): WearRelayPlan? {
+                val url = vault.savedRelayUrl() ?: return null
+                val code = vault.savedPairingCodeB64() ?: return null
+                val identity = vault.savedIdentity() ?: return null
+                return WearRelayPlan(
                     vault.deviceId(),
                     url,
                     code,
