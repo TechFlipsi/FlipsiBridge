@@ -2229,12 +2229,20 @@ def _device_gate_decide(state: "_RelayState", device_id_raw,
                               SEINEN Slot) — Cap gilt NICHT (bekannt bleibt).
                               Braucht KEIN Passwort (Umfang-Fix: nur die
                               Neu-Kopplung verlangt eins).
+      - ("revoked", key)    : persistenter Revoke-Tombstone (relay-revoked.json,
+                              H-1 W30-W12) — Abweisung UNABHÄNGIG vom Registry-
+                              Stand, VOR jedem Tor-Zweig (Erst-Annahme, Freigabe,
+                              Kopplungs-Passwort); 403/WS 'device-revoked', KEINE
+                              pairing.request. Revoke schreibt den Tombstone im
+                              selben devices_lock-Abschnitt wie die Registry-
+                              Räumung; Restore/Registry-Reset räumt ihn NICHT —
+                              [L2]-Code-Rotation bleibt der legale Neu-Weg.
       - ("enroll", key)     : unbekannt, aber Tor BESTANDEN (gültige Freigabe
                               ODER verifiziertes Kopplungs-Passwort) — das
                               Enrollment passiert ATOMAR bei der Registrierung.
       - ("device-cap", key) : unbekannt + Registry voll → 403 device-cap.
       - ("rejected", key)   : unbekannt ohne Tor → 403/4403 code-in-use
-                              (bestehende Fehlton) + Rate-Chain.
+                              (bestehender Fehlton) + Rate-Chain.
     pw_verified = DIESES Handshake hat oben das Passwort-Tor bestanden (nur
     für UNBEKANNTE Geräte möglich). Bewusst nicht `pairing_pw ist gesetzt`
     als Kriterium: ein bekanntes Gerät ohne Passwort-Eingabe darf das Tor
