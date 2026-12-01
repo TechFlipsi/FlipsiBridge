@@ -501,10 +501,15 @@ class WearSyncEngine private constructor(
             alias = alias,
         )
         _pairGuide.value = WearPairingGuideRules.initial()
-        // Modus-Wort ZUERST (§5 Schritt 2), dann Konfig — die Uhr startet den
-        // Guide-Verband erst im own-Modus.
-        current.sendFrame(WearFrameRouter.toJson(P2WMode(mode = P2WMode.MODE_OWN)))
+        // Konfig ZUERST, dann Modus-Wort (§5 Schritt 2, Fix Welle 12 H-2):
+        // der Uhren-Vault wird VOR dem Modus-Wort gefüllt — startet die Uhr
+        // das Eigen-Bein beim Mode-Eintreffen (ownConfigArrived-Verband,
+        // Warteschiene), ist der Plan dort unmittelbar belastbar. Umgekehrte
+        // Reihenfolge (alt: Mode zuerst) blieb bei Erst-Provision am leeren
+        // Vault plan-los hängen; die Uhr wartet jetzt zusätzlich (beidseitig
+        // reihenfolge-unempfindlich).
         current.sendFrame(WearFrameRouter.toJson(cfg))
+        current.sendFrame(WearFrameRouter.toJson(P2WMode(mode = P2WMode.MODE_OWN)))
         Log.i(
             TAG,
             "Uhr-Pairing-Konfig übertragen (url_len=${relayUrl.length} code_len=${code.length} " +

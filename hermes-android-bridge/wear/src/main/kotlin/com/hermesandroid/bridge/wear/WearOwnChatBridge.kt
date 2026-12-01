@@ -59,6 +59,15 @@ class WearOwnChatBridge(
     private var enginePlan: WearRelayPlan? = null
     private var enginePlanUsed = false
 
+    /**
+     * H-2 (Welle 12): Warteschiene der Erst-Provision — das Modus-Wort kann
+     * (link-abhängig) VOR der Konfig eintreffen; bei leerem Vault gibt es
+     * dann keinen belastbaren Plan. Der Start-Verbot bleibt, WARTEN erfüllt
+     * der [ownConfigArrived]-Nachzieh sobald die Konfig da ist (damit ist
+     * die Frame-Reihenfolge auf beiden Seiten reihenfolge-unempfindlich).
+     */
+    private var awaitingConfig = false
+
     /** Läuft der Eigen-Bein aktuell? (VM-Route sendText). */
     val active: Boolean get() = leg != null
 
@@ -73,6 +82,40 @@ class WearOwnChatBridge(
             logSink("kein connect-plan (keine welle/vault leer) — bein bleibt zu")
             return
         }
+        beginWithPlan(first)
+    }
+
+    /**
+     * H-2 (Welle 12): Start NUR wenn ein Plan belastbar ist — sonst WARTEN
+     * (kein toter Start am leeren Vault). VM-Route-Einstieg (MODE_OWN im
+     * [WearChatViewModel]); der cfg-Empfang zieht mit [ownConfigArrived] nach.
+     */
+    fun startOwnModeWhenReady() {
+        if (leg != null) {
+            awaitingConfig = false
+            logSink("own-bein läuft bereits (start doppelt verworfen)")
+            return
+        }
+        val first = door.beginConnectWave()
+        if (first == null) {
+            awaitingConfig = true
+            logSink("own-bein wartet auf cfg (kein connect-plan)")
+            return
+        }
+        beginWithPlan(first)
+    }
+
+    /**
+     * H-2: cfg-Empfang im own-Bereitschaftszustand → Start-Nachzieh. Bleibt
+     * weiter plan-los (Welle zu/vault noch unvollständig), bleibt WARTEN
+     * scharf — kein verlorenes Ereignis.
+     */
+    fun ownConfigArrived() {
+        if (awaitingConfig) startOwnModeWhenReady()
+    }
+
+    private fun beginWithPlan(first: WearRelayPlan) {
+        awaitingConfig = false
         enginePlan = first
         enginePlanUsed = false
         door.setOnMirrorRequested {
@@ -91,6 +134,7 @@ class WearOwnChatBridge(
         leg = null
         enginePlan = null
         enginePlanUsed = false
+        awaitingConfig = false
         door.setOnMirrorRequested(null)
         wasLeg?.stop()
         if (wasLeg != null) ui?.onOwnReset()

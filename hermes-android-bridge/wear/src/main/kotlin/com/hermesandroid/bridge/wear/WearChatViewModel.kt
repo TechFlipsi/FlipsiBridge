@@ -292,6 +292,11 @@ class WearChatViewModel(
             },
             logSink = ::logQuietlyOwn,
         )
+        // S5b-Verbindungs-Raum (Welle-12-Nebenfund): das relayUi war ORPHAN —
+        // ohne diese Bindung erreichte KEIN eigener Phase-/Antwort-/Spool-
+        // Callback je das ViewModel (ownStatus blieb auch nach der
+        // blocker-Fix-Welt null). Die Bindung gehört zur start-Route:
+        created.ui = relayUi
         ownBridge = created
         return created
     }
@@ -351,12 +356,19 @@ class WearChatViewModel(
                 // Handy kennt Agent/Relay nicht — ehrliche Zeile (Spec §2/§5).
                 _offlineHint.value = true
             }
-            is P2WPairConfig -> pairing?.onPairConfig(frame)
+            is P2WPairConfig -> {
+                pairing?.onPairConfig(frame)
+                // H-2 (Welle 12): cfg-Empfang im own-Bereitschaftszustand
+                // (Erst-Provision, Mode kam VOR der Konfig) startet den
+                // Eigen-Bein-Nachzieh — Reihenfolge-unempfindlich beidseitig.
+                ownBridge?.ownConfigArrived()
+            }
             is P2WMode -> {
                 pairing?.onMode(frame)
                 when (frame.mode) {
-                    P2WMode.MODE_OWN -> runCatching { ensureOwnBridge()?.startOwnMode() }
-                        .onFailure { e ->
+                    P2WMode.MODE_OWN -> runCatching {
+                        ensureOwnBridge()?.startOwnModeWhenReady()
+                    }.onFailure { e ->
                             runCatching {
                                 Log.w(TAG, "own-bein start: ${e.javaClass.simpleName}")
                             }

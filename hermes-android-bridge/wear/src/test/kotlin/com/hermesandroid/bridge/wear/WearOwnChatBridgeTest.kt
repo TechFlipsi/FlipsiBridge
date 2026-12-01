@@ -291,4 +291,67 @@ class WearOwnChatBridgeTest {
         assertNull(b.sendOwnText("niemand hört"))
         assertFalse(b.chatReady())
     }
+
+    // ── H-2 (Welle 12): Erstprovision-Warteschiene ──────────────────────────
+
+    @Test
+    fun `h2 mode-own ohne plan wartet — cfg-arrival startet nach`() {
+        val door = FakeEngineDoor() // wavePlan = null (Vault leer, Erst-Provision)
+        val leg = FakeLeg()
+        val ui = RecordingUi()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.ui = ui
+        // Modus-Wort traf vor der Konfig ein: WARTEN (kein toter Start).
+        b.startOwnModeWhenReady()
+        assertEquals("kein Start am leeren Vault", 0, leg.started)
+        assertEquals("plan-los gehört: EINE beginConnectWave-Frage → warte", 1, door.waveCalls)
+        assertFalse(b.active)
+        // cfg kam (Engine füllt Vault + Welle) → Plan lieferbar → Nachzieh:
+        door.wavePlan = planA
+        b.ownConfigArrived()
+        assertEquals("beginConnectWave nach dem cfg (frage 1 + frage 2)", 2, door.waveCalls)
+        assertEquals(1, leg.started)
+        assertTrue(b.active)
+        // Warteschiene abgeräumt — kein zweiter Nachzieh:
+        b.ownConfigArrived()
+        assertEquals(2, door.waveCalls)
+        assertEquals(1, leg.started)
+    }
+
+    @Test
+    fun `h2 mode-own mit belastbarem plan startet sofort (cfg zuerst am draht)`() {
+        val door = FakeEngineDoor()
+        door.wavePlan = planA
+        val leg = FakeLeg()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg.planProvider = planProvider; leg },
+        )
+        b.startOwnModeWhenReady()
+        assertEquals(1, leg.started)
+        assertTrue(b.active)
+    }
+
+    @Test
+    fun `h2 stop räumt die warteschiene (kein spät-start unter tot-leg)`() {
+        val door = FakeEngineDoor() // kein Plan → WARTEN
+        val leg = FakeLeg()
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider -> leg },
+        )
+        b.startOwnModeWhenReady()
+        b.stopOwnMode()
+        // §6-Rückwechsel während des Wartens: cfg später kommt NIEMALS mehr an.
+        door.wavePlan = planA
+        b.ownConfigArrived()
+        assertEquals(0, leg.started)
+        assertFalse(b.active)
+    }
 }
