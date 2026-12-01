@@ -117,5 +117,12 @@ dependencies {
     // (Drill-Auswahl → DataLayerTransportWatch/TcpClientTransport).
     implementation(project(":wearcontract"))
 
+    // W30 M2 S7 (Lane M2-K): :wear hängt an :core — JVM-only Kernmodul
+    // (crypto/, client/Regelschicht, HistorySeal-Spool, Engine-Ports;
+    // Design-SSOT docs/w30-m2-core-extraction-design.md §5 S7/§4). Der
+    // Compile-Nachweis ist Gate G3 der PC-Bau-Welle (gradlew :wear:assembleDebug);
+    // der Nutzungscode (Watch-Transport über :core-Klassen) ist Welle 2 von M2.
+    implementation(project(":core"))
+
     testImplementation(libs.junit)
 }
