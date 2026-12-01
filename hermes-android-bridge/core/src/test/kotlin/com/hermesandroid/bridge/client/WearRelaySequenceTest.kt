@@ -216,8 +216,13 @@ class WearRelaySequenceTest {
             "zweites connect nach backoff-300",
             awaitTrue { wire.connectRequests.size >= 2 },
         )
-        // Exakt die Backoff-Pause der Welle 1 ist geparkt worden:
-        assertTrue("backoff-300 geparkt", sleeps.contains(WearRelayBackoff.BASE_MS))
+        // Exakt die Backoff-Pause der Welle 1 ist geparkt geworden — als
+        // stop-schonende Scheiben (Welle 12): die SUMME bleibt exakt die
+        // Kurve (300); bis zum 2. connect gab es keine andere Pause-Quelle.
+        assertTrue(
+            "backoff-300 geparkt (scheiben-summe, war: ${sleeps.toList()})",
+            sleeps.sum() == WearRelayBackoff.BASE_MS,
+        )
     }
 
     @Test
@@ -235,9 +240,8 @@ class WearRelaySequenceTest {
         )
         assertTrue("OFFLINE gemeldet", host.phases.contains(WearRelayPhase.OFFLINE))
         assertTrue(
-            "reconnect-welle läuft mit backoff",
-            sleeps.contains(WearRelayBackoff.BASE_MS) ||
-                sleeps.contains(WearRelayBackoff.BASE_MS shl 1),
+            "reconnect-welle läuft mit backoff (scheiben-summe ≥ 300)",
+            sleeps.sum() >= WearRelayBackoff.BASE_MS,
         )
     }
 

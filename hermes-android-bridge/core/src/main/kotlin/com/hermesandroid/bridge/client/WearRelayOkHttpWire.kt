@@ -44,6 +44,11 @@ class WearRelayOkHttpWire(
     private val handshakeWindowMs: Long = 15_000L,
 ) : WearRelayWire {
 
+    private companion object {
+        /** Scheiben-Takt der Empfangs-Wait-Schleife (stop()-schonend). */
+        const val RECEIVE_SLICE_MS = 200L
+    }
+
     private val stateLock = Any()
     @Volatile private var webSocket: WebSocket? = null
     @Volatile private var bearer: String = ""
@@ -92,11 +97,36 @@ class WearRelayOkHttpWire(
             }
         })
         synchronized(stateLock) { webSocket = ws }
-        return outcome.poll(handshakeWindowMs, TimeUnit.MILLISECONDS)
-            ?: WearRelayConnectOutcome.Unreachable("handshake-fenster abgelaufen")
+        val answered = outcome.poll(handshakeWindowMs, TimeUnit.MILLISECONDS)
+        if (answered == null) {
+            // Zombie-Schutz (Jäger3 F3): niemals beantworteter Handshake — der
+            // Socket stirbt HIER (cancel), sonst leakt er auf der Uhr und faltet
+            // später onOpen/frames in die NÄCHSTE Runde (closed=false-Schwinde).
+            closed = true
+            synchronized(stateLock) { if (webSocket === ws) webSocket = null }
+            runCatching { ws.cancel() }
+            return WearRelayConnectOutcome.Unreachable("handshake-fenster abgelaufen")
+        }
+        return answered
     }
 
-    override fun receiveFrame(sliceMs: Long): String? = incoming.poll(sliceMs, TimeUnit.MILLISECONDS)
+    /**
+     * Empfangs-Scheibe (Jäger3 F8-Verband): max. 200-ms-Poll-Züge bis zum
+     * Slice-Ende, mit EHRICHTEM Früh-Abbruch bei zugegangen Draht — nach
+     * stop()/Bruch wartet der Rest-Faden keine Ganz-Scheibe (bis 6 s) mehr.
+     */
+    override fun receiveFrame(sliceMs: Long): String? {
+        var waited = 0L
+        while (true) {
+            val remaining = sliceMs - waited
+            if (remaining <= 0) return null
+            val slice = if (remaining > RECEIVE_SLICE_MS) RECEIVE_SLICE_MS else remaining
+            val got = runCatching { incoming.poll(slice, TimeUnit.MILLISECONDS) }.getOrNull()
+            if (got != null) return got
+            if (closed) return null
+            waited += slice
+        }
+    }
 
     override fun sendFrame(json: String): Boolean {
         if (closed) return false

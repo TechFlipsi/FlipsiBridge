@@ -124,6 +124,68 @@ class WearRelayOkHttpWireTest {
         assertTrue("unreachable", outcome is WearRelayConnectOutcome.Unreachable)
     }
 
+    // ── Welle 12 (Jäger3 F3): Zombie-Socket-Schutz + Draht-Öffnungs-Takt ────
+
+    /**
+     * Handshake-Fenster ohne Antwort → die Maschine bekommt ehrlich
+     * „handshake-fenster abgelaufen“ und der ZOMBIE-Socket stirbt: nach
+     * dem Fenster-Rückgabewert endet der Server-Strom (EOF), weil die Wire
+     * [WebSocket.cancel] aufruft — der verwaiste Socket faltet KEINE Frames
+     * mehr in die NÄCHSTE Runde. Dazu steht der Draht auf `closed` (die
+     * Empfangs-Scheiben kehren ehrlich früh zurück).
+     */
+    @Test
+    fun `handshake-fenster ohne antwort bricht ab und räumt den socket (zombie-schutz)`() {
+        val fake = java.net.ServerSocket(0)
+        val eofSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+        val acceptThread = Thread {
+            runCatching {
+                val client = fake.accept()
+                val input = client.getInputStream()
+                val buf = ByteArray(8192)
+                // Upgrade-Request lesen — dann bewusst NIEMALS antworten:
+                while (input.read(buf) > 0) { /* request-block konsumieren */ }
+                // Nach dem Abbruch stirbt der Strom (read → -1) — der EOF-Beweis:
+                eofSeen.set(true)
+                runCatching { client.close() }
+            }
+        }
+        acceptThread.isDaemon = true
+        acceptThread.start()
+        try {
+            val zombieWire = WearRelayOkHttpWire(handshakeWindowMs = 500L)
+            val t0 = System.currentTimeMillis()
+            val outcome = zombieWire.connect(
+                WearRelayConnectRequest("ws://127.0.0.1:${fake.localPort}/ws", "watch-w1", "W30M2L2WATCH"),
+            )
+            assertTrue("unreachable nach dem fenster", outcome is WearRelayConnectOutcome.Unreachable)
+            assertTrue("fenster eingehalten (<3s)", System.currentTimeMillis() - t0 < 3_000)
+            // Zombie-Räumung: EOF am Server ~sofort nach dem cancel:
+            val until = System.currentTimeMillis() + 2_000
+            while (!eofSeen.get() && System.currentTimeMillis() < until) {
+                Thread.sleep(25)
+            }
+            assertTrue("cancel griff (socket lebt nicht weiter am server)", eofSeen.get())
+            // Empfangs-Tor ehrlich zu: keine Scheibe wartet das volle Fenster:
+            val r0 = System.currentTimeMillis()
+            assertTrue(zombieWire.receiveFrame(2_000) == null)
+            assertTrue("close → frühes null statt 2-s-warten",
+                System.currentTimeMillis() - r0 < 1_000)
+        } finally {
+            runCatching { fake.close() }
+        }
+    }
+
+    @Test
+    fun `empfangs-scheiben enden frueh, wenn der draht zu ist (stop-takt)`() {
+        // closed=true (via close()) → receiveFrame(slices) kehrt SOFORT ehrlich
+        // null zurück (kein 20-s-Endlos-Takt am stop()-Rand).
+        wire.close()
+        val t0 = System.currentTimeMillis()
+        assertNull(wire.receiveFrame(4_000))
+        assertTrue(System.currentTimeMillis() - t0 < 1_000)
+    }
+
     // ── Werkzeug ────────────────────────────────────────────────────────────
 
     private fun assertTrueLatch(l: CountDownLatch) {

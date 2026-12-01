@@ -163,6 +163,13 @@ class WearRelayClient(
          */
         const val PENDING_HELLO_STALE_MS = 15_000L
 
+        /**
+         * Scheibengröße der stop-schonenden Pausen (Jäger3 F8): Backoff bis
+         * 5 s und Idle-Takt 2 s laufen in ≤200-ms-Scheiben — stop() schneidet
+         * je Scheibe statt hinter einem Ganz-Schmarrn bis 5 s zu warten.
+         */
+        const val PAUSE_SLICE_MS = 200L
+
         /** J5-Nachstellung: max geparkte chat.event.enc vor dem hello_ack. */
         const val J5_CACHE_MAX = 4
 
@@ -218,6 +225,9 @@ class WearRelayClient(
     private val historyKnown = HashSet<String>()
 
     private val j5Cache = ArrayDeque<JsonObject>()
+
+    /** J5-Verdräng-Ehrlichkeit (Jäger2 NIEDRIG): Park-Verlust zählen, nie still. */
+    private var j5DropTotal = 0
 
     private var msgSeq = 0
 
@@ -289,11 +299,7 @@ class WearRelayClient(
         synchronized(stateLock) {
             if (!chatReady()) {
                 if (!running) return WearRelaySendOutcome(id, WearRelaySendResult.REFUSED)
-                val st = WearRelaySpoolRules.append(spool, id, trimmed, droppedTotal)
-                spool.clear()
-                spool.addAll(st.pending)
-                droppedTotal = st.droppedTotal
-                host.onSpoolChanged(spool.size, droppedTotal)
+                spoolAppend(id, trimmed)
                 queued = true
             }
         }
@@ -312,6 +318,18 @@ class WearRelayClient(
             runLoopBody()
         } catch (e: Throwable) {
             // Die Maschine stirbt NIE still: Crash-Ecke → [L4]-Zeile + OFFLINE.
+            // Und sie stirbt NICHT als ZOMBIE (Jäger4 F2): stopped/running
+            // endgültig zu — kein Senden mehr (sendChatText → REFUSED), Tor-
+            // Verband geräumt; nur ein frisches Bein (legFactory) heilt.
+            stopped = true
+            running = false
+            runCatching { wire.close() }
+            synchronized(stateLock) {
+                gateOpen = false
+                peers.clear()
+                pendingHello.clear()
+                j5Cache.clear()
+            }
             logSink("loop-crash: ${e.javaClass.simpleName}")
             syncPhase(WearRelayPhase.OFFLINE)
         }
@@ -324,10 +342,10 @@ class WearRelayClient(
             if (plan == null) {
                 // Kein Eigen-Modus-Plan (cfg fehlt/Modus Mitgleit): träge idle.
                 syncPhase(WearRelayPhase.OFFLINE)
-                sleeper(IDLE_POLL_MS)
+                pause(IDLE_POLL_MS)
                 continue
             }
-            if (attempt > 0) sleeper(WearRelayBackoff.backoffMs(attempt - 1))
+            if (attempt > 0) pause(WearRelayBackoff.backoffMs(attempt - 1))
             if (stopped) break
             syncPhase(WearRelayPhase.CONNECTING)
             val stood = connectRound(plan)
@@ -335,6 +353,22 @@ class WearRelayClient(
             attempt = if (stood) 0 else attempt + 1
         }
         syncPhase(WearRelayPhase.OFFLINE)
+    }
+
+    /**
+     * Stop-schonende Pause (Jäger3 F8): Backoff/Idle in [PAUSE_SLICE_MS]-
+     * Scheiben mit stop()-Prüfung je Scheibe — nach stop() lebt der Rest-
+     * Faden KEINE Ganz-Pause weiter (join(1500) trifft zuverlässig zu).
+     */
+    private fun pause(ms: Long) {
+        var waited = 0L
+        while (!stopped) {
+            val remaining = ms - waited
+            if (remaining <= 0) return
+            val slice = if (remaining > PAUSE_SLICE_MS) PAUSE_SLICE_MS else remaining
+            sleeper(slice)
+            waited += slice
+        }
     }
 
     /** EINE Connect-Runde. Rückgabe: Runde stand (WS lebend). */
@@ -582,6 +616,10 @@ class WearRelayClient(
             if (needsHello(agent)) startHandshake(agent)
         }
         sweepStalePendingHellos()
+        // Spool-Re-Trigger bei lebender Session (Jäger4 F3): ein POST-Blip
+        // (non-2xx) hängt die Zeilen sonst bis zum NÄCHSTEN hello_ack — das
+        // Tick-Gerüst übernimmt die Flush-Schiene periodisch (≤700 ms-Zug).
+        if (synchronized(stateLock) { spool.isNotEmpty() }) flushSpool()
     }
 
     /**
@@ -629,7 +667,13 @@ class WearRelayClient(
             FRAME_CHAT_EVENT_ENC -> handleChatEventEnc(obj)
             FRAME_CHAT_BACKFILL_ENC -> handleChatBackfillEnc(obj)
             FRAME_SESSION_RESET -> handleSessionReset(obj)
-            else -> logSink("frame verworfen (unbekannt am uhren-bein): type=$type")
+            else -> {
+                // Log-Injection-Schutz (Jäger1 F5): der Typ kommt vom Draht —
+                // NUR Vertrags-Zeichen und Kurzlänge in die Zeile.
+                val safe = type.orEmpty().filter { it.isLetterOrDigit() || it in "._-" }
+                    .take(32).ifBlank { "?" }
+                logSink("frame verworfen (unbekannt am uhren-bein): type=$safe")
+            }
         }
     }
 
@@ -693,10 +737,16 @@ class WearRelayClient(
             }
             if (inFlight) {
                 synchronized(stateLock) {
-                    if (j5Cache.size >= J5_CACHE_MAX) j5Cache.removeFirst()
+                    if (j5Cache.size >= J5_CACHE_MAX) {
+                        j5Cache.removeFirst()
+                        j5DropTotal++
+                    }
                     j5Cache.add(obj)
                 }
-                logSink("chat.event.enc vor hello_ack — nachstellung geparkt (agent=${agentId.take(16)})")
+                logSink(
+                    "chat.event.enc vor hello_ack — nachstellung geparkt (agent=${agentId.take(16)})" +
+                        (if (j5DropTotal > 0) " drop_gesamt=$j5DropTotal" else ""),
+                )
             } else {
                 logSink("chat.event.enc ohne e2e-session verworfen (agent=${agentId.take(16)})")
             }
@@ -808,12 +858,28 @@ class WearRelayClient(
     }
 
     private fun respool(msgId: String, text: String) {
+        spoolAppend(msgId, text)
+    }
+
+    /**
+     * Spool-Zug EINVERBAND (Jäger4 F6): Cap-Überlauf wirft den ÄLTESTEN —
+     * der verlorene Zug wird NICHT still: [WearOwnChatStore].markOwnSent
+     * bekommt onOwnSent(ältesteId, false) (KDoc-Verband „failed = REFUSED/
+     * dropt"), die Bubble bricht von queued auf failed statt ewig zu hängen.
+     */
+    private fun spoolAppend(id: String, text: String) {
         synchronized(stateLock) {
-            val st = WearRelaySpoolRules.append(spool, msgId, text, droppedTotal)
+            val evicted = if (spool.size >= WearRelaySpoolRules.SPOOL_CAP) {
+                spool.firstOrNull()?.first
+            } else {
+                null
+            }
+            val st = WearRelaySpoolRules.append(spool, id, text, droppedTotal)
             spool.clear()
             spool.addAll(st.pending)
             droppedTotal = st.droppedTotal
             host.onSpoolChanged(spool.size, droppedTotal)
+            if (evicted != null) host.onOwnSent(evicted, false)
         }
     }
 

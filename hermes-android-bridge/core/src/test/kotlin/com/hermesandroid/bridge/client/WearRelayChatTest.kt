@@ -300,5 +300,22 @@ class WearRelayChatTest {
             awaitTrue { wire.postRequestsTo("/crypto_hello").isNotEmpty() },
         )
     }
+
+    // ── Welle 12 (Jäger4 F6): Spool-Drop meldet „failed" statt still ────────
+
+    @Test
+    fun `spool-ueberlauf wirft den ältesten und meldet die zeile failed (kein ewig-queued)`() {
+        // Session am Draht, aber KEIN hello_ack → Gate zu, Spool-Welt:
+        establishSessionHandshakeOnly()
+        val ids = (1..9).map { n -> client.sendChatText("zeile-$n") }
+        // Spool bleibt ehrlich am Cap (8), der ÄLTESTE (zug 1) flog:
+        assertEquals("cap hält", WearRelaySpoolRules.SPOOL_CAP, client.pendingCount())
+        val lost = host.ownSent.poll(2_000, TimeUnit.MILLISECONDS)
+        assertTrue("verlorene zeile wurde gemeldet", lost != null)
+        assertEquals("die älteste id starb", ids.first().msgId, lost!!.first)
+        assertFalse("failed, nicht queued", lost.second)
+        // Verlust-Zähler-Welt: letzte Spool-Meldung trägt dropped=1 und pending=8:
+        assertEquals(8 to 1, host.spoolStates.last())
+    }
 }
 
