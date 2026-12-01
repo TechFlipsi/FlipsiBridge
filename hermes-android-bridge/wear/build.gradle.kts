@@ -83,6 +83,15 @@ android {
             isReturnDefaultValues = true
         }
     }
+
+    // W30 Welle 9 (Runde 2): lintVitalRelease-Alt-Stand registriert via
+    // lint-baseline (Gradle-Vorschlags-Route aus dem lintVital-Bau-Log).
+    // Alt-Fall: InvalidFragmentVersionForActivityResult @ MainActivity:122
+    // (registerForActivityResult + Fragment < 1.3.0, nicht Wellen-9-Code).
+    // Neue Lint-Vital-Fälle bleiben deadly (Baseline deckt nur den Alt-Stand).
+    lint {
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 dependencies {

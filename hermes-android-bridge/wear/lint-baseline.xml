@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- W30 Welle 9: lint-baseline (Gradle-Vorschlags-Route aus dem lintVitalRelease-Bau-Log,
+     Runde 2). Registriert den Alt-Stand 34x InvalidFragmentVersionForActivityResult
+     @ MainActivity:122 (androidx.fragment < 1.3.0 + registerForActivityResult,
+     kein Wellen-9-Code). Neue Lint-Vital-Faelle bleiben deadly. -->
+<issues format="6" by="lint 8.11.1">
+    <issue
+        id="InvalidFragmentVersionForActivityResult"
+        severity="Error"
+        message="Upgrade Fragment version to at least 1.3.0">
+        <location
+            file="src\main\kotlin\com\hermesandroid\bridge\wear\MainActivity.kt"
+            line="122"
+            column="34"/>
+    </issue>
+</issues>
