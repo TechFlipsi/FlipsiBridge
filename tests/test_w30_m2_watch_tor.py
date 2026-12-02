@@ -558,3 +558,37 @@ async def test_device_cap_precheck_403_device_cap_tone(tmp_path, monkeypatch):
     async with await _http() as http:
         status, bridge = await _rejected_connect(http, "watch-cap-newcomer-9")
         assert (status, bridge) == (403, "device-cap")
+
+
+def test_revoked_file_oserror_ist_loud_fail_soft(tmp_path, monkeypatch, caplog):
+    """W30-W14 (Jäger-Delta D1-F5): OSError am Tombstone-Load ist NICHT mehr
+    still-leer — fail-soft bleibt (leeres Set, Datei unangetastet), aber
+    EHRICH LOUD. Symmetrie zum LOUD-JSON-Zweig: ein leerer Load heißt, der
+    Tombstone-Guard ist bis zum Neustart unwirksam — das muss im Log stehen,
+    sonst fällt das H-1-Gedächtnis lautlos auf „alle offen"."""
+    # REVOKED_FILE zeigt auf ein VERZEICHNIS → open() = IsADirectoryError
+    # (OSError-Unterklasse, NICHT FileNotFoundError).
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE", str(tmp_path))
+    import logging
+
+    with caplog.at_level(logging.ERROR, logger="android_relay"):
+        loaded = relay._load_revoked_devices()
+    assert loaded == set()
+    assert any(
+        "DEVICE-REVOKED" in (r.getMessage() or "") and r.levelno >= logging.ERROR
+        for r in caplog.records
+    ), "OSError-Zweig muss eine ERROR-Zeile tragen (Stille war der D1-F5-Fund)"
+
+
+def test_revoked_file_korrekt_ist_still_laden(tmp_path, monkeypatch, caplog):
+    """Gegenprobe: eine GESUNDE Tombstone-Datei lädt STILL (kein ERROR-Rauschen
+    im Normalbetrieb) und liefert die validierten ids."""
+    import logging
+
+    monkeypatch.setenv("ANDROID_RELAY_REVOKED_FILE",
+                       _write_revoked(tmp_path, ["watch-ok-uuid-1"]))
+    with caplog.at_level(logging.ERROR, logger="android_relay"):
+        loaded = relay._load_revoked_devices()
+    assert loaded == {"watch-ok-uuid-1"}
+    assert not [r for r in caplog.records
+                if "DEVICE-REVOKED" in (r.getMessage() or "") and r.levelno >= logging.ERROR]

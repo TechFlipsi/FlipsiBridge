@@ -809,7 +809,20 @@ def _load_revoked_devices() -> set[str]:
             "ignoriert (fail-soft; Datei bleibt unangetastet)",
             _REVOKED_DEVICE_FILE)
         return set()
-    except OSError:
+    except OSError as exc:
+        # W30-W14 (Jäger-Delta D1-F5): OSError war bis dato STILL-leer —
+        # asymmetrisch zum LOUD-JSON-Zweig. Ein leerer Load heißt: der
+        # Tombstone-Guard (_device_gate_decide) trifft bis zum Neustart NIE,
+        # und bei leerer Registry nimmt die Erst-Annahme den Code-Inhaber
+        # wieder als ADMIN auf (der H-1-Fall, den Welle 12 dichtmachen sollte).
+        # Fail-soft bleibt (kein hartes Startverhalten), aber LOUD — die Zeile
+        # ist ehrlich, der Environment-Verband kann nachgeprüft werden.
+        logger.error(
+            "DEVICE-REVOKED: %s ist nicht lesbar (%s) — Revoke-Gedächtnis "
+            "fail-soft leer (bis zum Neustart ist der Tombstone-Guard "
+            "unwirksam; Datei unangetastet)",
+            _REVOKED_DEVICE_FILE,
+            type(exc).__name__)
         return set()
     devices = data.get("devices") if isinstance(data, dict) else data
     if not isinstance(devices, list):
