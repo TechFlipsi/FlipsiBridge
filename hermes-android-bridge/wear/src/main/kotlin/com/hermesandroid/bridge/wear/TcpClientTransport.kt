@@ -6,6 +6,9 @@ import com.hermesandroid.bridge.wearcontract.WearTransport
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * W30 M1 (Lane W): TCP-DRILL-Transport der Uhr (Debug-only, Brief Punkt 1).
@@ -46,6 +49,16 @@ class TcpClientTransport(
     private val host: String,
     private val port: Int,
     private val drillOn: Boolean = true,
+    /**
+     * W31-R1 Verbands-SEAM: der Send-Verband. null (Betrieb) baut einen sole
+     * Send-Faden („wear-tcp-drill-send“). Beweis W31-R1: Der Write lief direkt
+     * auf dem Aufrufer-Faden — je Composer-Send warf Android
+     * NetworkOnMainThreadException (Uhr-Logcat „sendFrame-Verlust: …“ ×3,
+     * Re-Drill ST2=0: der w2p_text-Frame erreichte die Phone-Maschine nie,
+     * obwohl die Kette EST war). Der SEAM lässt JVM-Tests den Send-Verband
+     * synchron nachbilden (Executor { it.run() }) und zeichnet den Faden.
+     */
+    sendExecutor: Executor? = null,
 ) : WearTransport, WearConnectionAware {
 
     companion object {
@@ -94,6 +107,17 @@ class TcpClientTransport(
 
     private val sendLock = Any()
 
+    /**
+     * W31-R1 Send-Verband: sole Writer-Faden (Betrieb) oder injizierter
+     * Executor (JVM-Test-SEAM). Der Write ist IO-Arbeit — Android verweigert
+     * ihn auf dem Main-Faden (NetworkOnMainThreadException, Beweis W31-R1):
+     * der Composer-Send (Main-Faden) gibt nur an, der Write läuft hier.
+     * FADENSERIELL (ein Writer) — die single-writer-Konvention (KDoc oben)
+     * bleibt, [sendLock] bleibt als Verbands-Sicherheit für writeChunks.
+     */
+    private val sendQueue: Executor =
+        sendExecutor ?: Executors.newSingleThreadExecutor { r -> Thread(r, "wear-tcp-drill-send") }
+
     @Volatile
     private var connected = false
 
@@ -125,6 +149,11 @@ class TcpClientTransport(
         closeSocket()
         readerThread?.takeIf { it !== Thread.currentThread() }?.join(500)
         readerThread = null
+        // W31-R1: der Send-Verband gehört zum Lebensende — nach stop() kein
+        // Aufruf mehr (Vertrags-KDoc). Nur der eigner ExecutorService (Betrieb)
+        // wird runtergefahren; ein injizierter SEAM-Executor bleibt Eigentum
+        // des Aufrufers.
+        runCatching { (sendQueue as? ExecutorService)?.shutdownNow() }
     }
 
     override fun sendFrame(json: String) {
@@ -140,10 +169,12 @@ class TcpClientTransport(
                 FILE_ID_JSON_FRAME,
                 json.toByteArray(Charsets.UTF_8),
             )
-            writeChunks(output, frame)
+            // W31-R1: Write auf dem Send-Verband, NICHT auf dem Aufrufer-Faden
+            // (NetworkOnMainThreadException-Beweis). Der Verlust-Log kommt aus
+            // [runOnSend] mit dem selben Text wie hergebracht.
+            runOnSend("sendFrame") { writeChunks(output, frame) }
         } catch (e: Exception) {
-            // Fire-and-forget (Vertrags-KDoc): Ausfall zeigt sich über isConnected —
-            // aber NUR mit Log-Zeile (Lane J), nie als stilles Verschlucken.
+            // Encode-Bruch (kein IO): ehrlich loggen, wie hergebracht.
             Log.w(TAG, "sendFrame-Verlust: ${e.javaClass.simpleName}: ${e.message?.take(80)}")
         }
     }
@@ -155,11 +186,31 @@ class TcpClientTransport(
             return
         }
         try {
-            writeChunks(output, TcpFrameCodec.encode(fileId, bytes))
-            done(true)
+            val frame = TcpFrameCodec.encode(fileId, bytes)
+            runOnSend("sendFile „$fileId“", onLoss = { done(false) }) {
+                writeChunks(output, frame)
+                done(true)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "sendFile-Verlust „$fileId“: ${e.javaClass.simpleName}: ${e.message?.take(80)}")
             done(false)
+        }
+    }
+
+    /**
+     * W31-R1: Ein Send-Zug auf dem Send-Verband. Der catch-Einband loggt den
+     * Verlust-Text im hergebrachten Format ([label]-Verlust: Ex: msg) und ruft
+     * [onLoss] (sendFile: done(false) — „done = Zustell-Ende“, Vertrags-KDoc:
+     * der Callback kommt JE Send, auch beim Verlust).
+     */
+    private fun runOnSend(label: String, onLoss: (Exception) -> Unit = {}, block: () -> Unit) {
+        sendQueue.execute {
+            try {
+                block()
+            } catch (e: Exception) {
+                Log.w(TAG, "$label-Verlust: ${e.javaClass.simpleName}: ${e.message?.take(80)}")
+                onLoss(e)
+            }
         }
     }
 

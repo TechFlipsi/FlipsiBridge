@@ -4,6 +4,7 @@ import com.hermesandroid.bridge.wearcontract.TcpFrameCodec
 import com.hermesandroid.bridge.wearcontract.W2PTextSend
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -390,6 +391,71 @@ class TcpClientTransportTest {
         )
         assertEquals("genau EIN frame — kein Müll-Frameschatten", 1, jsonFrames.size)
         assertTrue("frische runde war der inhalt", jsonFrames.single().contains("frische-runde"))
+        transport.stop()
+    }
+
+    @Test
+    fun `send läuft im send-verband - der aufrufer-faden schreibt nicht selbst (w31-r1)`() {
+        val received = ArrayList<TcpFrameCodec.DecodedVoiceFrame>()
+        val connected = CountDownLatch(1)
+        val serverThread = Thread {
+            val socket = server.accept()
+            val assembler = TcpFrameCodec.FrameAssembler()
+            val buffer = ByteArray(16 * 1024)
+            socket.getInputStream().use { input ->
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n <= 0) break
+                    for (frame in assembler.feed(buffer.copyOfRange(0, n))) {
+                        synchronized(received) { received.add(frame) }
+                    }
+                }
+            }
+        }
+        serverThread.isDaemon = true
+        serverThread.start()
+
+        // SEAM-Verband: der sendExecutor führt den Send-Zug auf einem EIGENEN
+        // Faden aus und zeichnet den Faden — der Beweis: der sendFrame-Aufrufer
+        // (hier der Test-Main-Faden) hat NICHT selbst ins Socket geschrieben
+        // (W31-R1: NetworkOnMainThreadException je Composer-Send vor dem Fix).
+        val wroteOn = ArrayList<Thread>()
+        val transport = TcpClientTransport(
+            "127.0.0.1",
+            server.localPort,
+            drillOn = true,
+            sendExecutor = Executor { block ->
+                Thread {
+                    synchronized(wroteOn) { wroteOn.add(Thread.currentThread()) }
+                    block.run()
+                }.start()
+            },
+        )
+        transport.onFrame = {}
+        transport.onFile = { _, _ -> }
+        transport.onConnectionChanged = { up -> if (up) connected.countDown() }
+        transport.start()
+        assertTrue(connected.await(3, TimeUnit.SECONDS))
+
+        val caller = Thread.currentThread()
+        transport.sendFrame(WearFrameCodec.encodeTextSend("c-r1", "verband"))
+
+        val saw = ArrayList<Thread>()
+        var got: TcpFrameCodec.DecodedVoiceFrame? = null
+        val deadline = System.currentTimeMillis() + 5000
+        while (System.currentTimeMillis() < deadline) {
+            synchronized(wroteOn) { if (wroteOn.isNotEmpty()) saw.addAll(wroteOn) }
+            if (got == null) {
+                got = synchronized(received) { received.firstOrNull { it.fileId == "frame" } }
+            }
+            if (saw.isNotEmpty() && got != null) break
+            Thread.sleep(10)
+        }
+        assertTrue("send-zug lief im SEAM-faden", saw.isNotEmpty())
+        assertTrue("aufrufer-faden schrieb nicht selbst", saw.none { it === caller })
+        assertTrue("frame kam an (verband bleibt)", got != null)
+        val parsed = WearFrameCodec.decodeW2P(String(got!!.payload, Charsets.UTF_8))
+        assertTrue(parsed is W2PTextSend)
         transport.stop()
     }
 }
