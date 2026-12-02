@@ -6,10 +6,10 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 **Wear-OS-Uhr-Edition (NEU, HYBRID):**
 - Mitgelt-Chat-Modus: Uhr zeigt den Agenten-Chat als Spiegel des Handys (Text + Voice-Bubbles, Status, Vibration, PIN-Gate); schreiben per Composer, Voice-Aufnahme läuft über das Handy zum Agenten.
-- Eigenständig-Modus: Uhr-Pairing wird AM HANDY geführt (Konfig-Transfer, Fingerprint-Anzeige, Approve-Taste), Schlüssel-Erzeugung auf der Uhr, eigener Geräteslot am Relay — die Uhr chattet autonom direkt mit dem Relay, auch wenn das Handy offline ist (E2E je Agent, Spool mit idempotenter Auslieferung, Backfill, Auto-Reconnect mit Backoff).
+- Eigenständig-Modus: Uhr-Pairing wird AM HANDY geführt (Konfig-Transfer, Fingerprint-Anzeige, Approve-Taste), Schlüssel-Erzeugung auf der Uhr, eigener Geräteslot am Relay — die Uhr chattet autonom direkt mit dem Relay, auch wenn das Handy offline ist (E2E je Agent, Spool-Wiederauftrag nach Reconnect mit ehrlicher delivered/failed-Buchung, Backfill, Auto-Reconnect mit Backoff).
 - Uhr-Verwaltung im Handy: Wear-Karte mit Pairing-Guide und Fingerprint, „Uhr neu koppeln“ nach Code-Rotation, Geräte-Verwaltung (Approve/Revoke) durch das Handy.
 
-**Architektur:** neues `:core`-Modul (Relay-/Crypto-/Spool-Logik UI-frei, 361 JVM-Tests) als Fundament für Handy und Uhr; Test-Bestand vollständig überführt (kein Test verloren).
+**Architektur:** neues `:core`-Modul (Relay-/Crypto-/Spool-Logik UI-frei, 367 JVM-Tests) als Fundament für Handy und Uhr; Test-Bestand vollständig überführt (kein Test verloren).
 
 **Handy-App:**
 - Chat-Restore-Gatter-Fix: Chat-Verlauf erscheint zuverlässig nach Prozess-Tod/Kaltboot.

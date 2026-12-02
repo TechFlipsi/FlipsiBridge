@@ -221,6 +221,30 @@ class WearPairingEngineTest {
     }
 
     @Test
+    fun `w30-w12-töne device-revoked und bad-token reisen ehrlich (D2-F1-leg)`() {
+        // OHNE die W14-Allowlist-Erweiterung wären beide Töne hier am
+        // isValidDetail-Tor gestorben (connect_denied-Nachricht fehlte, Handy-
+        // Guide blieb in CONNECTING). Quelle der Welt: tools/android_relay.py
+        // H-1-Tombstone-Tor (403 device-revoked) + bad-token (tot Code).
+        for (tone in listOf(
+            WearPairingRules.DETAIL_DEVICE_REVOKED,
+            WearPairingRules.DETAIL_BAD_TOKEN,
+        )) {
+            val transport = FakeTransport()
+            val engine = build(transport, FakeVault())
+            engine.onPairConfig(cfg())
+            val welleStart = transport.frames.size
+            engine.notifyConnectDenied(tone)
+            assertEquals(welleStart + 1, transport.frames.size)
+            assertTrue(transport.frames.last().contains("\"step\":\"connect_denied\""))
+            assertTrue(transport.frames.last().contains("\"detail\":\"$tone\""))
+            // [L5]: je Welle einmal — die Wiederholung bleibt gesperrt:
+            engine.notifyConnectDenied(tone)
+            assertEquals(welleStart + 1, transport.frames.size)
+        }
+    }
+
+    @Test
     fun `l7 — start-connect erst mit vollem stand, events über welle`() {
         val transport = FakeTransport()
         val vault = FakeVault()

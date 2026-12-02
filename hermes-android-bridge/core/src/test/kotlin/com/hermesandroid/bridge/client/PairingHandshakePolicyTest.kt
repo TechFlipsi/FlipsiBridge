@@ -2,6 +2,7 @@ package com.hermesandroid.bridge.client
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,6 +64,44 @@ class PairingHandshakePolicyTest {
         assertFalse(PairingHandshakePolicy.closeCodeMeansCodeInUse(1000))
         assertFalse(PairingHandshakePolicy.closeCodeMeansCodeInUse(1006))
         assertFalse(PairingHandshakePolicy.closeCodeMeansCodeInUse(4404))
+    }
+
+    @Test
+    fun `w30-w12-dreiton-welt am close-code-bund (4404-4405 neben 4403)`() {
+        // Quelle _device_gate_close_tone (tools/android_relay.py): rejected →
+        // 4403, revoked → 4404, device-cap → 4405 — je Kurzel EXAKT die
+        // X-Bridge-Error-Familie (kein Reason-Parsen am Client nötig).
+        assertEquals(
+            PairingHandshakePolicy.ERROR_CODE_IN_USE,
+            PairingHandshakePolicy.closeCodeTone(4403),
+        )
+        assertEquals(
+            PairingHandshakePolicy.ERROR_DEVICE_REVOKED,
+            PairingHandshakePolicy.closeCodeTone(4404),
+        )
+        assertEquals(
+            PairingHandshakePolicy.ERROR_DEVICE_CAP,
+            PairingHandshakePolicy.closeCodeTone(4405),
+        )
+        // Unbekannt/Netz-Ecke bleibt null — kein Müll-Code wird zum Signal:
+        assertNull(PairingHandshakePolicy.closeCodeTone(1006))
+        assertNull(PairingHandshakePolicy.closeCodeTone(4400))
+        assertNull(PairingHandshakePolicy.closeCodeTone(4406))
+        // Der bestehende 4403-Verband wird NICHT verbogen:
+        assertTrue(PairingHandshakePolicy.closeCodeMeansCodeInUse(4403))
+        assertFalse(PairingHandshakePolicy.closeCodeMeansCodeInUse(4405))
+    }
+
+    @Test
+    fun `w30-tonkürzel device-revoked und bad-token sind kurzel-echt`() {
+        assertEquals("device-revoked", PairingHandshakePolicy.ERROR_DEVICE_REVOKED)
+        assertEquals("bad-token", PairingHandshakePolicy.ERROR_BAD_TOKEN)
+        assertEquals("device-cap", PairingHandshakePolicy.ERROR_DEVICE_CAP)
+        // Bewusst NICHT im Handy-Header-Peer (handshakeError) — der stählt die
+        // Auth-Streak-Klassifikation des Handys und ist ein W31-Kandidat
+        // (Jäger-Delta D2-F1-Rand); nur Konstanten existieren hier.
+        assertNull(PairingHandshakePolicy.handshakeError("device-revoked"))
+        assertNull(PairingHandshakePolicy.handshakeError("bad-token"))
     }
 
     @Test

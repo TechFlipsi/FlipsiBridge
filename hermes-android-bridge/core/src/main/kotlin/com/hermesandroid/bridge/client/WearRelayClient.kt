@@ -87,6 +87,15 @@ interface WearRelayWire {
     /** WS offen? (Ergänzt receiveFrame — Slice-Ende ≠ Ende des Drahts.) */
     fun isClosed(): Boolean
 
+    /**
+     * Ton des zugangenen WS-Close (W30-W14, D2-F2): die W30-W12-Close-Welt
+     * (4403 code-in-use · 4404 device-revoked · 4405 device-cap, Quelle
+     * [PairingHandshakePolicy.closeCodeTone]) wird am Runden-Tod noch ehrlich
+     * gelesen — der Close kann nach dem onOpen in die verlassene Connect-
+     * Queue gelaufen sein. null = kein Tor-Ton (generische Netz-Ecke).
+     */
+    fun lastCloseTone(): String? = null
+
     fun close()
 }
 
@@ -434,7 +443,19 @@ class WearRelayClient(
             parked.add(obj)
         }
         if (hello == null) {
-            logSink("kein relay.state-hallo je connect — runde bricht")
+            // W30-W14 (D2-F2): der Close-Ton der W30-W12-Familie (4403/4404/
+            // 4405 am Race-Slot) kann NACH dem onOpen in die verlassene
+            // Connect-Queue gelaufen sein — die Runde stirbt dann am fehlen-
+            // den Hallo, aber der Tor-Ton ist noch ehrlich ablesbar (Wire
+            // bewahrt die Kurzel je Runde auf). Kurzel → onConnectDenied wie
+            // am 403-Kanal; ohne Ton bleibt die generische Netz-Ecke.
+            val kickTone = wire.lastCloseTone()
+            if (kickTone != null) {
+                logSink("connect-kick am draht: ton=$kickTone — runde bricht")
+                host.onConnectDenied(kickTone)
+            } else {
+                logSink("kein relay.state-hallo je connect — runde bricht")
+            }
             runCatching { wire.close() }
             syncPhase(WearRelayPhase.OFFLINE)
             return false
@@ -502,9 +523,13 @@ class WearRelayClient(
             agentPresence.clear()
             agentPresence.putAll(fresh)
             if (changedSet || reconcileSessions) {
-                // Budgets je Frisch-Runde neu (ehrliche Verfügbarkeit) —
-                // H-3: JEDES Budget der Maschine, helloAckFailures inklusive
-                // (Policy-KDoc „Neu-Handshake-Versuche je Connect-Zyklus").
+                // Budgets je FRISCHER Runde neu (ehrliche Verfügbarkeit) — aber
+                // AUCH mid-Runde bei JEDEM relay.state-Broadcast mit geändertem
+                // Agenten-Set (`changedSet`): Enroll/Abmeldung eines Agenten
+                // entriegelt alle Budgets wieder (D1-F6-Wahrheit; der Sturm
+                // bleibt pro Ereignis auf max. Policy-Versuche + Backoff
+                // eingedeckt). H-3: JEDES Budget der Maschine, helloAckFailures
+                // inklusive.
                 prekeyFailures.clear()
                 helloAckFailures.clear()
                 nextHelloAt.clear()

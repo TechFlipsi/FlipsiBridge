@@ -55,6 +55,15 @@ class WearRelayOkHttpWire(
     @Volatile private var httpBase: String = ""
     @Volatile private var closed = false
 
+    /**
+     * W30-W14 (Jäger-Delta D2-F2): der Ton des ZUGEGANGENEN WS-Close
+     * (4403/4404/4405, Race-Slot/Live-Kick). Der Close kann NACH dem onOpen
+     * in die verlassene Connect-Queue laufen — die Kurzel wird hier JEDEM
+     * Connect-Runde frisch aufbewahrt, damit die Maschine am Runden-Tod noch
+     * ehrlich abrufen kann (statt generisch „Netz weg“). null = kein Ton.
+     */
+    @Volatile private var closeTone: String? = null
+
     private val incoming = LinkedBlockingQueue<String>()
 
     override fun connect(request: WearRelayConnectRequest): WearRelayConnectOutcome {
@@ -64,6 +73,7 @@ class WearRelayOkHttpWire(
             bearer = request.bearer
             httpBase = base
             closed = false
+            closeTone = null // JEDE Runde frisch — kein Alt-Ton aus der Vor-Runde
         }
         val outcome = LinkedBlockingQueue<WearRelayConnectOutcome>()
         val wsRequest = Request.Builder()
@@ -93,7 +103,18 @@ class WearRelayOkHttpWire(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 closed = true
-                outcome.put(WearRelayConnectOutcome.Unreachable("ws closed: $code"))
+                // W30-W14 (D2-F2): die W30-W12-Close-Töne landen NICHT mehr
+                // generisch in der Netz-Ecke — der Dreiton-Bund am Race-Slot
+                // (4403 code-in-use · 4404 device-revoked · 4405 device-cap)
+                // reist als Kurzel in der Denied-Welt (Parität zum 403-Kanal),
+                // alles andere bleibt ehrlich Unreachable.
+                val tone = PairingHandshakePolicy.closeCodeTone(code)
+                if (tone != null) {
+                    synchronized(stateLock) { closeTone = tone }
+                    outcome.put(WearRelayConnectOutcome.Denied(code, tone))
+                } else {
+                    outcome.put(WearRelayConnectOutcome.Unreachable("ws closed: $code"))
+                }
             }
         })
         synchronized(stateLock) { webSocket = ws }
@@ -141,6 +162,9 @@ class WearRelayOkHttpWire(
         httpBase = base
         bearer = bearerCode
     }
+
+    /** Ton des zugangenen Close (D2-F2) — die Maschine liest ihn am Runden-Tod. */
+    override fun lastCloseTone(): String? = closeTone
 
     /** Bearer-gated JSON-POST (key_publish/crypto_hello/chat). */
     override fun postJson(path: String, body: String): Int = runCatching {

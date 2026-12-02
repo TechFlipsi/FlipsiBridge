@@ -29,15 +29,27 @@ object PairingHandshakePolicy {
 
     /** Maschinen-Codes der Kopplungs-Abweisung (Header-Kanal UND JSON-Body). */
     const val ERROR_CODE_IN_USE = "code-in-use"
+    const val ERROR_DEVICE_CAP = "device-cap"
+    const val ERROR_DEVICE_REVOKED = "device-revoked"
+    const val ERROR_BAD_TOKEN = "bad-token"
     const val ERROR_PASSWORD_REQUIRED = "password-required"
     const val ERROR_PASSWORD_INVALID = "password-invalid"
 
     /**
-     * WS-Close-Code für den RACE-Slot (Post-Upgrade kann kein sauberer 403-JSON
+     * WS-Close-Code für den RACE-SLOT (Post-Upgrade kann kein sauberer 403-JSON
      * mehr laufen; das Relay schließt denselben Sachverhalt als private-use
      * Close-Code, 4000-4999 ist wire-gültig).
      */
     const val CLOSE_CODE_IN_USE = 4403
+
+    /**
+     * W30-W12-Familie am Race-Slot (Quelle tools/android_relay.py
+     * _device_gate_close_tone): revoked → 4404 'device-revoked' (H-1,
+     * Live-Revoke), device-cap → 4405 'device-cap' (App-Dreiton-Welt statt
+     * der code-in-use-Missattribution am 4403).
+     */
+    const val CLOSE_CODE_DEVICE_REVOKED = 4404
+    const val CLOSE_CODE_DEVICE_CAP = 4405
 
     /** Passwortregeln des Servers (mirror /password_set-Validierung). */
     const val PASSWORD_MIN_LEN = 8
@@ -63,6 +75,21 @@ object PairingHandshakePolicy {
 
     /** Race-Slot-Antwort des Relays (WS-Close-Code) = code-in-use-Semantik. */
     fun closeCodeMeansCodeInUse(closeCode: Int): Boolean = closeCode == CLOSE_CODE_IN_USE
+
+    /**
+     * W30-W14 (Jäger-Delta D2-F2): Close-Code-Bündelung der W30-W12-Dreiton-
+     * Welt — der gekickte/abgewiesene WS (Post-Upgrade) trägt seinen Ton als
+     * Kurzel, sodass der Clients die Kurzel NICHT aus der Close-Reason parsen
+     * müssen. 4403 = code-in-use (App-Vertrag), 4404 = device-revoked (H-1),
+     * 4405 = device-cap (Race-Slot-Cap). unbekannt/Netz-Ecke = null — kein
+     * Müll-Code wird zum Signal.
+     */
+    fun closeCodeTone(closeCode: Int): String? = when (closeCode) {
+        CLOSE_CODE_IN_USE -> ERROR_CODE_IN_USE
+        CLOSE_CODE_DEVICE_REVOKED -> ERROR_DEVICE_REVOKED
+        CLOSE_CODE_DEVICE_CAP -> ERROR_DEVICE_CAP
+        else -> null
+    }
 
     /** true = Passwort darf NICHT mitgebracht/gesetzt werden (Server-Verband). */
     fun passwordAllowed(password: String?): Boolean =

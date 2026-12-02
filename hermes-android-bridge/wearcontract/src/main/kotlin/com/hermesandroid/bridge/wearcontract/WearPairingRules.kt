@@ -95,12 +95,24 @@ object WearPairingRules {
 
     const val DETAIL_CODE_IN_USE = "code-in-use"
     const val DETAIL_DEVICE_CAP = "device-cap"
+    const val DETAIL_DEVICE_REVOKED = "device-revoked"
+    const val DETAIL_BAD_TOKEN = "bad-token"
     const val DETAIL_PASSWORD_REQUIRED = "password-required"
     const val DETAIL_PASSWORD_INVALID = "password-invalid"
 
+    /**
+     * EXAKT die X-Bridge-Error-Familie des Relays (Quelle
+     * tools/android_relay.py — 403-Header :4521-4627). W30-W14 (Jäger-Delta
+     * D2-F1): die W12-Töne `device-revoked` (H-1-Tombstone-Tor) und
+     * `bad-token` (tot Code / Code-Rotation [L2]) sind nachgetragen — OHNE
+     * sie warf `isValidDetail` die ehrlichen Ablehnungs-Zeilen weg und der
+     * Handy-Guide blieb in CONNECTING stehen.
+     */
     val ALL_DETAILS: List<String> = listOf(
         DETAIL_CODE_IN_USE,
         DETAIL_DEVICE_CAP,
+        DETAIL_DEVICE_REVOKED,
+        DETAIL_BAD_TOKEN,
         DETAIL_PASSWORD_REQUIRED,
         DETAIL_PASSWORD_INVALID,
     )

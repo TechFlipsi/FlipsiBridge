@@ -94,6 +94,26 @@ class WearPairingGuideRulesTest {
     }
 
     @Test
+    fun `w30-w12-töne device-revoked und bad-token werden zu ehrlichen zeilen (D2-F1-leg)`() {
+        // Vor der W14-Allowlist-Erweiterung blieb der Handy-Guide in CONNECTING
+        // stehen (die Uhr hatte die Kurzel am isValidDetail-Tor verworfen —
+        // KEIN w2p_pair_event erreichte das Handy). Quelle der Welt:
+        // tools/android_relay.py — H-1-Tombstone-Tor (403 device-revoked) und
+        // bad-token (tot Code nach Code-Rotation [L2]).
+        for (tone in listOf(
+            WearPairingRules.DETAIL_DEVICE_REVOKED,
+            WearPairingRules.DETAIL_BAD_TOKEN,
+        )) {
+            val aborted = WearPairingGuideRules.applyPairEvent(
+                start, WearPairingRules.STEP_CONNECT_DENIED, false, tone,
+            )!!
+            assertEquals(WearPairingGuideRules.Stage.ABORTED, aborted.stage)
+            assertEquals(tone, aborted.detail)
+            assertFalse(WearPairingGuideRules.isGuideActive(aborted))
+        }
+    }
+
+    @Test
     fun `cfg_invalid trägt den reason-kurzel ins abbruchs-detail`() {
         val invalid = WearPairingGuideRules.applyPairEvent(
             start, WearPairingRules.STEP_CFG_INVALID, false,

@@ -107,6 +107,13 @@ class WearPairingRulesTest {
         assertEquals("device-cap", WearPairingRules.DETAIL_DEVICE_CAP)
         assertEquals("password-required", WearPairingRules.DETAIL_PASSWORD_REQUIRED)
         assertEquals("password-invalid", WearPairingRules.DETAIL_PASSWORD_INVALID)
+        // W30-W14 (Jäger-Delta D2-F1): die W12-Töne sind in der Familie — die
+        // Uhr wirft die ehrlichen H-1-/Rotations-Ablehnungs-Zeilen nicht mehr
+        // weg, der Handy-Guide bekommt die Kurzel durchgelassen:
+        assertEquals("device-revoked", WearPairingRules.DETAIL_DEVICE_REVOKED)
+        assertEquals("bad-token", WearPairingRules.DETAIL_BAD_TOKEN)
+        assertTrue(WearPairingRules.isValidDetail(WearPairingRules.DETAIL_DEVICE_REVOKED))
+        assertTrue(WearPairingRules.isValidDetail(WearPairingRules.DETAIL_BAD_TOKEN))
         // NIE Schlüssel-/Code-Material als Detail:
         assertFalse(WearPairingRules.isValidDetail("QUJDREVGRw=="))
         assertFalse(WearPairingRules.isValidDetail("code=QUJD"))

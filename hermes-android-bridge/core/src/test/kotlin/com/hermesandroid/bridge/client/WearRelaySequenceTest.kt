@@ -399,6 +399,67 @@ class WearRelaySequenceTest {
             wire.postRequestsTo("/crypto_hello").size >= 4)
     }
 
+    @Test
+    fun `tor-kick am close-code — race-slot 4404-4405 wird ehrlich zum denied-ton (D2-F2)`() {
+        // Welt nach W30-W12: das Relay kann NACH dem Upgrade (Race-Slot oder
+        // Live-Revoke) je Dreiton-WS-Verband schließen (4403/4404/4405). Der
+        // Close-Kick traf früher ins Leere (generisch „Netz weg") — der Wire
+        // bewahrt jetzt die Kurzel je Runde auf und die Maschine meldet den
+        // Tor-Ton wie am 403-Kanal. Quelle: _device_gate_close_tone.
+        val logs = CopyOnWriteArrayList<String>()
+        for (tone in listOf(
+            PairingHandshakePolicy.ERROR_DEVICE_CAP,
+            PairingHandshakePolicy.ERROR_DEVICE_REVOKED,
+            PairingHandshakePolicy.ERROR_CODE_IN_USE,
+        )) {
+            val kicked = CloseKickWire(tone)
+            val kicks = RecordingHost()
+            kicked.connectOutcomes.put(WearRelayConnectOutcome.Established)
+            client = WearRelayClient(
+                wire = kicked,
+                host = kicks,
+                planProvider = { plan() },
+                identityProvider = { identity() },
+                clockNow = { System.currentTimeMillis() },
+                sleeper = { ms -> sleeps.add(ms) },
+                logSink = { line -> logs.add(line) },
+            )
+            client.start()
+            assertTrue(
+                "ton=$tone → ehrlicher denied-Tor-Ton je Runde",
+                awaitTrue { kicks.denied.contains(tone) },
+            )
+            assertTrue(
+                "kick-zeile trägt nur die kurzel ([L4])",
+                logs.any { it.contains("connect-kick am draht: ton=$tone") },
+            )
+            client.stop()
+            logs.clear()
+        }
+        // Ohne Ton (Netz-Ecke-Verband) bleibt der Tod generisch — KEIN
+        // Tor-Signal erfunden:
+        val quiet = CloseKickWire(null)
+        val quietHost = RecordingHost()
+        quiet.connectOutcomes.put(WearRelayConnectOutcome.Established)
+        client = WearRelayClient(
+            wire = quiet,
+            host = quietHost,
+            planProvider = { plan() },
+            identityProvider = { identity() },
+            clockNow = { System.currentTimeMillis() },
+            sleeper = { ms -> sleeps.add(ms) },
+            logSink = { line -> logs.add(line) },
+        )
+        client.start()
+        Thread.sleep(300)
+        assertEquals("ohne close-ton kein denied", 0, quietHost.denied.size)
+        assertTrue(
+            "generische runden-tod-zeile bleibt",
+            logs.any { it.contains("kein relay.state-hallo je connect") },
+        )
+        client.stop()
+    }
+
     // ── Werkzeuge für die Agenten-Feind-Simulation ──────────────────────────
 
     private fun JsonObject.asArray(name: String): JsonArray? = get(name) as? JsonArray
@@ -408,7 +469,7 @@ class WearRelaySequenceTest {
  * fake-draht: blocking queues — die Maschine läuft als Faser, der Test
  * schiebt Frames/Ergebnisse hinein und liest gesendetes heraus.
  */
-class FakeRelayWire : WearRelayWire {
+open class FakeRelayWire : WearRelayWire {
 
     val connectOutcomes = LinkedBlockingQueue<WearRelayConnectOutcome>()
     val connectRequests = LinkedBlockingQueue<WearRelayConnectRequest>()
@@ -503,6 +564,17 @@ class RecordingHost : WearRelayHost {
     override fun onSpoolChanged(pendingCount: Int, droppedTotal: Int) {
         spoolStates.add(pendingCount to droppedTotal)
     }
+}
+
+/**
+ * D2-F2-Testband: Race-Slot-Kick-Welt — der Draht antwortet Established und
+ * schließt SOFORT (Modell des Post-Upgrade-Race-Slots); der Close-Ton wird
+ * ehrlich aufbewahrt (Real-Wire-Verband: WearRelayOkHttpWire.closeTone je
+ * connect() frisch) und von der Maschine am fehlenden Hallo gelesen.
+ */
+class CloseKickWire(private val kickTone: String?) : FakeRelayWire() {
+    override fun receiveFrame(sliceMs: Long): String? = null // WS sofort zu
+    override fun lastCloseTone(): String? = kickTone
 }
 
 /**
