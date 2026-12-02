@@ -33,7 +33,12 @@ import java.util.concurrent.TimeUnit
  *    Connect × Agent (limit 50, D4-Empfehlung) bei leerem Uhren-Verlauf,
  *    Ingest via [WearRelayHost.onChatHistory] (In-Memory, D3).
  * 5. Spool fail-soft: offline/ohne Gate wartet Text im [WearRelaySpoolRules]-
- *    FIFO (Cap 8, Verlust zählt) und flusht nach Gate-Öffnung.
+ *    FIFO (Cap 8, Verlust zählt) und flusht nach Gate-Öffnung. W31-R3
+ *    Spool-Idempotenz: die Eintrag-id (SPOLANLAGE einmalig erzeugt, IM
+ *    Spool-Eintrag lebend) geht je Send-/Flush-/Retry-Welle als Klartext-
+ *    Body-Feld `client_msg_id` mit — das Relay verwirft Wiederholungen desselben
+ *    Werts still (Genau-Einmal je gespoolter Nachricht über Reconnect-Retries;
+ *    alt-Backends ignorieren das Feld → kein Protokoll-Bruch).
  *
  * OFFLINE ehrlich (§7 + D10): Phasen OFFLINE/CONNECTING/LINKED via
  * [WearRelayHost.onPhase] — nie Phantom-„arbeitet“-Zeilen; Wiederverbund
@@ -872,7 +877,7 @@ class WearRelayClient(
             respool(msgId, text)
             return
         }
-        val code = encryptAndPost(text, peer)
+        val code = encryptAndPost(msgId, text, peer)
         if (code in 200..299) {
             logSink("chat.send.enc übermitten: http=$code agent=${peer.agentId.take(16)}")
             host.onOwnSent(msgId, true)
@@ -919,7 +924,9 @@ class WearRelayClient(
                 } ?: return@executorRun
                 // Paar abräumen (POST entscheidet final; Nicht-2xx → zurück).
                 synchronized(stateLock) { if (spool.isNotEmpty()) spool.removeAt(0) }
-                val code = encryptAndPost(next.second, peer)
+                // W31-R3: next.first = die Spool-Eintrag-id — je Retry DESSELBEN
+                // Eintrags unverändert als client_msg_id am Draht.
+                val code = encryptAndPost(next.first, next.second, peer)
                 if (code in 200..299) {
                     logSink("spool geflusht: http=$code id_len=${next.first.length}")
                     host.onOwnSent(next.first, true)
@@ -936,10 +943,15 @@ class WearRelayClient(
 
     /**
      * chat.send.enc verschlüsseln + POST /chat (Handy-Parität: msg_id leer,
-     * Relay vergibt; hdr/nonce/ct/ts aus dem Frame). Rückgabe = HTTP-Code,
+     * Relay vergibt; hdr/nonce/ct/ts aus dem Frame). W31-R3 Spool-Idempotenz:
+     * der Body trägt ZUSÄTZLICH `client_msg_id` = die Spool-Eintrag-id (bei
+     * der Anlage EINMAL erzeugt, je Retry DESSELBEN Eintrags unverändert) —
+     * das Relay kann ct nie lesen, deshalb als Klartext-Feld AM DRAHT (nicht
+     * im ct); Alte Uhren senden das Feld nicht, alte Backends ignorieren es
+     * (beide Richtungen abwärtskompatibel). Rückgabe = HTTP-Code,
      * -1 = Encrypt-Kette ohne Session (Rücksicht auf Spool).
      */
-    private fun encryptAndPost(text: String, peer: PhoneCryptoPeer): Int {
+    private fun encryptAndPost(msgId: String, text: String, peer: PhoneCryptoPeer): Int {
         val chatId = peer.chatId ?: return -1
         val frame = try {
             peer.encryptFrame("chat.send.enc", chatId, mapOf("msg_id" to "", "text" to text))
@@ -955,6 +967,7 @@ class WearRelayClient(
             addProperty("nonce", frame.get("nonce").asString)
             addProperty("ct", frame.get("ct").asString)
             addProperty("ts", frame.get("ts").asLong)
+            addProperty("client_msg_id", msgId)
         }
         return wire.postJson("/chat", body.toString())
     }

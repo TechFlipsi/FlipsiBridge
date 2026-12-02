@@ -229,6 +229,16 @@ class _RelayState:
         # mehr an; RAM-Schutz = _cap_chat_owner-FIFO).
         self.chat_owner: dict[str, tuple[str, float]] = {}
 
+        # W31-R3 Spool-Idempotenz: client_msg_id-Merkliste je GERÄT —
+        # device_id → {client_msg_id: {"ts": float, "msg_id": str}}. Je Retry
+        # desselben Spool-Eintrags sendet die Uhr DESSELBEN Wert (frisches E2E
+        # = neue session/chat_id je Welle — die GERÄTE-Bindung des Session-
+        # Brokers (B2) ist der einzige stabile Schlüssel über Reconnects).
+        # Zweite Annahme desselben Werts = Verwurf STILL (Agenten-Kanal nicht
+        # doppelt beliefert) + ehrliche Log-Zeile. TTL + Cap (FIFO) wie die
+        # Rate-/Dedup-Dict-Muster oben; Zugriff NUR unter broker_lock.
+        self.chat_client_ids: dict[str, dict[str, dict]] = {}
+
         # PH-3-T2: E2E-Session-Broker — {session_id: {agent_id, ts, acked,
         # device_id}} (24-h-Gültigkeit, Fail-closed). B2: device_id = die
         # Geräte-Identität des Session-Erzeugers (Session-Broker = Routing-
@@ -2832,6 +2842,14 @@ _CHAT_ACTIVITY_MAX = 256           # SEC-W1 D2: Dedup-Map-Cap (war unbounded)
 # Label-Wechsel bei gleichem working ist ein Transition („Sucht im Web" muss
 # die App erreichen); Slot-Frames (sub/end) schreiben das Band NICHT.
 _AGENT_STATUS_MAX = 256
+
+# W31-R3 Spool-Idempotenz (client_msg_id, Genau-Einmal je gespoolter
+# Uhr-Nachricht über Reconnect-Retries): Merkliste je GERÄT —
+# Vertrags-Länge ≤ 64 Zeichen; TTL je Eintrag (24 h = Session-Welt-Parität)
+# + FIFO-Cap je Gerät (RAM-Schutz wie die Dedup-Maps oben).
+_CHAT_CLIENT_ID_MAX_CHARS = 64
+_CHAT_CLIENT_ID_CAP = 64
+_CHAT_CLIENT_ID_TTL_SECONDS = 24 * 3600
 # W28-LaneE: Deckel der offenen Sub-Slots JE AGENT (FIFO) — Parität zum
 # Adapter (_STATUS_SUB_SLOTS_CAP) UND zur App (AgentStatusRules.
 # MAX_SUBS_PER_AGENT): kein Verband ist ein Archiv, in allen drei Welten
@@ -8221,6 +8239,54 @@ def _cap_chat_activity(state: _RelayState) -> None:
         state.chat_activity.pop(next(iter(state.chat_activity)))
 
 
+def _chat_client_id_norm(raw) -> Optional[str]:
+    """W31-R3: client_msg_id normalisieren — Optional-Feld, KEINE Pflicht-
+    Validierung (ABWÄRTSKOMPATIBILITÄT: alte Uhren senden das Feld nicht,
+    Gift-Werte zählen als Abwesenheit statt 400). Vertragsform: String,
+    1-64 Zeichen, UTF-8-codierbar, ohne Steuerzeichen. null = Feld fehlt/
+    ignoriert → altes Verhalten."""
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip()
+    if not value or len(value) > _CHAT_CLIENT_ID_MAX_CHARS:
+        return None
+    if any(ord(ch) < 32 for ch in value):
+        return None
+    if not _utf8_encodable(value):
+        return None
+    return value
+
+
+def _prune_chat_client_ids(state: _RelayState) -> None:
+    """W31-R3: TTL-Räumung der client_msg_id-Merkliste (Abgelaufenes raus,
+    leere Geräte-Buckets mit). Aufruf NUR unter broker_lock."""
+    cutoff = time.time() - _CHAT_CLIENT_ID_TTL_SECONDS
+    for device in list(state.chat_client_ids):
+        entries = state.chat_client_ids[device]
+        for cmid in [k for k, v in entries.items() if v["ts"] < cutoff]:
+            del entries[cmid]
+        if not entries:
+            del state.chat_client_ids[device]
+
+
+def _chat_client_id_claim(state: _RelayState, device_id: str,
+                          client_msg_id: str, msg_id: str) -> Optional[dict]:
+    """W31-R3 Spool-Idempotenz: Prüfen + Buchen der client_msg_id je GERÄT
+    (atomar unter broker_lock). Rückgabe: früherer Datensatz {"ts","msg_id"}
+    = WIEDERHOLUNG (Verwurf STILL, ehrliche Log-Zeile am Aufrufer, Agenten-
+    kanal nicht doppelt beliefert); None = frisch (jetzt gemarkt, FIFO-Cap
+    verdrängt den ÄLTESTEN je Gerät). Scope je Gerät — zwei Geräte mit
+    gleicher id verdrängen sich nie gegenseitig aus der Welt."""
+    bucket = state.chat_client_ids.setdefault(device_id, {})
+    seen = bucket.get(client_msg_id)
+    if seen is None:
+        bucket[client_msg_id] = {"ts": time.time(), "msg_id": msg_id}
+        _prune_chat_client_ids(state)
+        while len(bucket) > _CHAT_CLIENT_ID_CAP:
+            bucket.pop(next(iter(bucket)))
+    return seen
+
+
 def _cap_chat_status(state: _RelayState) -> None:
     """W4-FIX-JAG2 (S6): chat_status hatte nur die ts-Retention
     (_prune_chat_status) — ein Flood frischer msg_ids wächst ungebunden
@@ -9070,7 +9136,12 @@ async def _handle_chat(request: web.Request, state: _RelayState) -> web.StreamRe
         if not _utf8_encodable(chat_id):
             return web.json_response(
                 {"error": "chat_id not UTF-8 encodable"}, status=400)
-        if await _enc_session_active(state, agent_id, body) is None:
+        # W31-R3 Spool-Idempotenz (client_msg_id, optional): sauberes Token
+        # nehmen; Alles andere (alte Uhr ohne Feld, Gift-Wert) = Abwesenheit
+        # → Alt-Verhalten, KEIN 400, keine Pflicht-Validierung.
+        cmid = _chat_client_id_norm(body.get("client_msg_id"))
+        enc_session = await _enc_session_active(state, agent_id, body)
+        if enc_session is None:
             logger.warning(
                 "HTTP /chat: enc ohne bestätigte E2E-Session (Agent %s) — verworfen (fail-closed)",
                 agent_id)
@@ -9094,6 +9165,31 @@ async def _handle_chat(request: web.Request, state: _RelayState) -> web.StreamRe
         }
         async with state.broker_lock:
             _prune_chat_status(state)
+            # W31-R3 Spool-Idempotenz: Genau-Einmal-Merkliste je Gerät —
+            # WIEDERHOLUNG desselben client_msg_id = Verwurf STILL + ehrliche
+            # Log-Zeile (keine Inhalte/Secrets) + Agenten-Kanal nicht doppelt
+            # beliefert. Prüfen + Buchen ATOMAR unter diesem Lock (zwei
+            # gleichzeitige Annahmen desselben Werts: genau eine delivery).
+            # Alte Uhren (Feld fehlt) / Sessions ohne Geräte-Bindung: Alt-
+            # Verhalten — kein Bruch.
+            cmid_device = str(enc_session.get("device_id") or "")
+            if cmid and cmid_device:
+                seen = _chat_client_id_claim(state, cmid_device, cmid, msg_id)
+                if seen is not None:
+                    logger.warning(
+                        "HTTP /chat: client_msg_id Wiederholung verworfen "
+                        "(agent=%s device=%s id=%s) — Genau-Einmal, Agenten-Kanal nicht beilefert",
+                        agent_id, _log_id(cmid_device), _log_id(cmid))
+                    return web.json_response(
+                        {
+                            "chat_id": chat_id,
+                            "msg_id": seen["msg_id"],
+                            "agent_id": agent_id,
+                            "delivered": False,
+                            "queued": False,
+                            "duplicate": True,
+                        }
+                    )
             # SEC-W1 W1A-2: Bedingungsloser Owner-Write = Hijack — ein
             # Pairing-Code-Inhaber konnte die chat_id eines ANDEREN Agenten
             # übernehmen (Klartext-Zweig generiert die chat_id selbst, der

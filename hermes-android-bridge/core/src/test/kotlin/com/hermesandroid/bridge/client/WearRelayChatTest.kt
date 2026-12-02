@@ -220,6 +220,82 @@ class WearRelayChatTest {
         assertFalse(wire.postRequestsTo("/chat").isNotEmpty())
     }
 
+    // ── W31-R3 Spool-Idempotenz: client_msg_id je Sende mitführen ───────────
+
+    /**
+     * W31-R3: der /chat-Body trägt `client_msg_id` = die Spool-/Send-id des
+     * Eintrags — das Relay kann ct nie lesen, deshalb am DRAHT (Klartext-
+     * Feld); das Relay verwirft Wiederholungen desselben Werts (Genau-Einmal
+     * je gespoolter Nachricht über Reconnect-Retries).
+     */
+    @Test
+    fun `chat body trägt client_msg_id — spool-retry hält dieselbe id (w31-r3)`() {
+        establishSession()
+        val outcome = client.sendChatText("idempotenz probe")
+        assertEquals(WearRelaySendResult.SENT, outcome.result)
+        assertTrue(awaitTrue { wire.postRequestsTo("/chat").isNotEmpty() })
+        val body = wire.postRequestsTo("/chat").last()
+        assertEquals(outcome.msgId, body.get("client_msg_id").asString)
+    }
+
+    /**
+     * W31-R3: ein POST-Blip (non-2xx) respoolt — der RE-Flush je Tick muss
+     * DESSELBEN Spool-Eintrags id als client_msg_id tragen (je Retry der
+     * SELBE Wert — Relay-Dedup kann sonst nie greifen).
+     */
+    @Test
+    fun `post-blip respoolt — re-flush trägt denselben client_msg_id (w31-r3)`() {
+        establishSession()
+        // Der Send-POST stirbt EINMAL (500) → respool → Tick-Flush erneut:
+        wire.postResults.put(500)
+        val outcome = client.sendChatText("retry probe")
+        assertEquals(WearRelaySendResult.SENT, outcome.result)
+        assertTrue(awaitTrue { wire.postRequestsTo("/chat").isNotEmpty() })
+        val first = wire.postRequestsTo("/chat").last()
+        assertEquals(outcome.msgId, first.get("client_msg_id").asString)
+        // Re-Flush (tickDues ≤ 700 ms): derselbe Eintrag, dieselbe id:
+        wire.postResults.put(200)
+        assertTrue(
+            "zweiter post kommt",
+            awaitTrue { wire.postRequestsTo("/chat").size >= 2 },
+        )
+        val second = wire.postRequestsTo("/chat").last()
+        assertEquals(outcome.msgId, second.get("client_msg_id").asString)
+        // Spool ehrlich geräumt (Genau-Einmal: nicht nochmal hinten anstellen):
+        assertTrue(awaitTrue { client.pendingCount() == 0 })
+    }
+
+    /**
+     * W31-R3: die OFFLINE gepoolte Zeile trägt beim nachträglichen Flush die
+     * id der SPOLANLAGE (QUEUED-outcome) — id bei Spool-Anlage einmalig
+     * erzeugt, im Eintrag lebend, je Retry unverändert.
+     */
+    @Test
+    fun `offline-gepoolte zeile flusht mit der spool-id als client_msg_id (w31-r3)`() {
+        // Runde 1 unerreichbar → SENDEN geschieht OFFLINE (Spool-Anlage):
+        wire.postResults.put(200)
+        wire.postResults.put(200) // key_publish + crypto_hello der Runde 2
+        wire.incoming.put(relayStateFixture().toString()) // runde 2 konsumiert
+        startClient(listOf(
+            WearRelayConnectOutcome.Unreachable("timeout"),
+            WearRelayConnectOutcome.Established,
+        ))
+        assertTrue(awaitTrue { wire.connectRequests.size >= 1 })
+        val outcome = client.sendChatText("offline mit id")
+        assertEquals(WearRelaySendResult.QUEUED, outcome.result)
+        // Runde 2: enroll → ack → flush:
+        assertTrue(
+            "crypto_hello runde 2",
+            awaitTrue { wire.postRequestsTo("/crypto_hello").isNotEmpty() },
+        )
+        wire.incoming.put(agent.buildAck(wire.postRequestsTo("/crypto_hello").last()).toString())
+        assertTrue("gate kommt", awaitTrue { client.chatReady() })
+        assertTrue("flush postet", awaitTrue { wire.postRequestsTo("/chat").isNotEmpty() })
+        val body = wire.postRequestsTo("/chat").last()
+        // DIE id der Spool-Anlage am Draht — nicht eine frische je FLUSH:
+        assertEquals(outcome.msgId, body.get("client_msg_id").asString)
+    }
+
     // ── B5/B6: Backfill je Connect × Agent ──────────────────────────────────
 
     @Test
