@@ -25,8 +25,8 @@ android {
         targetSdk = 34
         // W30 M0: EIGENSTÄNDIGER Uhr-Zähler — der Handy-versionCode (vc61/124) wird
         // NICHT angerührt (Brief: kein app-version bump).
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     buildFeatures {

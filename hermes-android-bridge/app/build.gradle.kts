@@ -44,8 +44,10 @@ android {
         // W30: 61 → 62 (github-Zähler) + versionName 0.19.0 (Wear-OS-Uhr: Mitgelt-Chat +
         // Eigenständig-Modus mit Uhr-Pairing am Handy; :core-Extraktion; Revoke-Tombstones;
         // Chat-Restore-Gatter-Fix; Wizard-Tablet-Cap).
-        versionCode = 62
-        versionName = "0.19.0"
+        // W31: 62 → 63 (github-Zähler) + versionName 0.19.1 (Qualitätswelle: Uhr-Sendeweg,
+        // Spool-Zustellung, Faden-Sicherheit, Kopplungs-Fehlerklassen).
+        versionCode = 63
+        versionName = "0.19.1"
     }
 
     buildFeatures {
@@ -94,7 +96,9 @@ android {
             // W28: 122 → 123 (Play-Zähler, vc 60/123, versionName 0.18.2, Slot-Replay + PW-Umfang + Boden).
             // W29: 123 → 124 (Play-Zähler, vc 61/124, versionName 0.18.3, E2E-Heilung + Cron-Vollansicht + Snacks).
         // W30: 124 → 125 (Play-Zähler, vc 62/125, versionName 0.19.0, Wear-OS-Uhr-Edition).
-            versionCode = 125
+        // W31: 125 → 126 (Play-Zähler, vc 63/126, versionName 0.19.1, Qualitätswelle:
+        // Uhr-Sendeweg, Spool-Zustellung, Faden-Sicherheit, Kopplungs-Fehlerklassen).
+            versionCode = 126
             versionNameSuffix = "-play"
             targetSdk = 36
         }

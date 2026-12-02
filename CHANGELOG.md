@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/); this project adheres to Conventional Commits.
 
+## [0.19.1] – 2026-12-02
+
+**Behoben & stabilisiert (Qualitätswelle W31):**
+- Uhr-Spiegelchat: Text-Sendungen konnten still verlieren, wenn der Socket-Schreibvorgang auf dem Haupt-Thread lief (Android verweigert Netz-Zugriffe dort) — der Sendeweg läuft jetzt in einem eigenen Sender-Thread; die Zustellkette ist am Geräteverbund bewiesen.
+- Spool-Wiederauftrag: genau-einmal-Zustellung geparkter Uhr-Nachrichten über Wiederverbindungs-Versuche (clientseitige Idempotenz-Kennung + Deduplizierung im Relay; abwärtskompatibel — ältere Relays und Uhren laufen unverändert weiter).
+- Thread-Sicherheit: alle Wear-/System-Callback-Pfade gegen überlappende Listener-Ausführung abgesichert (u. a. Voice-Warteschlange, Kopplungswellen, Schlüsselspeicher-Rotation) — je Bereich Belastungstests.
+- Handy-Kopplung: Ablehnungsgründe des Relays werden ehrlich klassifiziert (falscher Code / Gerät entfernt / Geräte-Limit) statt generischem Netzwerkfehler.
+
 ## [0.19.0] – 2026-12-02
 
 **Wear-OS-Uhr-Edition (NEU, HYBRID):**
