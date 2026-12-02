@@ -12,6 +12,16 @@ import java.util.UUID
  *
  * Identity-Zeile JSON über [WireJson] (selber Spiegel wie die Frames —
  * Gson-kompatibel, kein neuer Draht). KEINE Prefs-Verbindungen ([L9]).
+ *
+ * W31-R4 (gms-Callback-Serialisierung, D1-F2-Muster): EIN Monitor über ALLE
+ * Vault-Züge (@Synchronized je Methode). savePairConfig schreibt das PAAR
+ * relay_url ⊔ pairing_code über ZWEI Dateien — der gms-Bein-Faden speichert
+ * je cfg-Empfang, der Relay-Loop-Faden liest das Paar je Retry-Runde
+ * (freshPlan) und der Brücken-/VM-Faden je beginConnectWave. Ohne Monitor
+ * las der Reader ein GERISSENES Paar (neue URL + alter Code) — der Plan
+ * wäre gegen das halb-rotierte Paar gebaut. deviceId hatte bereits seinen
+ * @Synchronized-Zug (Jäger4 F5); dieselbe Sich-Sehen-Regel gilt jetzt für
+ * alle Züge.
  */
 class WearPairingFileVault(context: Context) : WearPairingVault {
 
@@ -48,14 +58,22 @@ class WearPairingFileVault(context: Context) : WearPairingVault {
         tmp.renameTo(f)
     }.getOrDefault(false)
 
+    @Synchronized
     override fun savePairConfig(relayUrl: String, pairingCodeB64: String) {
         writeText(RELAY_URL_FILE, relayUrl.trim())
         writeText(PAIR_CODE_FILE, pairingCodeB64.trim())
     }
 
+    @Synchronized
     override fun savedRelayUrl(): String? = readText(RELAY_URL_FILE)
 
+    @Synchronized
     override fun savedPairingCodeB64(): String? = readText(PAIR_CODE_FILE)
+
+    /** W31-R4: das PAAR in EINEM Monitor-Zug (kein Torn-Pair je Rotation). */
+    @Synchronized
+    override fun savedPairConfig(): Pair<String?, String?> =
+        readText(RELAY_URL_FILE) to readText(PAIR_CODE_FILE)
 
     /** Erst-Lese-RM-Raum gesichert (Jäger4 F5-Nachbar): kein Doppel-UUID-Verband. */
     @Synchronized
@@ -67,6 +85,7 @@ class WearPairingFileVault(context: Context) : WearPairingVault {
         return fresh
     }
 
+    @Synchronized
     override fun saveIdentity(keys: WearIdentityKeys) {
         writeText(
             IDENTITY_FILE,
@@ -81,6 +100,7 @@ class WearPairingFileVault(context: Context) : WearPairingVault {
         )
     }
 
+    @Synchronized
     override fun savedIdentity(): WearIdentityKeys? {
         val map = readText(IDENTITY_FILE)?.let { WireJson.parseObject(it) } ?: return null
         val idPriv = WireHex.decode(map?.get("idPriv") as? String ?: return null) ?: return null

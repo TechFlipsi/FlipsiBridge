@@ -52,6 +52,12 @@ class WearLinkManager(context: Context) {
     @Volatile
     private var started = false
 
+    // W31-R4-Freibrief: gms-Bein-Callback ([helloListener]) mutiert KEIN
+    // geteiltes Zustandsstück — er startet nur eine Coroutine im eigenen
+    // Scope ([replyHello] nutzt nur die gms-Clients); `started` ist @Volatile
+    // und wird allein vom Main-Lebenslauf ([start]/[stop]) gezogen. Kein
+    // Verband nötig: single-threaded beweisbar — Main ruft start/stop
+    // ausschließlich; Bein-Faden bleibt stateless.
     private val helloListener = MessageClient.OnMessageReceivedListener { event ->
         if (event.path == PATH_HELLO) {
             scope.launch { replyHello(event.sourceNodeId) }

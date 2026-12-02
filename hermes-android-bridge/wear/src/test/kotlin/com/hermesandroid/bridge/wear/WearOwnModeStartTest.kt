@@ -56,6 +56,7 @@ class WearOwnModeStartTest {
         }
         override fun savedRelayUrl(): String? = url
         override fun savedPairingCodeB64(): String? = codeB64
+        override fun savedPairConfig(): Pair<String?, String?> = url to codeB64
         override fun deviceId(): String = "watch-h2-test"
         override fun saveIdentity(keys: WearIdentityKeys) { identity = keys }
         override fun savedIdentity(): WearIdentityKeys? = identity

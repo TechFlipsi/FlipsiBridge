@@ -98,6 +98,11 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var vm: WearChatViewModel
     private lateinit var recorder: WearVoiceRecorder
+    /** Play-Auslieferung (VM → Screen → hier): W31-R4 @Volatile — der Bein-Faden
+    *  (Auto-Play aus [WearChatViewModel.onPlayBytes]) schreibt hier, der Main-
+    *  Faden räumt im Dispose/Destroy. Der Player-Verbund selbst ist im
+    *  [WearVoicePlayer]-Monitor gesichert (W31-R4). */
+    @Volatile
     private var player: WearVoicePlayer? = null
     private lateinit var micPermissionLauncher: ActivityResultLauncher<String>
     private var recorderStartedAtMs: Long = 0

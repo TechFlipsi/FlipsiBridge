@@ -79,6 +79,16 @@ class DataLayerTransportWatch(context: Context) : WearTransport, WearConnectionA
      * Warteschlange für zu erwartende Voice-Dateien (Spec §2/§3: Key fährt im
      * P2WVoiceReady-Frame, der Kanal selbst ist key-frei) — FIFO je
      * ankommendem Kanal; Reset bei Verbindungsverlust.
+     *
+     * W31-R4 (gms-Callback-Serialisierung, D1-F2-Muster): die Warteschlange
+     * wird von DREI Fäden gezogen — der gms-Message-Listener-Faden fügt den
+     * Handshake-Key je Frame an ([dispatchFrame]), die IO-Bein-Fäden verschieben
+     * aus dem FIFO ([shiftPendingVoiceId]) und Probe-/Stop-Fäden räumen bei
+     * Verbindungsverlust bzw. [stop]. Der Android-GMS-Callback-Dispatch ist
+     * NICHT serialisiert (keine overlapp-freie Listener-Ausführung garantiert)
+     * — ohne EINEN Monitor interlierten addLast/clear/removeFirst und zer-
+     * rissen das ArrayDeque (verlorene FIFO-Keys / Index-Out-Of-Bounds). Alle
+     * drei Züge hängen jetzt an EINEM Monitor ([pendingVoiceIdDown] selbst).
      */
     private val pendingVoiceIdDown = ArrayDeque<String>()
 
@@ -144,7 +154,7 @@ class DataLayerTransportWatch(context: Context) : WearTransport, WearConnectionA
         runCatching { channelClient.unregisterChannelCallback(channelCallback) }
         connected = false
         nodeIds = emptyList()
-        pendingVoiceIdDown.clear()
+        synchronized(pendingVoiceIdDown) { pendingVoiceIdDown.clear() } // W31-R4: im Warteschlangen-Monitor
         scope.cancel()
     }
 
@@ -201,7 +211,7 @@ class DataLayerTransportWatch(context: Context) : WearTransport, WearConnectionA
         }
         if (!nowUp) {
             announced = false
-            pendingVoiceIdDown.clear()
+            synchronized(pendingVoiceIdDown) { pendingVoiceIdDown.clear() } // W31-R4: im Warteschlangen-Monitor
         }
         if (changed) {
             onConnectionChanged?.invoke(nowUp)
@@ -225,8 +235,12 @@ class DataLayerTransportWatch(context: Context) : WearTransport, WearConnectionA
     private fun dispatchFrame(path: String?, data: ByteArray) {
         val json = String(data, Charsets.UTF_8)
         if (json.isBlank()) return
-        // Datei-Handshake vor der Zustellung in die Warteschlange (Spec §2/§3).
-        WearFrameCodec.peekFileHandshakeId(json)?.let { pendingVoiceIdDown.addLast(it) }
+        // Datei-Handshake vor der Zustellung in die Warteschlange (Spec §2/§3)
+        // — W31-R4: Anhang im Warteschlangen-Monitor (der gms-Listener-Faden
+        // interliest hier mit den IO-Bein-Fäden/Stop ohne dieses Verband).
+        WearFrameCodec.peekFileHandshakeId(json)?.let {
+            synchronized(pendingVoiceIdDown) { pendingVoiceIdDown.addLast(it) }
+        }
         try {
             onFrame?.invoke(json)
         } catch (ignored: Exception) {

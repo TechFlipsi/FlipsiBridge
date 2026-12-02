@@ -85,6 +85,9 @@ class DataLayerTransportPhone(context: Context) : WearTransport, WearConnectAwar
 
     override var onFrame: ((String) -> Unit)? = null
     override var onFile: ((String, ByteArray) -> Unit)? = null
+    // W31-R4-Freibrief (auch onFrame/onFile): write-once-vor-start — die
+    // Callback-Zieles werden im Main-Lebenslauf gesetzt (startInternal), BEVOR
+    // gms die Listener registriert und liefern kann; Bein-Fäden lesen dann nur.
     override var onConnectionChanged: ((Boolean) -> Unit)? = null
 
     @Volatile

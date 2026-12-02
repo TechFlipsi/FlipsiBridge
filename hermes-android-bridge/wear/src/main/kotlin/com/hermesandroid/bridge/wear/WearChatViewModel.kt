@@ -24,6 +24,7 @@ import com.hermesandroid.bridge.wearcontract.WearTransport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 
 /**
@@ -131,7 +132,11 @@ class WearChatViewModel(
     private val _pinGate = MutableStateFlow(PinGateState(active = false, unlocked = false))
     val pinGate: StateFlow<PinGateState> = _pinGate.asStateFlow()
 
-    /** Play-Auslieferung (Screen hält [WearVoicePlayer]); id = serverMsgId. */
+    /** Play-Auslieferung (Screen hält [WearVoicePlayer]); id = serverMsgId.
+     * @Volatile (W31-R4): der Bein-Faden ruft die Auslieferung (Auto-Play),
+     * der Main-Faden bindet/löst die Bindung ([start]/[stop]/Screen-Dispose)
+     * — kein verlorenes Callback nach der Räumung. */
+    @Volatile
     var onPlayBytes: ((String, ByteArray) -> Unit)? = null
 
     // ── Intern ──────────────────────────────────────────────────────────────
@@ -139,9 +144,22 @@ class WearChatViewModel(
     private val voiceBytes = LinkedHashMap<String, ByteArray>()
     private val bytesLock = Any()
 
+    /**
+     * @Volatile (W31-R4): der gms-Bein-Faden schreibt das Material je
+     * P2WPinConfig ([handleFrame]), der Main-Faden liest es in der
+     * Verifikation ([applyPin]) — ohne Verband sah der Main-Faden das Material
+     * nie/stale (Gate blieb dauerhaft zu bei korrekter PIN).
+     */
+    @Volatile
     private var pinMaterial: WearPinGate.Material? = null
 
-    /** Einstellige Play-Intention → Byte-Eintreffen spielt automatisch. */
+    /**
+     * Einstellige Play-Intention → Byte-Eintreffen spielt automatisch. W31-R4:
+     * Check-und-Set NUR unter [bytesLock] (derselbe Monitor wie
+     * [handleFileBytes]/[onOwnReset]) — der Bytes-Eingang (Bein-Faden) und die
+     * Play-Intention (Main-Faden) interliert sonst: Bytes kamen EXAKT zwischen
+     * Cache-Miss und Pendier-Set → kein Auto-Play, Merker blieb stehen.
+     */
     private var pendingPlayId: String? = null
 
     private var idSeq = 0
@@ -279,8 +297,10 @@ class WearChatViewModel(
             // `return null` ehrlich in die leere-Welt (Re-Provision [L2] zieht
             // FRISCH je Retry — kein Tap).
             freshPlan = fun(): WearRelayPlan? {
-                val url = vault.savedRelayUrl() ?: return null
-                val code = vault.savedPairingCodeB64() ?: return null
+                // W31-R4: das PAAR als EIN Lese-Zug — der Retry-Runden-Faden
+                // liest sonst bei Rotation ein gerissenes Paar (url i, code i-1).
+                val (url, code) = vault.savedPairConfig()
+                if (url.isNullOrBlank() || code.isNullOrBlank()) return null
                 val identity = vault.savedIdentity() ?: return null
                 return WearRelayPlan(
                     vault.deviceId(),
@@ -489,15 +509,26 @@ class WearChatViewModel(
      * spielt automatisch (2. Tap im Screen = Stop; kein Zustand hierfür).
      */
     fun requestPlayback(serverMsgId: String) {
-        val bytes = synchronized(bytesLock) { voiceBytes[serverMsgId] }
+        // W31-R4: Cache-Blick + Pendier-Set + Waiting-Buchung ATOMAR unter
+        // [bytesLock] — der Bytes-Eingang ([handleFileBytes], Bein-Faden) kann
+        // das Fenster weder zwischen Miss und Pendier-Set interlieren (kein
+        // verlorenes Auto-Play) noch zwischen Pendier-Set und Waiting-Buchung
+        // (kein stehengebliebener Warte-Merker, dessen Entferner-Zug bereits
+        // gelaufen ist).
+        val bytes = synchronized(bytesLock) {
+            voiceBytes[serverMsgId] ?: run {
+                pendingPlayId = serverMsgId
+                _voiceWaiting.update { it + serverMsgId }
+                null
+            }
+        }
         if (bytes != null) {
             onPlayBytes?.invoke(serverMsgId, bytes)
             return
         }
-        pendingPlayId = serverMsgId
-        if (serverMsgId !in _voiceWaiting.value) {
-            _voiceWaiting.value = _voiceWaiting.value + serverMsgId
-        }
+        // CAS-Sync (W31-R4, Jäger4-F4-Parität): die Waiting/Ready-Set-Züge
+        // laufen getrennt-korrekt (RMW über `.value = .value ± …` verliert
+        // sonst Concurrent-Flops über Bein-Faden × Main-Faden).
         transport.sendFrame(WearFrameCodec.encodePlaybackRequest(serverMsgId))
     }
 
@@ -551,13 +582,11 @@ class WearChatViewModel(
 
     private fun handleVoiceReady(frame: P2WVoiceReady) {
         val hasBytes = synchronized(bytesLock) { voiceBytes.containsKey(frame.serverMsgId) }
-        _voiceWaiting.value = if (hasBytes) {
-            _voiceWaiting.value - frame.serverMsgId
-        } else {
-            _voiceWaiting.value + frame.serverMsgId
-        }
+        // W31-R4: CAS statt RMW (.value = .value ± … verliert Concurrent-Flops
+        // über Bein-Faden × Main-Faden [requestPlayback]).
+        _voiceWaiting.update { if (hasBytes) it - frame.serverMsgId else it + frame.serverMsgId }
         if (hasBytes) {
-            _voiceReady.value = _voiceReady.value + frame.serverMsgId
+            _voiceReady.update { it + frame.serverMsgId }
         }
     }
 
@@ -572,11 +601,11 @@ class WearChatViewModel(
             while (voiceBytes.size > VOICE_BYTES_CAP) {
                 val oldest = voiceBytes.keys.firstOrNull() ?: break
                 voiceBytes.remove(oldest)
-                _voiceReady.value = _voiceReady.value - oldest
+                _voiceReady.update { it - oldest } // W31-R4: CAS statt RMW
             }
         }
-        _voiceWaiting.value = _voiceWaiting.value - fileId
-        _voiceReady.value = _voiceReady.value + fileId
+        _voiceWaiting.update { it - fileId }  // W31-R4: CAS statt RMW
+        _voiceReady.update { it + fileId }    // W31-R4: CAS statt RMW
         val deliver = synchronized(bytesLock) {
             val target = pendingPlayId
             if (target == fileId) {
@@ -597,8 +626,8 @@ class WearChatViewModel(
         synchronized(bytesLock) {
             voiceBytes.keys.retainAll(ids)
         }
-        _voiceWaiting.value = _voiceWaiting.value intersect ids
-        _voiceReady.value = _voiceReady.value intersect ids
+        _voiceWaiting.update { it intersect ids } // W31-R4: CAS statt RMW
+        _voiceReady.update { it intersect ids }   // W31-R4: CAS statt RMW
     }
 
     /**

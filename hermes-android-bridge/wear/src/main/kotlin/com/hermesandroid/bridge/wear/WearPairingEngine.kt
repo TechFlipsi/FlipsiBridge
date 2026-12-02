@@ -73,10 +73,33 @@ class WearPairingEngine(
         val spkPubHex: String,
     )
 
-    /** §6: Besitzer schließt den OWN-Relay-Bein bei Rückwechsel (keine Autokette). */
+    /** §6: Besitzer schließt den OWN-Relay-Bein bei Rückwechsel (keine Autokette).
+     * @Volatile (W31-R4): Setter laufen unter dem Brücken-Monitor (VM/Bein-
+     * Räumung), der Lesende+Aufrufenden läuft auf dem gms-Bein-Faden
+     * ([onMode]) — leg-Zustand nach D1-F2-Muster. */
+    @Volatile
     var onMirrorRequested: (() -> Unit)? = null
 
     private val caps = WearPairingRules.GuideWaveCaps()
+
+    /**
+     * W31-R4 (gms-Callback-Serialisierung, D1-F2-Muster): EIN Monitor über die
+     * Engine-Züge. D1-F1 verbandt die Caps-Instanz (Sichtbarkeit/Integrität je
+     * Zug) und bewahrte den Rest auf: „das may→mark-Zwei-Zug-Muster bleibt je
+     * SCHRITT an EINEN Faden gebunden“ — genau dieses Reststück schließt der
+     * waveLock: der gms-Callback-Dispatch ist NICHT serialisiert, zwei
+     * Bein-Fäden können [onPairConfig]/[onMode]/[beginConnectWave]/notify*
+     * ÜBERLAPPEND rufen und dasselbe Step-Fenster doppelt senden ([L5]-Bruch)
+     * bzw. den cfg-Invalid-Merker ([lastInvalidCfgKey]) teilen. Alle Zugriffe
+     * auf Welle/Merker hängen jetzt an [waveLock].
+     * DEADLOCK-REGEL (Muster „Stop/Join außerhalb des Monitors“): das
+     * [onMirrorRequested]-Callback läuft bewusst AUSSERHALB — die Brücke ruft
+     * die Engine unter IHREM Monitor ([WearOwnChatBridge] @Synchronized), die
+     * Engine-Callback→Brücke-Richtung im waveLock würde die Überkreuz-Reihen-
+     * folge Brücke→Engine ⊔ Engine→Brücke verkleben. [sendEventOnce]-sendFrame
+     * ist Fire-and-forget (kein Task-Join im Monitor).
+     */
+    private val waveLock = Any()
 
     /** Merker der ZULETZT abgewiesenen Konfig (Ehrliche Einmal-Zeile je Inhalt). */
     private var lastInvalidCfgKey: String? = null
@@ -89,7 +112,7 @@ class WearPairingEngine(
 
     // ── Konfig (Guide-Schritt 2 → 3) ─────────────────────────────────────────
 
-    fun onPairConfig(cfg: P2WPairConfig) {
+    fun onPairConfig(cfg: P2WPairConfig) = synchronized(waveLock) {
         val check = WearPairingRules.validate(cfg)
         val codePresent = !cfg.pairingCodeB64.isNullOrBlank()
         if (!check.ok || !codePresent) {
@@ -99,29 +122,30 @@ class WearPairingEngine(
             // Inhalt (KEIN cfg_invalid-Spam); ein ANDERER Inhalt = neue Antwort.
             if (key == lastInvalidCfgKey) {
                 logSink("p2w_pair_cfg verworfen (bereits geantwortet)")
-                return
+                return@synchronized
             }
             lastInvalidCfgKey = key
             if (!caps.waveActive) caps.beginWave()
             logSink("p2w_pair_cfg verworfen: reason=$reason")
             sendEventOnce(WearPairingRules.STEP_CFG_INVALID, ok = false, detail = reason)
             caps.endWave()
-            return
+            return@synchronized
         }
         lastInvalidCfgKey = null
         val codeB64 = cfg.pairingCodeB64!!
         // Wellen-Modell (§4/§6): frischer Konfig-Inhalt (Code/Rotations-Verband
         // [L2]) eröffnet die NEUE Welle; Wiederholung derselben Konfig bleibt
         // WELLEN-LOKAL idempotent ([L5] — keine Re-Sendungen derselben Station).
-        val storedUrl = vault.savedRelayUrl()
-        val storedCode = vault.savedPairingCodeB64()
+        // W31-R4: das PAAR als EIN Lese-Zug (kein gerissener Vergleich je
+        // Rotation — siehe [WearPairingVault.savedPairConfig]).
+        val (storedUrl, storedCode) = vault.savedPairConfig()
         val isNewConfig = storedUrl != cfg.relayUrl || storedCode != codeB64
         if (isNewConfig || !caps.waveActive) caps.beginWave()
         val alreadyAnnounced = !isNewConfig && caps.maySendStep(WearPairingRules.STEP_CFG_RECEIVED).not()
         vault.savePairConfig(cfg.relayUrl, codeB64)
         logSink("p2w_pair_cfg angenommen: url_len=${cfg.relayUrl.length} code_len=${codeB64.length}")
-        if (alreadyAnnounced) return
-        if (!sendEventOnce(WearPairingRules.STEP_CFG_RECEIVED, ok = true, detail = null)) return
+        if (alreadyAnnounced) return@synchronized
+        if (!sendEventOnce(WearPairingRules.STEP_CFG_RECEIVED, ok = true, detail = null)) return@synchronized
 
         // Uhren-seitige Key-Erzeugung (§5 Schritt 3): bestehende Identity
         // wiederverwenden (Re-Provision), sonst NEU erzeugen + versiegeln.
@@ -129,14 +153,14 @@ class WearPairingEngine(
         if (identity == null) {
             logSink("keys_generation fehlgeschlagen (fail-closed)")
             caps.endWave()
-            return
+            return@synchronized
         }
-        if (!sendEventOnce(WearPairingRules.STEP_KEYS_GENERATED, ok = true, detail = null)) return
+        if (!sendEventOnce(WearPairingRules.STEP_KEYS_GENERATED, ok = true, detail = null)) return@synchronized
 
         // §5 Schritt 4: W2PKeyPresent — NUR pubs (private Keys bleiben im Vault).
         if (!sendKeyPresentOnce(vault.deviceId(), identity.idPubHex, identity.spkPubHex)) {
             caps.endWave()
-            return
+            return@synchronized
         }
         logSink("keys präsentiert: dev_len=${vault.deviceId().length}")
     }
@@ -154,16 +178,24 @@ class WearPairingEngine(
             logSink("p2w_mode verworfen (unbekannt mod)")
             return
         }
-        currentMode = frame.mode
-        if (frame.mode == P2WMode.MODE_MIRROR) {
-            // Rückwechsel: Welle zu Ende, RAM leer (Vault bleibt), Besitzer
-            // schließt den eigenen Bein — Identity/Registry-Entry bleiben.
-            caps.endWave()
-            logSink("p2w_mode mirror (own-Bein schließen)")
-            onMirrorRequested?.invoke()
-        } else {
-            logSink("p2w_mode own (Eigenständig)")
+        val mirrorRequested: Boolean
+        synchronized(waveLock) {
+            currentMode = frame.mode
+            if (frame.mode == P2WMode.MODE_MIRROR) {
+                // Rückwechsel: Welle zu Ende, RAM leer (Vault bleibt), Besitzer
+                // schließt den eigenen Bein — Identity/Registry-Entry bleiben.
+                caps.endWave()
+                logSink("p2w_mode mirror (own-Bein schließen)")
+            } else {
+                logSink("p2w_mode own (Eigenständig)")
+            }
+            mirrorRequested = frame.mode == P2WMode.MODE_MIRROR
         }
+        // §6-Callback AUSSERHALB des Monitors (W31-R4 Deadlock-Regel, KDoc
+        // [waveLock]): die Brücke hält ihren Monitor und holt dann den Engine-
+        // Monitor (beginConnectWave) — die Engine im Monitor → Brücke würde
+        // die Überkreuz-Reihenfolge verkleben.
+        if (mirrorRequested) onMirrorRequested?.invoke()
     }
 
     // ── Connect/Enroll/Session (§5 Schritt 5–9, Verband des Uhren-Clients) ──
@@ -173,29 +205,36 @@ class WearPairingEngine(
      * der Plan für das Uhren-Relay-Bein. Ohne lebende Welle/vollständigem
      * Stand: null und KEIN Frame (außerhalb der Welle sendet die Uhr nichts).
      */
-    fun beginConnectWave(): ConnectPlan? {
-        val url = vault.savedRelayUrl() ?: return null
-        val codeB64 = vault.savedPairingCodeB64() ?: return null
-        val identity = vault.savedIdentity() ?: return null
-        if (!caps.waveActive) return null
-        if (!sendEventOnce(WearPairingRules.STEP_CONNECT_TRY, ok = true, detail = null)) return null
-        return ConnectPlan(vault.deviceId(), url, codeB64, identity.idPubHex, identity.spkPubHex)
+    fun beginConnectWave(): ConnectPlan? = synchronized(waveLock) {
+        val (pairUrl, pairCodeB64) = vault.savedPairConfig() // W31-R4: Paar als EIN Zug
+        val url = pairUrl ?: return@synchronized null
+        val codeB64 = pairCodeB64 ?: return@synchronized null
+        val identity = vault.savedIdentity() ?: return@synchronized null
+        if (!caps.waveActive) return@synchronized null
+        if (!sendEventOnce(WearPairingRules.STEP_CONNECT_TRY, ok = true, detail = null)) {
+            return@synchronized null
+        }
+        ConnectPlan(vault.deviceId(), url, codeB64, identity.idPubHex, identity.spkPubHex)
     }
 
     /** Relay-Tor-Ton (X-Bridge-Error-Familie) → ehrliche Ablehnungs-Zeile. */
     fun notifyConnectDenied(detail: String?) {
-        if (!caps.waveActive) return
-        if (!WearPairingRules.isValidDetail(detail) || detail == null) {
-            logSink("connect_denied mit illegalem detail verworfen")
-            return
+        synchronized(waveLock) {
+            if (!caps.waveActive) return
+            if (!WearPairingRules.isValidDetail(detail) || detail == null) {
+                logSink("connect_denied mit illegalem detail verworfen")
+                return
+            }
+            sendEventOnce(WearPairingRules.STEP_CONNECT_DENIED, ok = false, detail = detail)
         }
-        sendEventOnce(WearPairingRules.STEP_CONNECT_DENIED, ok = false, detail = detail)
     }
 
     /** Registry-Entry v2 (eigener Slot) → enrolled (einmal je Welle). */
     fun notifyEnrolled() {
-        if (!caps.waveActive) return
-        sendEventOnce(WearPairingRules.STEP_ENROLLED, ok = true, detail = null)
+        synchronized(waveLock) {
+            if (!caps.waveActive) return
+            sendEventOnce(WearPairingRules.STEP_ENROLLED, ok = true, detail = null)
+        }
     }
 
     /**
@@ -216,13 +255,15 @@ class WearPairingEngine(
      * Engine-Töne).
      */
     fun notifySessionActive(): Boolean {
-        if (!caps.waveActive) return false
-        val sent = sendEventOnce(WearPairingRules.STEP_SESSION_ACTIVE, ok = true, detail = null)
-        if (sent) {
-            caps.endWave()
-            logSink("welle endet nach vertrag (session_active) — re-provision eröffnet frisch")
+        synchronized(waveLock) {
+            if (!caps.waveActive) return false
+            val sent = sendEventOnce(WearPairingRules.STEP_SESSION_ACTIVE, ok = true, detail = null)
+            if (sent) {
+                caps.endWave()
+                logSink("welle endet nach vertrag (session_active) — re-provision eröffnet frisch")
+            }
+            return sent
         }
-        return sent
     }
 
     // ── Sende-Verband mit [L5]-Caps ──────────────────────────────────────────

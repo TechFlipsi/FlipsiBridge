@@ -21,6 +21,15 @@ interface WearPairingVault {
     fun savedRelayUrl(): String?
     fun savedPairingCodeB64(): String?
 
+    /**
+     * W31-R4: das PAAR als EIN Lese-Zug — für die Aufrufer, die Beide Werte
+     * gemeinsam verbrauchen (Engine-isNewConfig-Vergleich, FreshPlan-Bau).
+     * Ohne diesen atomaren Zug las der Reader bei Rotation ein GERISSENES
+     * Paar (URL-Welle i + Code-Welle i-1) und baute den Plan gegen das
+     * halb-rotierte Paar (Verband siehe [WearPairingFileVault]-KDoc).
+     */
+    fun savedPairConfig(): Pair<String?, String?>
+
     /** Uhr-EIGENE Geräte-Kennung (UUID — erzeugt AUF der Uhr, Vault-Norm Beweis #6). */
     fun deviceId(): String
 

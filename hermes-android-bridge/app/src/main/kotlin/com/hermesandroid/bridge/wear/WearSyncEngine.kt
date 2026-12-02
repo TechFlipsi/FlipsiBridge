@@ -164,8 +164,34 @@ class WearSyncEngine private constructor(
     private val pendingVoiceSends = HashMap<String, W2PVoiceSend>()
     private val pendingVoiceFiles = HashMap<String, ByteArray>()
 
+    /**
+     * W31-R4 (gms-Callback-Serialisierung, D1-F2-Muster): EIN Monitor über die
+     * Handy-Guide-Züge ([onW2PKeyPresent]/[onW2PPairEvent]). Der gms-Bein-Faden
+     * kann ÜBERLAPPEND liefern (keine overlapp-freie Listener-Ausführung
+     * garantiert) — ohne Monitor verlöre das Check-und-Schreib-Paar auf
+     * [_pairGuide] die [L5]-Idempotenz: ein Wiederhol-Frame nimmt die Station
+     * doppelt an (State-Spam). startPairGuide/endPairGuideToMirror (Main)
+     * schreiben NUR Vollwerte — keine RMW-Kollision mit den apply-Zügen.
+     */
+    private val guideLock = Any()
+
+    /**
+     * W31-R4 (@Volatile nach D1-F2-Muster): Bein-/Wurzel-Zustand — geschrieben
+     * NUR im Main-Lebenslauf ([startInternal] binnen des companion-start-
+     * Monitors, [shutdown] am Lebensende), gelesen aus den Engine-Coroutines
+     * und (transport) im Guide-Zug vom Main-Faden. Freibrief-Beweis: die
+     * Start-Schreibungen geschehen, BEVOR ein reader-Faden gestartet wird
+     * (happens-before je Launch-Veröffentlichung); die einzige späte
+     * Schreibung ([shutdown]: transport=null) ist ehrlich fail-soft (Reader
+     * sehen alt → Sendeweg fehlschlägt harmlos, oder null → ruhig ausgelassen)
+     * und es gibt KEINEN Neustart derselben Instanz (companion start erzeugt
+     * eine frische). @Volatile macht die Lebensende-Schreibung sichtbar.
+     */
+    @Volatile
     private var root: File? = null
+    @Volatile
     private var transport: WearTransport? = null
+    @Volatile
     private var linkManager: WearLinkManager? = null
 
     /**
@@ -261,13 +287,24 @@ class WearSyncEngine private constructor(
         }
     }
 
+    /**
+     * W31-R4: Anchor-Verband — Check-und-Set für [mirroredAgentId] „ERSTER der
+     * Liste, bewusst fixiert je App-Lauf“ unter EINEM Monitor. Zwei Fäden
+     * ([observeAgents]-Collect auf Default × Connect-Aufruf auf IO) interliert
+     * sonst: beide sehen null → beide anker → der Liste-Zwischenstand kann den
+     * Kopf mitten im Verband wechseln (KDoc-Vertragsbruch).
+     */
+    private val anchorLock = Any()
+
     private fun anchorAgent() {
-        if (mirroredAgentId != null) return
-        val first = runCatching {
-            RelayClient.agents.value.firstOrNull { it.agentId.isNotBlank() }?.agentId
-        }.getOrNull() ?: return
-        mirroredAgentId = first
-        Log.i(TAG, "Spiegel-Agent fixiert: ${first.take(24)}")
+        synchronized(anchorLock) {
+            if (mirroredAgentId != null) return
+            val first = runCatching {
+                RelayClient.agents.value.firstOrNull { it.agentId.isNotBlank() }?.agentId
+            }.getOrNull() ?: return
+            mirroredAgentId = first
+            Log.i(TAG, "Spiegel-Agent fixiert: ${first.take(24)}")
+        }
     }
 
     /** Snapshot (Contract §2): 50 letzte Bubbles + Agent-Kopf; Index-Nachbau. */
@@ -537,27 +574,31 @@ class WearSyncEngine private constructor(
      * Annahme je Guide ([L5]); deviceId NUR im Guide-Speicher (D8, RAM).
      */
     private fun onW2PKeyPresent(frame: W2PKeyPresent) {
-        // [L4]: Fingerprint ist reine Ableitung (Pubs, kein Private-Material) —
-        // die Log-Zeile trägt nur Längen, nie Hex-Inhalt/Code-Material.
-        val fpDisplay = runCatching {
-            CryptoEngine.fingerprintDisplay(
-                CryptoEngine.fingerprintOfPub(CryptoEngine.fromHex(frame.ikPubHex)))
-        }.getOrNull()
-        val updated = WearPairingGuideRules.applyKeyPresent(
-            _pairGuide.value, frame.deviceId, fpDisplay) ?: return
-        _pairGuide.value = updated
-        Log.i(
-            TAG,
-            "Uhr-Fingerprint abgeleitet (dev_len=${frame.deviceId.length} " +
-                "ik_len=${frame.ikPubHex.length} fp_len=${fpDisplay?.length ?: 0})",
-        )
+        synchronized(guideLock) {
+            // [L4]: Fingerprint ist reine Ableitung (Pubs, kein Private-Material) —
+            // die Log-Zeile trägt nur Längen, nie Hex-Inhalt/Code-Material.
+            val fpDisplay = runCatching {
+                CryptoEngine.fingerprintDisplay(
+                    CryptoEngine.fingerprintOfPub(CryptoEngine.fromHex(frame.ikPubHex)))
+            }.getOrNull()
+            val updated = WearPairingGuideRules.applyKeyPresent(
+                _pairGuide.value, frame.deviceId, fpDisplay) ?: return
+            _pairGuide.value = updated
+            Log.i(
+                TAG,
+                "Uhr-Fingerprint abgeleitet (dev_len=${frame.deviceId.length} " +
+                    "ik_len=${frame.ikPubHex.length} fp_len=${fpDisplay?.length ?: 0})",
+            )
+        }
     }
 
     /** w2p_pair_event je Guide-Station ([L5]-Idempotenz in den Regeln). */
     private fun onW2PPairEvent(frame: W2PPairEvent) {
-        val updated = WearPairingGuideRules.applyPairEvent(
-            _pairGuide.value, frame.step, frame.ok, frame.detail) ?: return
-        _pairGuide.value = updated
+        synchronized(guideLock) {
+            val updated = WearPairingGuideRules.applyPairEvent(
+                _pairGuide.value, frame.step, frame.ok, frame.detail) ?: return
+            _pairGuide.value = updated
+        }
     }
 
     // ── W2P-Verband ─────────────────────────────────────────────────────────
