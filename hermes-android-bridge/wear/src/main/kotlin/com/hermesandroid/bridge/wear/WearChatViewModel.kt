@@ -176,8 +176,9 @@ class WearChatViewModel(
     private val _ownStatus = MutableStateFlow<WearRelayPhase?>(null)
     val ownStatus: StateFlow<WearRelayPhase?> = _ownStatus.asStateFlow()
 
+    /** Eigen-Bein-Brücke (@Volatile: stop()/Räumung läuft fremd — D1-F4-Verband). */
+    @Volatile
     private var ownBridge: WearOwnChatBridge? = null
-
     /** [L4]-Umschlag: der Eigen-Bein logSink (Kurzel/Längen-Verband der Brücke). */
     private fun logQuietlyOwn(line: String) {
         runCatching { Log.i(TAG, "own: $line") }
@@ -333,6 +334,18 @@ class WearChatViewModel(
 
     /** Transport stoppen + Callbacks lösen (nach der Rückkehr keine Aufrufe mehr). */
     fun stop() {
+        // W30-W14 (D1-F4): stop() räumt JETZT AUCH Eigen-Bein + relayUi-Bindung.
+        // Die W12-Bindung (`created.ui = relayUi`) leitete sonst die weiter-
+        // laufenden Bein-Callbacks ins VM des ZERSTÖRTEN Screens (Phantom-
+        // Vibration, Verlauf-Writes ins Verwaiste VM) — und das Zombie-Bein
+        // kämpfte nach dem Activity-Recreate mit dem NEUEN Bein um den Relay-
+        // Slot. Erst die Bindung weg, dann das Bein zu (ui=null → kein
+        // onOwnReset mehr ins alte VM); [L9]-Vault bleibt versiegelt, das
+        // Bein öffnet sich wieder mit dem nächsten MODE_OWN-Durchlauf.
+        val bridge = ownBridge
+        ownBridge = null
+        bridge?.ui = null
+        bridge?.stopOwnMode()
         transport.stop()
         (transport as? WearConnectionAware)?.let { it.onConnectionChanged = null }
         transport.onFrame = null
@@ -518,15 +531,21 @@ class WearChatViewModel(
         // KEIN Spiegel-Frame (Handy kennt die own-leg msg_id nicht); die lokale
         // Gelesen-Welt bleibt, die Vibration bleibt (Uhr-lokale Welt).
         val mirrorReadUp = ownBridge?.active != true
-        var current = after
         for (msg in newIncoming) {
             if (mirrorReadUp) {
                 transport.sendFrame(WearFrameCodec.encodeReadUp(msg.serverMsgId))
             }
-            current = WearChatStoreRules.applyReadUp(current, msg.serverMsgId)
         }
-        if (current !== after) {
-            _msgs.value = current
+        // W30-W14 (D1-F3): der ReadUp-Rückschreib läuft NUR noch CAS-basiert
+        // aus dem JETZT aktuellen Stand — der Sendeweg darüber (Netz-IO am
+        // Spiegel-Bein) öffnete das Fenster, in dem ein Concurrent-Append
+        // (Senden-/Relay-Faden) vom Stale-Snapshot `current` verworfen wurde
+        // (das verlorene-Bubble-Symptom der Jäger-F4-Welt). Kein Plain-Write
+        // zurück in `_msgs` mehr.
+        _msgs.updateAndGet { stand ->
+            var s = stand
+            for (msg in newIncoming) s = WearChatStoreRules.applyReadUp(s, msg.serverMsgId)
+            s
         }
     }
 

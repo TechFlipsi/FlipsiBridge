@@ -354,4 +354,77 @@ class WearOwnChatBridgeTest {
         assertEquals(0, leg.started)
         assertFalse(b.active)
     }
+
+    /** D1-F2-Testband: zählsicheres Bein (started/stopped über AtomicInteger). */
+    private class HammerLeg : WearRelayLeg {
+        val started = java.util.concurrent.atomic.AtomicInteger()
+        val stopped = java.util.concurrent.atomic.AtomicInteger()
+        var planProvider: (() -> WearRelayPlan?)? = null
+
+        override fun start() { started.incrementAndGet() }
+        override fun stop() { stopped.incrementAndGet() }
+        override fun sendChatText(text: String): WearRelaySendOutcome =
+            WearRelaySendOutcome("w-hammer", WearRelaySendResult.REFUSED)
+        override fun chatReady(): Boolean = false
+        override fun pendingCount(): Int = 0
+        override fun phaseView(): WearRelayPhase = WearRelayPhase.OFFLINE
+    }
+
+    @Test
+    fun `warteschiene hat faden-verband — stop×start-hammer ohne geist-bein (D1-F2)`() {
+        val door = FakeEngineDoor()
+        val ui = RecordingUi()
+        val legs = java.util.Collections.synchronizedList(ArrayList<HammerLeg>())
+        val errors = java.util.Collections.synchronizedList(ArrayList<Exception>())
+        val b = WearOwnChatBridge(
+            door = door,
+            freshPlan = { null },
+            legFactory = { host, planProvider ->
+                val l = HammerLeg().apply { this.planProvider = planProvider }
+                legs.add(l)
+                l
+            },
+        )
+        b.ui = ui
+        val stopper = Thread {
+            repeat(400) { r ->
+                try {
+                    door.wavePlan = if (r % 3 == 0) null else planA
+                    b.stopOwnMode()
+                } catch (e: Exception) {
+                    errors.add(e)
+                }
+            }
+        }
+        val starter = Thread {
+            repeat(400) { r ->
+                try {
+                    door.wavePlan = if (r % 2 == 0) planA else null
+                    b.startOwnModeWhenReady()
+                } catch (e: Exception) {
+                    errors.add(e)
+                }
+            }
+        }
+        stopper.start()
+        starter.start()
+        stopper.join(15_000)
+        starter.join(15_000)
+        assertTrue(
+            "keine exception im storm (${errors.joinToString { it.javaClass.simpleName }})",
+            errors.isEmpty(),
+        )
+        // Settle: LETZTER Zug ist ein Stop — danach darf nichts mehr leben:
+        b.stopOwnMode()
+        assertFalse("kein geist-bein nach dem stop", b.active)
+        // Bilanz: JEDES geöffnete bein wurde ehrlich gestoppt (kein leak):
+        val started = legs.sumOf { it.started.get() }
+        val stopped = legs.sumOf { it.stopped.get() }
+        assertTrue(
+            "start/stop-bilanz ausgeglichen (started=$started stopped=$stopped)",
+            started == stopped,
+        )
+        // Jeder Stop mit lebendem Bein meldet den Reset an die (gelöste) UI:
+        assertTrue("bein-leben kam im storm vor (hammer war wirklich am draht)", started > 0)
+    }
 }

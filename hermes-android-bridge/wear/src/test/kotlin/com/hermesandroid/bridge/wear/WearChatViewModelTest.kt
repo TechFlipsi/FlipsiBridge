@@ -24,8 +24,26 @@ import javax.crypto.spec.PBEKeySpec
  */
 class WearChatViewModelTest {
 
+    /** D1-F3-Testband: sendFrame-Lücke, in der ein Concurrent-Delta ankommt. */
+    private class RacesTransport : FakeTransport() {
+        /**
+         * Delta, das EXAKT während des ReadUp-Sendewegs zustellen (Reentranz
+         * am Fake = Modell des fremden Fadens im realen Verband).
+         */
+        var racedDelta: String? = null
+
+        override fun sendFrame(json: String) {
+            sentFrames.add(json)
+            val delta = racedDelta
+            if (json.contains("\"w2p_read_up\"") && delta != null) {
+                racedDelta = null
+                emitFrame(delta) // Concurrent-Append IM stale-Fenster
+            }
+        }
+    }
+
     /** Vertrags-faithful Fake — keine Logik, nur Transport-Welt (Frames/Daten). */
-    private class FakeTransport : WearTransport, WearConnectionAware {
+    private open class FakeTransport : WearTransport, WearConnectionAware {
         var startedCount = 0
             private set
         var stoppedCount = 0
@@ -425,6 +443,41 @@ class WearChatViewModelTest {
         assertEquals(1, failing.sendFrameCalls)
         // Feld-Räumung bleibt AUSSEN an diesem Ergebnis (Screen räumt VOR sendText):
         assertEquals(0, vm2.msgs.value.size)
+    }
+
+    @Test
+    fun `readup-rückschreib kassiert einen concurrent-append nicht weg (D1-F3)`() {
+        // Jäger-Delta D1-F3 am HEAD: der ReadUp-Rückschreib schrieb den Stale-
+        // Snapshot plain zurück (`_msgs.value = current`) — der Sendeweg
+        // darüber öffnete das Fenster, in dem ein Concurrent-Append (Relay-
+        // Delta, UI-Bubble) vom Snapshot verworfen wurde. Der Test schiebt
+        // EXAKT in diese Lücke (Reentranz am Fake-Sendeweg): während der
+        // a-1-ReadUp über sendFrame läuft, kommt das a-2-Delta durch.
+        val vibrate = mutableListOf<Int>()
+        val fake = RacesTransport()
+        val vm = WearChatViewModel(
+            transport = fake,
+            clock = { 1_000L },
+            onIncomingVibrate = { vibrate.add(1) },
+        )
+        vm.start()
+        fake.emitFrame(snapshotJson())
+        fake.racedDelta = deltaJson(msg("a-2", fromUser = false, ts = 2))
+        fake.emitFrame(deltaJson(msg("a-1", fromUser = false, ts = 1)))
+        // Das a-2-Bubble hat den Stale-Rückschreib ÜBERLEBT (beide stehen):
+        assertEquals(2, vm.msgs.value.size)
+        assertTrue(
+            "a-2 bleibt im stand (kein verlorener append)",
+            vm.msgs.value.any { it.serverMsgId == "a-2" },
+        )
+        // Und die ReadUp-Welt ist vollständig (a-1 UND a-2 gemeldet):
+        assertEquals(
+            setOf("a-1", "a-2"),
+            fake.sentFrames
+                .mapNotNull { WearFrameCodec.decodeW2P(it) as? W2PReadUp }
+                .map { it.serverMsgId }
+                .toSet(),
+        )
     }
 
     /** P2WPinConfig-JSON-Bauer (Gson-Default-Form: nulls weggelassen nur bei null). */

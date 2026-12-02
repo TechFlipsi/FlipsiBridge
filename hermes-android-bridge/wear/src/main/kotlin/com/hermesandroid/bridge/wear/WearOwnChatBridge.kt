@@ -53,9 +53,24 @@ class WearOwnChatBridge(
         fun onOwnReset() {}
     }
 
+    /**
+     * UI-Sammelsy (ViewModel-Hooks); Reihenfolge der Aufrufe = Ereignis-Welt.
+     * @Volatile (D1-F2-Verband): der Relay-Loop-Faden liest, der VM-Faden
+     * bindet/löst — kein Geister-Callback nach der stop-Räumung (W14).
+     */
+    @Volatile
     var ui: WearOwnChatUi? = null
 
-    private var leg: WearRelayLeg? = null
+    /**
+     * W30-W14 (Jäger-Delta D1-F2): EIN Monitor über den Verband —
+     * Warteschiene (`awaitingConfig`), Bein (`leg`), Plan-Merker und die
+     * Start-/Stop-/Nachzieh-Züge. Der gms-Callback-Dispatch ist NICHT
+     * serialisiert (Android-GMS garantiert keine overlapp-freie Listener-
+     * Ausführung): ohne den Monitor interliert der cfg-Nachzieh mit dem
+     * §6-Stop und re-armt die Schiene NACH dem Stop (Geister-Connect im
+     * Spiegel-Welt-Verband). Alle Aufrufe hängen jetzt an `this`.
+     */
+    @Volatile private var leg: WearRelayLeg? = null
     private var enginePlan: WearRelayPlan? = null
     private var enginePlanUsed = false
 
@@ -68,10 +83,11 @@ class WearOwnChatBridge(
      */
     private var awaitingConfig = false
 
-    /** Läuft der Eigen-Bein aktuell? (VM-Route sendText). */
-    val active: Boolean get() = leg != null
+    /** Läuft der Eigen-Bein aktuell? (VM-Route sendText.) */
+    val active: Boolean @Synchronized get() = leg != null
 
     /** Start des Eigen-Beins (§5 Schritt 5): Plan aus der Guide-Welle. */
+    @Synchronized
     fun startOwnMode() {
         if (leg != null) {
             logSink("own-bein läuft bereits (start doppelt verworfen)")
@@ -90,6 +106,7 @@ class WearOwnChatBridge(
      * (kein toter Start am leeren Vault). VM-Route-Einstieg (MODE_OWN im
      * [WearChatViewModel]); der cfg-Empfang zieht mit [ownConfigArrived] nach.
      */
+    @Synchronized
     fun startOwnModeWhenReady() {
         if (leg != null) {
             awaitingConfig = false
@@ -110,7 +127,10 @@ class WearOwnChatBridge(
      * weiter plan-los (Welle zu/vault noch unvollständig), bleibt WARTEN
      * scharf — kein verlorenes Ereignis.
      */
+    @Synchronized
     fun ownConfigArrived() {
+        // Check + Nachzieh-Zug unter EINEM Monitor-Hold — der §6-Stop kann
+        // NICHT mehr zwischen Lesen (awaitingConfig) und Re-Arm interlieren.
         if (awaitingConfig) startOwnModeWhenReady()
     }
 
@@ -129,6 +149,7 @@ class WearOwnChatBridge(
     }
 
     /** §6 Rückwechsel / Stop: Bein sauber schließen, Identität bleibt. */
+    @Synchronized
     fun stopOwnMode() {
         val wasLeg = leg
         leg = null
@@ -136,9 +157,13 @@ class WearOwnChatBridge(
         enginePlanUsed = false
         awaitingConfig = false
         door.setOnMirrorRequested(null)
-        wasLeg?.stop()
         if (wasLeg != null) ui?.onOwnReset()
         logSink("own-bein gestoppt (identity bleibt im vault)")
+        // Bein-Aufräumen AUSSERHALB des Monitors: leg.stop() joint den Relay-
+        // Loop-Faden — der hält denselben Monitor in [planForRound] (Plan-
+        // Lieferung je Runde). Join IM Monitor verklebt beide Züge (Stop
+        // wartet auf den Loop, der Loop wartet auf den Monitor).
+        wasLeg?.stop()
     }
 
     /** Sends durch das Bein (VM-Route); ohne Bein = REFUSED-artig null-Welt. */
@@ -153,6 +178,7 @@ class WearOwnChatBridge(
 
     // ── Plan-Verband: Welle 1 = Engine-Ton, Retries = Vault frisch ───────────
 
+    @Synchronized
     private fun planForRound(): WearRelayPlan? = if (!enginePlanUsed) {
         enginePlanUsed = true
         enginePlan

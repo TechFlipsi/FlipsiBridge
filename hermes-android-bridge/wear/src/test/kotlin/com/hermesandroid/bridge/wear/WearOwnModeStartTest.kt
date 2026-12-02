@@ -194,6 +194,57 @@ class WearOwnModeStartTest {
         assertTrue("warteschiene leer → kein phase", !awaitTrue(300) { vm0.ownStatus.value != null })
     }
 
+    // ── W30-W14: stop-Räumung + Warteschiene-Faden-Verband ──────────────────
+
+    /**
+     * D1-F4-Testband: Zählt, ob der Eigen-Bein-Draht gestorben (close) ist —
+     * vm.stop() muss das Zombie-Bein mitreißen (W12-Bindung leitete sonst
+     * weiterlaufende Bein-Callbacks ins verwaiste VM).
+     */
+    private class StopProbeWire : WearRelayWire {
+        var closes = 0
+        override fun connect(request: WearRelayConnectRequest): WearRelayConnectOutcome =
+            WearRelayConnectOutcome.Unreachable("probe — runde bricht")
+        override fun receiveFrame(sliceMs: Long): String? = null
+        override fun sendFrame(json: String): Boolean = false
+        override fun postJson(path: String, body: String): Int = 0
+        override fun getJson(path: String): JsonObject? = null
+        override fun isClosed(): Boolean = false
+        override fun close() { closes++ }
+    }
+
+    @Test
+    fun `vm stop räumt bein und ui — kein geistes-bein, mirror-return nach stop (D1-F4)`() {
+        val probe = StopProbeWire()
+        val vm0 = WearChatViewModel(
+            transport = transport,
+            pairingVault = vault,
+            pairingKeySource = FixedKeySource(),
+            relayWireFactory = { probe },
+        )
+        vm = vm0
+        vm0.handleFrame(cfgJson())
+        vm0.handleFrame(modeOwnJson())
+        assertTrue("eigen-bein läuft", awaitTrue { vm0.ownStatus.value != null })
+        // Destroy-Weg der Activity (MainActivity.onDestroy → vm.stop()):
+        vm0.stop()
+        assertTrue(
+            "bein-draht gestorben (kein geistes-bein)",
+            awaitTrue(3000) { probe.closes >= 1 },
+        )
+        // Kein Geister-Callback mehr: sendText fällt zurück in die MIRROR-Welt
+        // (w2p_textsend via Transport) — NICHT mehr ins Zombie-Bein (keine
+        // queued/failed-Bubble am toten Screen, keine Vibration-Kette):
+        vm0.sendText("nach stop")
+        assertTrue(
+            "mirror-return nach stop (textsend statt bein-refused)",
+            transport.frames.any { it.contains("w2p_text") },
+        )
+        assertEquals("keine bein-bubble vom zombie", 0, vm0.msgs.value.size)
+        // Doppel-stop bleibt still (idempotent):
+        vm0.stop()
+    }
+
     // ── Welle 12 (Jäger4 F11): ReadUp-Eigen-Modus-Guard ─────────────────────
 
     /** p2w_chat_delta mit EINER eingehenden Agent-Bubble (Spiegel-Schiene). */
