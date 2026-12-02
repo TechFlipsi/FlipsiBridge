@@ -607,6 +607,9 @@
     <string name="chat_delete_text">All messages of this chat will be deleted — this cannot be undone. The encrypted session (E2E keys) is kept.</string>
     <string name="chat_delete_confirm">Delete</string>
     <string name="snack_code_in_use">This code is already connected to another device — disconnect it on that device to pair here.</string>
+    <string name="snack_handshake_bad_token">Pairing code rejected — the code does not match the relay; re-pair in the app.</string>
+    <string name="snack_handshake_device_revoked">Device was removed — re-pair at the server to connect here again.</string>
+    <string name="snack_handshake_device_cap">Device limit reached — remove a device at the server to pair here.</string>
     <string name="pw_card_title">Pairing password</string>
     <string name="pw_card_hint">Extra password for new pairings on this server. Stored only as a hash (PBKDF2 with salt) — never in plain text.</string>
     <string name="pw_status_on">Password protection active</string>

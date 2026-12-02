@@ -60,6 +60,9 @@ object PairingHandshakePolicy {
         ERROR_CODE_IN_USE -> ERROR_CODE_IN_USE
         ERROR_PASSWORD_REQUIRED -> ERROR_PASSWORD_REQUIRED
         ERROR_PASSWORD_INVALID -> ERROR_PASSWORD_INVALID
+        ERROR_BAD_TOKEN -> ERROR_BAD_TOKEN
+        ERROR_DEVICE_REVOKED -> ERROR_DEVICE_REVOKED
+        ERROR_DEVICE_CAP -> ERROR_DEVICE_CAP
         else -> null
     }
 
@@ -69,9 +72,37 @@ object PairingHandshakePolicy {
     fun isPasswordGate(error: String?): Boolean =
         error == ERROR_PASSWORD_REQUIRED || error == ERROR_PASSWORD_INVALID
 
-    /** Nur echte Auth-Fehlversuche zählen: kein code-in-use, kein Passwort-Tor. */
+    /**
+     * W31-R5 (D2-F1-Rand): bad-token = der Kopplungs-Handshake kam am Relay
+     * mit einem TOTEN Code an (403 + Maschinen-Code) — das ist ein ECHTER
+     * Auth-Fehlversuch (Gegenstück zum hergebrachten 401/403-Pfad am Handy).
+     */
+    fun isBadToken(error: String?): Boolean = error == ERROR_BAD_TOKEN
+
+    /**
+     * W31-R5: Verwaltungs-Kick — das Server-Management hat das Gerät
+     * entfernt (H-1, Live-Revoke). Kein Auth-Ausrutscher des Users.
+     */
+    fun isDeviceRevoked(error: String?): Boolean = error == ERROR_DEVICE_REVOKED
+
+    /** W31-R5: Verwaltungs-Kick — Geräte-Limit (Race-Slot-Cap). */
+    fun isDeviceCap(error: String?): Boolean = error == ERROR_DEVICE_CAP
+
+    /**
+     * Verwaltungs-Ablehnung (device-revoked / device-cap): NIE Auth-Streak
+     * und Versuche STOPPEN — Neukopplung/Limit-Räumung ist die Handlung,
+     * kein Warten. W17.1-Regeln bleiben: code-in-use + Passwort-Tor zählen
+     * ebensowenig (code-in-use = Code war KORREKT; Passwort = Prompt-Pfad).
+     */
+    fun isManagementRejection(error: String?): Boolean =
+        error == ERROR_DEVICE_REVOKED || error == ERROR_DEVICE_CAP
+
+    /**
+     * Nur echte Auth-Fehlversuche zählen: kein code-in-use, kein Passwort-Tor,
+     * keine Verwaltungs-Ablehnung (W31-R5). bad-token ZÄHLT (echter Auth-Fail).
+     */
     fun shouldBumpAuthStreak(error: String?): Boolean =
-        error == null || (!isCodeInUse(error) && !isPasswordGate(error))
+        error == null || (!isCodeInUse(error) && !isPasswordGate(error) && !isManagementRejection(error))
 
     /** Race-Slot-Antwort des Relays (WS-Close-Code) = code-in-use-Semantik. */
     fun closeCodeMeansCodeInUse(closeCode: Int): Boolean = closeCode == CLOSE_CODE_IN_USE

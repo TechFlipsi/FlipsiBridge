@@ -604,6 +604,9 @@
     <string name="chat_delete_text">Alle Nachrichten dieses Chats werden gelöscht — das lässt sich nicht wiederherstellen. Die verschlüsselte Sitzung (E2E-Schlüssel) bleibt erhalten.</string>
     <string name="chat_delete_confirm">Löschen</string>
     <string name="snack_code_in_use">Dieser Code ist bereits mit einem Gerät verbunden — am verbundenen Gerät trennen, um hier zu koppeln.</string>
+    <string name="snack_handshake_bad_token">Kopplungscode abgelehnt — der Code passt nicht zum Relay; in der App neu koppeln.</string>
+    <string name="snack_handshake_device_revoked">Gerät wurde entfernt — am Server neu koppeln, um hier wieder zu verbinden.</string>
+    <string name="snack_handshake_device_cap">Geräte-Limit erreicht — am Server ein Gerät entfernen, um hier zu koppeln.</string>
     <string name="pw_card_title">Kopplungspasswort</string>
     <string name="pw_card_hint">Extra-Passwort für neue Kopplungen an diesem Server. Wird nur als Hash (PBKDF2 mit Salz) gespeichert — niemals im Klartext.</string>
     <string name="pw_status_on">Passwortschutz aktiv</string>

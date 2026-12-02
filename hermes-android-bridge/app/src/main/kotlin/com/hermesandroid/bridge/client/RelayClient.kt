@@ -136,6 +136,17 @@ object RelayClient {
     private const val PASSWORD_GATE_MESSAGE =
         "Kopplungspasswort nötig — Passwort in der Brücke eingeben (Einstellungen › Server)."
 
+    // ── W31-R5 (D2-F1-Rand): ehrliche Töne der neuen Vertrags-Kürzel ─────────
+    // bad-token = echter Auth-Fail (toter Code am Handshake, Streak-Zähler);
+    // device-revoked / device-cap = Verwaltungs-Ablehnung (Versuche stoppen,
+    // NIE Streak-Bump). Snack-Parität der UI ×3 Locales unter snack_handshake_*.
+    private const val BAD_TOKEN_DENIED_MESSAGE =
+        "Kopplungscode abgelehnt — der Code passt nicht zum Relay; in der App neu koppeln."
+    private const val DEVICE_REVOKED_MESSAGE =
+        "Gerät wurde entfernt — am Server neu koppeln, um hier wieder zu verbinden."
+    private const val DEVICE_CAP_MESSAGE =
+        "Geräte-Limit erreicht — am Server ein Gerät entfernen, um hier zu koppeln."
+
     // ── PH-FIX-CHAT-A (F4): Chat-Benachrichtigungen ──────────────────────
     // Eigener HIGH-Importance-Kanal — die FGS-Dauernotification
     // (BridgeConnectionService) ist IMPORTANCE_LOW + setOngoing und darf
@@ -1990,6 +2001,37 @@ object RelayClient {
                 // v0.12.0 QA-Fix (SK-02/CHEF-02): Service-QUELLE drosseln —
                 // sonst bleibt der A11y-Service bis Reboot auf VOLLEM Set.
                 BridgeAccessibilityService.instance?.applyEventThrottle(false)
+                // ── W31-R5: Verwaltungs-Kicks am Race-Slot (4404/4405) ──
+                // Der 4403-Ton ist oben bedient (Alt-Verband unverändert). Die
+                // W30-W12-Familie trägt ihre Kurzel als Close-Code (Quelle
+                // _device_gate_close_tone); ein Kick ist KEINE Netz-Ecke:
+                // NIE Streak-Bump, Versuche STOPPEN — Neukopplung/Limit-Räumung
+                // ist die Handlung. Unbekannte Codes bleiben Netz-Ecke.
+                when (PairingHandshakePolicy.closeCodeTone(code)) {
+                    PairingHandshakePolicy.ERROR_DEVICE_REVOKED -> {
+                        Log.w(TAG, "Handshake-Kurzel device-revoked (close-kick) — Versuche gestoppt ([L4], keine Code-Werte)")
+                        shouldReconnect = false
+                        clearRetryCountdown()
+                        generation++
+                        sessionStartedNs = 0L
+                        this@RelayClient.webSocket?.cancel()
+                        this@RelayClient.webSocket = null
+                        notifyStatus(false, DEVICE_REVOKED_MESSAGE, Phase.FAILED)
+                        return
+                    }
+                    PairingHandshakePolicy.ERROR_DEVICE_CAP -> {
+                        Log.w(TAG, "Handshake-Kurzel device-cap (close-kick) — Versuche gestoppt ([L4], keine Code-Werte)")
+                        shouldReconnect = false
+                        clearRetryCountdown()
+                        generation++
+                        sessionStartedNs = 0L
+                        this@RelayClient.webSocket?.cancel()
+                        this@RelayClient.webSocket = null
+                        notifyStatus(false, DEVICE_CAP_MESSAGE, Phase.FAILED)
+                        return
+                    }
+                    else -> {}
+                }
                 notifyStatus(false, "Getrennt (code=$code)", Phase.IDLE)
                 scheduleReconnect()
             }
@@ -2101,6 +2143,62 @@ object RelayClient {
                     this@RelayClient.webSocket?.cancel()
                     this@RelayClient.webSocket = null
                     notifyStatus(false, PASSWORD_GATE_MESSAGE, Phase.FAILED)
+                    return
+                }
+
+                // ── W31-R5 (D2-F1-Rand): die neuen Vertrags-Kürzel ehrlich ──
+                // bad-token (403 am Kopplungs-Handshake, toter Code) ist ein
+                // ECHTER Auth-Fehlversuch — Streak bumpen (Gegenstück zum
+                // hergebrachten 401/403-Pfad darunter), Backoff-Kette fährt,
+                // ehrliche UI-Zeile statt generischem Netz-Rauschen.
+                if (PairingHandshakePolicy.isBadToken(handshakeError)) {
+                    val streak = bumpAuthFailureStreak()
+                    // [L4]: nur die Kurzel, nie der Code selbst.
+                    Log.w(TAG, "Handshake-Kurzel bad-token — Auth-Fehlversuch $streak/$MAX_AUTH_FAILURES")
+                    if (streak >= MAX_AUTH_FAILURES) {
+                        // Versuche stoppen (Relay blockt 5 Fehlversuche für
+                        // 300 s — Endlos-Retry lockt die eigene IP).
+                        setAuthBroken(true)
+                        shouldReconnect = false
+                        clearRetryCountdown()
+                        generation++
+                        sessionStartedNs = 0L
+                        this@RelayClient.webSocket?.cancel()
+                        this@RelayClient.webSocket = null
+                        notifyStatus(false, BAD_TOKEN_DENIED_MESSAGE, Phase.PAIRING_BROKEN)
+                    } else {
+                        notifyStatus(false, BAD_TOKEN_DENIED_MESSAGE, Phase.FAILED)
+                        // Backoff-Kette fährt — die Serie darf kurz laufen.
+                        scheduleReconnect()
+                    }
+                    return
+                }
+
+                // ── W31-R5: Verwaltungs-Ablehnungen (Header-Kanal) ──
+                // device-revoked / device-cap = das Server-Management hat
+                // entschieden — NIE Streak-Bump (kein Auth-Ausrutscher), Versuche
+                // STOPPEN (Neukopplung/Limit-Räumung ist die Handlung, kein
+                // Warten; W23 Lane U5-Muster wie beim Passwort-Tor).
+                if (PairingHandshakePolicy.isDeviceRevoked(handshakeError)) {
+                    Log.w(TAG, "Handshake-Kurzel device-revoked — Verwaltungs-Ablehnung, Versuche gestoppt ([L4], keine Code-Werte)")
+                    shouldReconnect = false
+                    clearRetryCountdown()
+                    generation++
+                    sessionStartedNs = 0L
+                    this@RelayClient.webSocket?.cancel()
+                    this@RelayClient.webSocket = null
+                    notifyStatus(false, DEVICE_REVOKED_MESSAGE, Phase.FAILED)
+                    return
+                }
+                if (PairingHandshakePolicy.isDeviceCap(handshakeError)) {
+                    Log.w(TAG, "Handshake-Kurzel device-cap — Verwaltungs-Ablehnung, Versuche gestoppt ([L4], keine Code-Werte)")
+                    shouldReconnect = false
+                    clearRetryCountdown()
+                    generation++
+                    sessionStartedNs = 0L
+                    this@RelayClient.webSocket?.cancel()
+                    this@RelayClient.webSocket = null
+                    notifyStatus(false, DEVICE_CAP_MESSAGE, Phase.FAILED)
                     return
                 }
 

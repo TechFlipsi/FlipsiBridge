@@ -29,6 +29,20 @@ class PairingHandshakePolicyTest {
             PairingHandshakePolicy.ERROR_PASSWORD_INVALID,
             PairingHandshakePolicy.handshakeError("password-invalid"),
         )
+        // W31-R5: die drei neuen Vertrags-Kürzel laufen JETZT durch den
+        // Handy-Header-Peer (vorher null → generischer Netz-Fehler).
+        assertEquals(
+            PairingHandshakePolicy.ERROR_BAD_TOKEN,
+            PairingHandshakePolicy.handshakeError("bad-token"),
+        )
+        assertEquals(
+            PairingHandshakePolicy.ERROR_DEVICE_REVOKED,
+            PairingHandshakePolicy.handshakeError("device-revoked"),
+        )
+        assertEquals(
+            PairingHandshakePolicy.ERROR_DEVICE_CAP,
+            PairingHandshakePolicy.handshakeError("device-cap"),
+        )
         // Müll/Leer: KEIN Signal (kein falscher Prompt, kein falscher Snack).
         assertEquals(null, PairingHandshakePolicy.handshakeError(null))
         assertEquals(null, PairingHandshakePolicy.handshakeError(""))
@@ -97,11 +111,60 @@ class PairingHandshakePolicyTest {
         assertEquals("device-revoked", PairingHandshakePolicy.ERROR_DEVICE_REVOKED)
         assertEquals("bad-token", PairingHandshakePolicy.ERROR_BAD_TOKEN)
         assertEquals("device-cap", PairingHandshakePolicy.ERROR_DEVICE_CAP)
-        // Bewusst NICHT im Handy-Header-Peer (handshakeError) — der stählt die
-        // Auth-Streak-Klassifikation des Handys und ist ein W31-Kandidat
-        // (Jäger-Delta D2-F1-Rand); nur Konstanten existieren hier.
-        assertNull(PairingHandshakePolicy.handshakeError("device-revoked"))
-        assertNull(PairingHandshakePolicy.handshakeError("bad-token"))
+        // W31-R5: der Handy-Header-Peer (handshakeError) trägt JEDES Kürzel
+        // ehrlich durch — der W31-Kandidat (D2-F1-Rand) ist abgelöst; Müll
+        // bleibt trotzdem Müll (exakt-Vergleich, kein Trim, kein Lowercase).
+        assertEquals(
+            PairingHandshakePolicy.ERROR_DEVICE_REVOKED,
+            PairingHandshakePolicy.handshakeError("device-revoked"),
+        )
+        assertEquals(
+            PairingHandshakePolicy.ERROR_BAD_TOKEN,
+            PairingHandshakePolicy.handshakeError("bad-token"),
+        )
+        assertEquals(
+            PairingHandshakePolicy.ERROR_DEVICE_CAP,
+            PairingHandshakePolicy.handshakeError("device-cap"),
+        )
+    }
+
+    @Test
+    fun `w31-r5 klassifikation — bad-token zählt, verwaltung zählt nie, alt-verbände halten`() {
+        // Helper-Klassifikation je Kürzel ehrlich:
+        assertTrue(PairingHandshakePolicy.isBadToken(PairingHandshakePolicy.ERROR_BAD_TOKEN))
+        assertFalse(PairingHandshakePolicy.isBadToken(PairingHandshakePolicy.ERROR_CODE_IN_USE))
+        assertFalse(PairingHandshakePolicy.isBadToken(PairingHandshakePolicy.ERROR_DEVICE_REVOKED))
+        assertFalse(PairingHandshakePolicy.isBadToken(PairingHandshakePolicy.ERROR_DEVICE_CAP))
+        assertFalse(PairingHandshakePolicy.isBadToken(null))
+        assertTrue(PairingHandshakePolicy.isDeviceRevoked(PairingHandshakePolicy.ERROR_DEVICE_REVOKED))
+        assertFalse(PairingHandshakePolicy.isDeviceRevoked(PairingHandshakePolicy.ERROR_BAD_TOKEN))
+        assertTrue(PairingHandshakePolicy.isDeviceCap(PairingHandshakePolicy.ERROR_DEVICE_CAP))
+        assertFalse(PairingHandshakePolicy.isDeviceCap(PairingHandshakePolicy.ERROR_DEVICE_REVOKED))
+        // Streak-Entscheid: bad-token = ECHTER Auth-Fehlversuch → zählt.
+        assertTrue(
+            PairingHandshakePolicy.shouldBumpAuthStreak(PairingHandshakePolicy.ERROR_BAD_TOKEN),
+        )
+        // Verwaltungs-Ablehnung zählt NIE (W31-R5-Kern — der Streak-Filter
+        // trägt die Verwaltungs-Familie zusätzlich zu code-in-use/Passwort).
+        assertFalse(
+            PairingHandshakePolicy.shouldBumpAuthStreak(PairingHandshakePolicy.ERROR_DEVICE_REVOKED),
+        )
+        assertFalse(
+            PairingHandshakePolicy.shouldBumpAuthStreak(PairingHandshakePolicy.ERROR_DEVICE_CAP),
+        )
+        // W17.1-Regeln unverändert: code-in-use + Passwort-Tor zählen NIE.
+        assertFalse(PairingHandshakePolicy.shouldBumpAuthStreak(PairingHandshakePolicy.ERROR_CODE_IN_USE))
+        assertFalse(PairingHandshakePolicy.shouldBumpAuthStreak(PairingHandshakePolicy.ERROR_PASSWORD_REQUIRED))
+        assertFalse(PairingHandshakePolicy.shouldBumpAuthStreak(PairingHandshakePolicy.ERROR_PASSWORD_INVALID))
+        // Fehlender Code bleibt im hergebrachten Auth-Pfad (Netz-Ecke).
+        assertTrue(PairingHandshakePolicy.shouldBumpAuthStreak(null))
+        // Verwaltungs-Ablehnung ist genau die revoked/cap-Familie:
+        assertTrue(PairingHandshakePolicy.isManagementRejection(PairingHandshakePolicy.ERROR_DEVICE_REVOKED))
+        assertTrue(PairingHandshakePolicy.isManagementRejection(PairingHandshakePolicy.ERROR_DEVICE_CAP))
+        assertFalse(PairingHandshakePolicy.isManagementRejection(PairingHandshakePolicy.ERROR_BAD_TOKEN))
+        assertFalse(PairingHandshakePolicy.isManagementRejection(PairingHandshakePolicy.ERROR_CODE_IN_USE))
+        assertFalse(PairingHandshakePolicy.isManagementRejection(PairingHandshakePolicy.ERROR_PASSWORD_REQUIRED))
+        assertFalse(PairingHandshakePolicy.isManagementRejection(null))
     }
 
     @Test

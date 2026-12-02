@@ -226,6 +226,40 @@ class WearRelaySequenceTest {
     }
 
     @Test
+    fun `tor-ton bad-token am 403-kanal — ehrliche denied-zeile und backoff-welle (w31-r5)`() {
+        // W31-R5 (D2-F1-Rand): bad-token (403, toter Code am Kopplungs-
+        // Handshake) ist ECHTER Auth-Fail am Handy und reist als Kurzel je
+        // Maschinen-Code — die Uhren-Maschine trägt ihn unverändert ehrlich
+        // zum Host (Tor-Ton → OFFLINE-Wahrheit, Backoff-Welle fährt, Retry).
+        wire.incoming.put(relayState(agentId).toString())
+        wire.postResults.put(200)
+        startClient(listOf(
+            WearRelayConnectOutcome.Denied(403, "bad-token"),
+            WearRelayConnectOutcome.Established,
+        ))
+
+        assertTrue(
+            "erstes connect abgewiesen",
+            awaitTrue { host.denied.isNotEmpty() },
+        )
+        assertEquals("bad-token", host.denied.first())
+        assertTrue(
+            "offlinewahrheit nach deny",
+            awaitTrue { host.phases.contains(WearRelayPhase.OFFLINE) },
+        )
+        assertTrue(
+            "zweites connect nach backoff-welle",
+            awaitTrue { wire.connectRequests.size >= 2 },
+        )
+        // Exakt dieselbe Backoff-Pause wie beim code-in-use-Tor-Ton — die
+        // Kurzel wechselt die UI-ehrlichkeit, nicht die Maschinen-Pause.
+        assertTrue(
+            "backoff-300 geparkt (scheiben-summe, war: ${sleeps.toList()})",
+            sleeps.sum() == WearRelayBackoff.BASE_MS,
+        )
+    }
+
+    @Test
     fun `netz-ecke bleibt ehrlich offline ohne tor-ton`() {
         wire.postResults.put(200)
         startClient(listOf(
