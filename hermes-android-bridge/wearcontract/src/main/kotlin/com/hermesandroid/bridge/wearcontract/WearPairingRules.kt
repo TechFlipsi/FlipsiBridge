@@ -164,7 +164,23 @@ object WearPairingRules {
         private val sentSteps = HashSet<String>()
         private var keyPresentSent = false
 
+        /**
+         * W30-W14 (Jäger-Delta D1-F1): die Caps-Welt wird seit f8ac8c8 von
+         * MEHREREN Fäden berührt — der Relay-Loop ruft endWave (nach
+         * session_active) und die notify*-Töne, der gms-Bein-Faden mutiert
+         * beginWave/may/mark via onPairConfig/onMode/beginConnectWave. Ohne
+         * Verband: plain Boolean/HashSet (Sichtbarkeits-Falle + Concurrent-
+         * HashSet-Verluste → [L5]-Cap-Bruch, doppelte Guide-Zeilen). ALLE
+         * Zugriffe hängen jetzt an EINEM Monitor — beginWave/endWave vom
+         * Relay-Faden sind dem Handy-Bein sofort sichtbar und umgekehrt.
+         * Rest (bewusst unverändert): das may→mark-Zwei-Zug-Muster der Engine
+         * bleibt je SCHRITT an EINEN Faden gebunden (je Step sendet genau ein
+         * Faden) — der Monitor sichert Sichtbarkeit/Integrität, keine
+         * Same-Step-Kollision im heutigen Aufruf-Verband.
+         */
+
         /** Neue Welle: alle Zähler leeren (Re-Provision/Neustart des Guides). */
+        @Synchronized
         fun beginWave() {
             active = true
             sentSteps.clear()
@@ -172,27 +188,32 @@ object WearPairingRules {
         }
 
         /** Welle zu Ende — ausserhalb davon sendet die Uhr keinen Paar-Frame. */
+        @Synchronized
         fun endWave() {
             active = false
             sentSteps.clear()
             keyPresentSent = false
         }
 
-        val waveActive: Boolean get() = active
+        val waveActive: Boolean @Synchronized get() = active
 
         /** true = dieser PairEvent-Step darf JETZT gesendet werden (1 je Welle). */
+        @Synchronized
         fun maySendStep(step: String): Boolean =
             active && isValidStep(step) && step !in sentSteps
 
         /** Nach der Sendung buchen (macht den Cap wirksam). */
+        @Synchronized
         fun markStepSent(step: String) {
             sentSteps.add(step)
         }
 
         /** true = W2PKeyPresent darf JETZT gesendet werden (max 1 je Welle). */
+        @Synchronized
         fun maySendKeyPresent(): Boolean = active && !keyPresentSent
 
         /** Nach der KeyPresent-Sendung buchen. */
+        @Synchronized
         fun markKeyPresentSent() {
             keyPresentSent = true
         }

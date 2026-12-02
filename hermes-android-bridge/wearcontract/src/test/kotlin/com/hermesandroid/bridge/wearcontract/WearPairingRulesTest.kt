@@ -209,4 +209,64 @@ class WearPairingRulesTest {
         }
         assertTrue(caps.maySendKeyPresent()) // KeyPresent hat EIGENES Budget
     }
+
+    @Test
+    fun `caps über fäden — hammer hält die l5-welt (D1-F1-verband)`() {
+        // Jäger-Delta D1-F1: seit f8ac8c8 mutieren ZWEI Fäden dieselbe Caps-
+        // Instanz (Relay-Loop: endWave nach session_active + notify*-Töne;
+        // gms-Bein-Faden: beginWave/may/mark via onPairConfig/onMode/Begin).
+        // Ohne Monitor: plain Boolean/HashSet — Sichtbarkeits-Falle und
+        // Concurrent-HashSet-Verluste (doppelte Guide-Zeilen, [L5]-Bruch).
+        // Der Hammer fährt beide Welten parallel; der Monitor macht die
+        // Welle-Eröffnung/-Abschluss je Paar atomar sichtbar.
+        val caps = WearPairingRules.GuideWaveCaps()
+        val errors = java.util.Collections.synchronizedList(ArrayList<Exception>())
+        val rounds = 400
+        val waves = java.util.concurrent.atomic.AtomicInteger()
+        val gate = java.util.concurrent.CountDownLatch(2)
+        val relayer = Thread {
+            gate.countDown()
+            gate.await()
+            repeat(rounds) {
+                try {
+                    caps.beginWave()
+                    caps.endWave()
+                    waves.incrementAndGet()
+                } catch (e: Exception) {
+                    errors.add(e)
+                }
+            }
+        }
+        val handset = Thread {
+            gate.countDown()
+            gate.await()
+            repeat(rounds) {
+                try {
+                    if (caps.maySendStep(WearPairingRules.STEP_CONNECT_TRY)) {
+                        caps.markStepSent(WearPairingRules.STEP_CONNECT_TRY)
+                    }
+                    if (caps.maySendKeyPresent()) caps.markKeyPresentSent()
+                } catch (e: Exception) {
+                    errors.add(e)
+                }
+            }
+        }
+        relayer.start()
+        handset.start()
+        relayer.join(20_000)
+        handset.join(20_000)
+        assertTrue(
+            "keine exception im hammer (${errors.joinToString { it.javaClass.simpleName }})",
+            errors.isEmpty(),
+        )
+        assertEquals("JEDE Welle wurde ehrlich eröffnet und beendet", rounds, waves.get())
+        // Endstand: letzter Act war endWave — Welle zu, nichts zustellbar:
+        assertFalse(caps.waveActive)
+        assertFalse(caps.maySendStep(WearPairingRules.STEP_CONNECT_TRY))
+        assertFalse(caps.maySendKeyPresent())
+        // Frische Welle startet OHNE Alt-Buchungen (keine HashSet-Verluste):
+        caps.beginWave()
+        assertTrue(caps.maySendStep(WearPairingRules.STEP_CONNECT_TRY))
+        assertTrue(caps.maySendKeyPresent())
+    }
 }
