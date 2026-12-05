@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import com.hermesandroid.bridge.client.CallAudioRules
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -20,10 +21,10 @@ import kotlinx.coroutines.flow.StateFlow
  * ein Routing-Fehler darf den Anruf NIE abbrechen):
  * - API 31+: MODE_IN_COMMUNICATION + setCommunicationDevice (Auto-Bluetooth/
  *   Headset/USB als Gesprächsgerät).
- * - API < 31 (minSdk 26): MODE_IN_COMMUNICATION + startBluetoothSco (nur beim
- *   SCO-Freisprechen; Kabel-/USB-Bein braucht das SCO-Fenster nicht).
- * - [release] (Anruf-Ende/Tab-Verlassen): clearCommunicationDevice (API 31+),
- *   stopBluetoothSco (API<31) und MODE_NORMAL — über [CallAudioRules.
+ * - API < 31 (minSdk 26): KEIN Wechsel — dort gibt es keine Auswahlliste für
+ *   Gesprächsgeräte; die Medien-Route bleibt (bewusst kein Ohrhörer-Wechsel).
+ * - [release] (Anruf-Ende/Tab-Verlassen): clearCommunicationDevice (API 31+)
+ *   und MODE_NORMAL — über [CallAudioRules.
  *   resetPlan] mit dem TATSÄCHLICH angesetzten Wechsel (ohne angesetzten
  *   Wechsel räumt die Route bewusst nichts, kein Modus-Fingern in fremde
  *   Media-Apps).
@@ -67,11 +68,12 @@ object CallAudioRoute {
         val device = candidates.first { it.type == decision.deviceType }
         val switched = runCatching {
             am.mode = AudioManager.MODE_IN_COMMUNICATION
+            // Geräteliste gibt es erst ab API 31 (siehe candidates-Gate) — der
+            // Wechsel läuft daher NUR dort (Versions-Prüfung bleibt für Lint).
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 am.setCommunicationDevice(device)
             } else {
-                if (decision.scoRequested) runCatching { am.startBluetoothSco() }
-                true  // Kabel-/USB-Bein: MODE_IN_COMMUNICATION genügt
+                false
             }
         }.getOrDefault(false)
         if (!switched) {
@@ -97,8 +99,6 @@ object CallAudioRoute {
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 am.clearCommunicationDevice()
-            } else {
-                runCatching { am.stopBluetoothSco() }
             }
             am.mode = AudioManager.MODE_NORMAL
         }

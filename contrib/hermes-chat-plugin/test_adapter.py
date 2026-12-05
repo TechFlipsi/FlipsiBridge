@@ -4065,6 +4065,36 @@ async def test_p3_call_user_spoken_false_string_no_hit(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_p3_call_user_agent_end_wakes_answer_waiter(tmp_path) -> None:
+    """Agentenseitiges Auflegen (call_end) WÄHREND der expect_answer-Wartezeit:
+    der Wartende wacht sofort auf (Ergebnis 'ended', kein 'answer') — statt das
+    volle Antwort-Fenster abzuwarten und 'accepted' zu melden."""
+    a, ws = _make_crypto_adapter(tmp_path, {"FLIPSI_CALL_RING_TIMEOUT": "10"})
+    old_wait = adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S
+    adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = 5
+    try:
+        await a.connect()
+        peer = await _establish_session(a, ws, session_id="p3-agent-end-sess")
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        task = asyncio.create_task(a.call_user(
+            "Frage", say=None, expect_answer=True))
+        cid = await _p3_accept_call(a, ws, peer)
+        await asyncio.sleep(0.05)
+        end_res = await a.call_end(call_id=cid)
+        assert end_res.get("ok") is True, "call_end muss den offenen Anruf beenden"
+        result = await asyncio.wait_for(task, timeout=3)
+        assert result["status"] == "ended" and "answer" not in result, \
+            "agentenseitiges Auflegen weckt den Wartenden mit 'ended'"
+        assert a._calls[cid]["answer_fut"] is None
+    finally:
+        adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = old_wait
+
+
+@pytest.mark.asyncio
 async def test_p3_call_user_wrong_call_id_normal_runthrough(tmp_path) -> None:
     """'spoken'-Nachricht mit FREMDER call_id: kein Treffer (kein Aufklären
     auf einen fremden Ring) — normaler Durchlauf, Waiter bleibt unberührt."""

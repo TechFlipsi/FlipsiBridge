@@ -2628,8 +2628,10 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             # Frame-/body-Ebene (Legacy-App-Bauten senden sie nicht → None).
             _pcid = str((body or {}).get("call_id") or
                         envelope.get("call_id") or "").strip()
-            _pspoken = (bool((body or {}).get("spoken")) or
-                        bool(envelope.get("spoken")))
+            _pspoken = (str((body or {}).get("spoken") or "").strip().lower()
+                        in ("1", "true", "yes")
+                        or str(envelope.get("spoken") or "").strip().lower()
+                        in ("1", "true", "yes"))
             if _pcid or _pspoken:
                 call_meta = {"call_id": _pcid, "spoken": _pspoken}
         # PH2-T11: Empfangszeit für elapsed_ms notieren (begrenzt, FIFO-Cap).
@@ -5959,6 +5961,15 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         fallback_sent = False
         tts_chunks = 0
         if status == "accepted":
+            # Jäger-Fix: Antwort-Warteschlange VOR der Durchsage registrieren —
+            # Sprache, die bereits während des Chunk-Versands eintrifft, findet
+            # sonst keinen Wartenden (Doppel-Durchlauf-Fenster).
+            a_fut = loop.create_future() if expect_answer else None
+            if a_fut is not None:
+                with self._calls_lock:
+                    entry0 = self._calls.get(call_id)
+                    if entry0 is not None and entry0.get("state") == "accepted":
+                        entry0["answer_fut"] = a_fut
             for chunk in self._call_split_chunks(say or ""):
                 seq = self._call_reserve_tts_seq(call_id)
                 if seq is None:
@@ -5987,12 +5998,12 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             # sonst ist der Anruf zu und der Chunk-Marker-Verband (say=None-
             # Semantik) stirbt vor der Antwort des Agenten.
             if expect_answer and status == "accepted":
-                a_fut = loop.create_future()
                 waiting = False
                 with self._calls_lock:
                     entry = self._calls.get(call_id)
-                    if entry is not None and entry.get("state") == "accepted":
-                        entry["answer_fut"] = a_fut
+                    # die VOR der Durchsage registrierte Warteschlange — eine
+                    # bereits eingetroffene Antwort ist dann schon aufgelöst.
+                    if entry is not None and entry.get("answer_fut") is a_fut:
                         waiting = True
                 if waiting:
                     logger.info(
@@ -6077,11 +6088,17 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             target["state"] = "ended"
             fut = target.get("fut")
             target["fut"] = None
+            a_fut = target.get("answer_fut")
+            target["answer_fut"] = None
             bound = target.get("bound_session")
             wire_chat_id = target.get("wire_chat_id") or ""
         if fut is not None and not fut.done():
             # Ring-Phase: der wartende call_user wacht mit 'ended' auf.
             fut.set_result("ended")
+        if a_fut is not None and not a_fut.done():
+            # expect_answer-Wartezeit: der agentenseitige Aufleger weckt den
+            # Wartenden (Ergebnis "ended" statt vollem Wartefenster).
+            a_fut.set_result(None)
         clear = {"call_id": target_call_id}
         if bound is not None and getattr(bound, "chat_id", None):
             frames = [bound.encrypt_frame(CALL_END_FRAME, bound.chat_id,
