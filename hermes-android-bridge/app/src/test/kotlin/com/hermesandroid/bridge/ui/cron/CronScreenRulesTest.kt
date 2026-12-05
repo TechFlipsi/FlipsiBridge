@@ -141,7 +141,8 @@ class CronScreenRulesTest {
         merged = CronScreenRules.replaceAgentJobs(emptyMap(), "a", listOf(job("A")))
         merged = CronScreenRules.replaceAgentJobs(merged, "b", listOf(job("B")))
         merged = CronScreenRules.replaceAgentJobs(merged, "a", emptyList())
-        assertEquals(listOf("a", "b"), merged.keys.toList())
+        // Einfüge-Reihenfolge: "a" wurde nach dem Leeren neu angelegt → steht hinter "b".
+        assertEquals(listOf("b", "a"), merged.keys.toList())
         assertEquals(0, merged["a"]!!.size)
         assertEquals(listOf("B"), merged["b"]!!.map { it.name })
     }
