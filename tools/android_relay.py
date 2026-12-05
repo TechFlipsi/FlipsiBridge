@@ -7169,6 +7169,11 @@ async def _handle_agent_cron_status_enc(state: _RelayState, agent_id: str,
     # agent.status.enc-Rebuild (Kotlin-AAD 'fb-v1|session_id|chat_id|agent_id').
     frame["chat_id"] = data.get("chat_id") or ""
     delivered = await _deliver_to_phone(state, frame)
+    # W32: Erfolgsmeldung der Cron-Zustellung als INFO (vorher war der
+    # Erfolgsfall still — die Leerstand-Diagnose "keine Cronjobs in der
+    # App" konnte den Bruch nicht orten).
+    logger.info("Agent %s: cron.status.enc zugestellt=%s",
+                agent_id, bool(delivered))
     if not delivered:
         logger.debug("Agent %s: cron.status.enc keine Live-Zustellung (Phone offline)",
                      agent_id)
@@ -7219,6 +7224,11 @@ async def _handle_agent_cron_status(state: _RelayState, agent_id: str,
     if data.get("jobs_truncated") is True:
         frame["jobs_truncated"] = True
     delivered = await _deliver_to_phone(state, frame)
+    # W32: Erfolgsmeldung der Cron-Zustellung als INFO (Jobs-Zahl im
+    # Klartext-Zweig sichtbar, im enc-Zweig bleibt die Liste opaque).
+    logger.info("Agent %s: cron.status zugestellt=%s jobs=%s",
+                agent_id, bool(delivered),
+                len(jobs) if isinstance(jobs, list) else "?")
     if not delivered:
         logger.debug("Agent %s: cron.status keine Live-Zustellung (Phone offline)",
                      agent_id)
