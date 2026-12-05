@@ -93,6 +93,14 @@ object ChatSpeechSpeaker {
     /** App-privater Cache je msgId (W16 B2: Agenten-Antwort als Audio-Datei). */
     private const val SYNTH_DIR = "voice_tts"
 
+    /**
+     * W25 ANRUF-TONROUTE: spiegelt das zuletzt an der Engine angesetzte
+     * Audio-Usage (true = USAGE_VOICE_COMMUNICATION im ge-routeten Anruf,
+     * false = USAGE_MEDIA) — kein Read am Engine-Zustand nötig.
+     */
+    @Volatile
+    private var engineInCallUsage = false
+
     /** Callbacks der laufenden/erwarteten Synthesen je msgId + Ziel-Dateien. */
     private val synthCallbacks = HashMap<Long, MutableList<(String?) -> Unit>>()
     private val synthTargets = HashMap<Long, File>()
@@ -201,8 +209,18 @@ object ChatSpeechSpeaker {
      * Failed-Engine werden ehrlich STILL verworfen — der Grund steht im
      * ChatModelSheet (state-Flow), nicht als Toast-Geplapper.
      * [messageId] = Bubble-ID → Speaking-Chip-Bindung über [speakingIds].
+     *
+     * W25 ANRUF-TONROUTE: [speakInCall] = true (NUR im ge-routeten Anruf,
+     * CallAudioRoute.isRouted) spielt den Chunk mit USAGE_VOICE_COMMUNICATION
+     * + CONTENT_TYPE_SPEECH ab (Gesprächsgerät, Auto-Bluetooth); Default =
+     * bisheriges Verhalten (USAGE_MEDIA, kein Attribute-Wechsel).
      */
-    fun enqueue(context: Context, messageId: Long, text: String) {
+    fun enqueue(
+        context: Context,
+        messageId: Long,
+        text: String,
+        speakInCall: Boolean = false,
+    ) {
         if (text.isBlank()) return
         ensure(context)
         val engine = tts ?: return
@@ -213,9 +231,46 @@ object ChatSpeechSpeaker {
         // Reihenfolge bewusst: erst Engine prüfen, dann sprechen — ein
         // enqueue während Initializing verwirft der Engine intern sauber
         // (speak vor OnInit liefert ERROR an den Listener → Chip nie falsch).
+        if (speakInCall) applyInCallUsage(engine)  // W25: fail-soft
         runCatching {
             engine.speak(text, TextToSpeech.QUEUE_ADD, null, messageId.toString())
         }
+    }
+
+    /**
+     * W25: die laufende/nächste Ausgabe über die Gesprächs-Route spielen
+     * (USAGE_VOICE_COMMUNICATION + CONTENT_TYPE_SPEECH) — NUR nach einem
+     * ANGESETZTEN Route-Wechsel (CallAudioRoute.isRouted). Fail-soft:
+     * misslingt der Attribute-Wechsel, spricht die Engine eben in der
+     * bisherigen Route weiter (die Anruf-Behandlung stirbt nie daran).
+     */
+    private fun applyInCallUsage(engine: TextToSpeech) {
+        if (engineInCallUsage) return
+        val applied = runCatching {
+            engine.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+        }.isSuccess
+        if (applied) engineInCallUsage = true
+    }
+
+    /** W25: Engine-Usage auf die Medien-Route zurück (Anruf-Ende, fail-soft). */
+    fun restoreMediaUsage() {
+        if (!engineInCallUsage) return
+        val engine = tts
+        val applied = engine != null && runCatching {
+            engine
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+        }.isSuccess
+        if (applied) engineInCallUsage = false
     }
 
     /**
@@ -311,6 +366,7 @@ object ChatSpeechSpeaker {
             tts = null
             stateFlow.value = ChatSpeechState.Idle
             speakingFlow.value = emptySet()
+            engineInCallUsage = false  // W25: Neustart = frische Medien-Route
         }
         // W16 B2: wartende Synthese-Callbacks ehrlich beenden (kein Hängen).
         val pending: List<Pair<Long, List<(String?) -> Unit>>> = synchronized(synthLock) {

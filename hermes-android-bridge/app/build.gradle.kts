@@ -46,8 +46,10 @@ android {
         // Chat-Restore-Gatter-Fix; Wizard-Tablet-Cap).
         // W31: 62 → 63 (github-Zähler) + versionName 0.19.1 (Qualitätswelle: Uhr-Sendeweg,
         // Spool-Zustellung, Faden-Sicherheit, Kopplungs-Fehlerklassen).
-        versionCode = 63
-        versionName = "0.19.1"
+        // W32: 63 → 64 (github-Zähler) + versionName 0.20.0 (Anruf-Parität:
+        // Antwort als Ergebnis, Wartezeit wählbar, Gesprächs-Tonroute; ehrliche Cron-Zustände).
+        versionCode = 64
+        versionName = "0.20.0"
     }
 
     buildFeatures {
@@ -98,7 +100,7 @@ android {
         // W30: 124 → 125 (Play-Zähler, vc 62/125, versionName 0.19.0, Wear-OS-Uhr-Edition).
         // W31: 125 → 126 (Play-Zähler, vc 63/126, versionName 0.19.1, Qualitätswelle:
         // Uhr-Sendeweg, Spool-Zustellung, Faden-Sicherheit, Kopplungs-Fehlerklassen).
-            versionCode = 126
+            versionCode = 127
             versionNameSuffix = "-play"
             targetSdk = 36
         }

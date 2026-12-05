@@ -99,6 +99,7 @@ import com.hermesandroid.bridge.ui.FlipsiColors
 import com.hermesandroid.bridge.ui.components.AgentStatusDot
 import com.hermesandroid.bridge.ui.assistant.AssistantShareBus
 import com.hermesandroid.bridge.ui.call.CallActiveStrip
+import com.hermesandroid.bridge.ui.call.CallAudioRoute
 import com.hermesandroid.bridge.ui.call.CallOutgoingOverlay
 import com.hermesandroid.bridge.ui.call.CallRingingOverlay
 import com.hermesandroid.bridge.ui.call.CallSpeechRecognizer
@@ -1692,7 +1693,18 @@ fun ChatScreen(
         liveMessagesPresent = true
         callInfoLine = null  // Partial-Overlay räumen (Turn ist raus)
         if (cs.agentId.isNotBlank()) {
-            RelayClient.sendChat(cs.agentId, clean, sentAtMs) { ok, error, _ ->
+            // W25 (Anruf-Kennung): NUR Sprach-Turns aus dem AKTIVEN Anruf
+            // tragen die optionalen Körper-Felder call_id + spoken (chat.send.enc:
+            // innere ct-Map; Klartext: JSON-Felder — alte Gegenstellen ignorieren
+            // beide). Post-Hangup-Turns (W22 A2 Fix 8) bleiben normale Chat-Texte.
+            val inActiveCall = cs.phase == CallRules.Phase.ACTIVE
+            RelayClient.sendChat(
+                cs.agentId,
+                clean,
+                sentAtMs,
+                callId = if (inActiveCall) cs.callId else null,
+                spoken = inActiveCall,
+            ) { ok, error, _ ->
                 if (!ok) {
                     callInfoLine = context.getString(R.string.call_screengrab_talk_failed) +
                         (error ?: context.getString(R.string.chat_send_failed_unknown))
@@ -1783,8 +1795,17 @@ fun ChatScreen(
             callStt.stop()
             callSttListening = false
             callHandsFree = false
+            // W25 ANRUF-TONROUTE: Route/MODE/SCO-Bein zurück (fail-soft, idempotent
+            // — ohne je angesetzten Wechsel passiert nichts) + TTS-Media-Usage.
+            CallAudioRoute.release(context)
+            ChatSpeechSpeaker.restoreMediaUsage()
         } else {
             callDurationTick = System.currentTimeMillis()
+            // W25 ANRUF-TONROUTE: Gesprächs-Route ansetzen (Telefonat-Verband
+            // — Auto-Bluetooth/Kabel/USB vor Medien-Route; ohne externes
+            // Gesprächsgerät bleibt ALLES wie heute, KEIN Ohrhörer-Wechsel).
+            // Fail-soft: ein Routing-Fehler bricht den Anruf NIE ab.
+            CallAudioRoute.apply(context)
             // W22 A1: Freihand startet AUTOMATISCH im angenommenen Anruf,
             // wenn on-device-STT verfügbar UND das Mikro erlaubt ist (§3.2-A-
             // Default des Plans); sonst bleibt es ehrlich bei Push-to-Talk —
@@ -1827,6 +1848,10 @@ fun ChatScreen(
         onDispose {
             callStt.stop()
             callSttListening = false
+            // W25 ANRUF-TONROUTE: Tab-Wechsel mitten im Anruf — Route/MODE/
+            // SCO-Bein + TTS-Media-Usage zurück (fail-soft, idempotent).
+            CallAudioRoute.release(context)
+            ChatSpeechSpeaker.restoreMediaUsage()
         }
     }
 

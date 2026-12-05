@@ -752,6 +752,9 @@
     <string name="cron_group_unknown">Ohne Agenten-Zuordnung</string>
     <!-- W26d (F5): der Leerzustand je (leerer) Sprung-Gruppe (0 Jobs). -->
     <string name="cron_group_empty">Keine geplanten Aufgaben — dieser Agent verwaltet Cron, hat aber noch keine.</string>
+    <string name="cron_screen_no_lists">Noch keine Aufgabenlisten von den Agenten erhalten</string>
+    <string name="cron_screen_no_lists_sub">Die Aufgabenliste eines Agenten erscheint hier, sobald sie ankommt.</string>
+    <string name="cron_group_not_loaded">Liste noch nicht vom Agenten geladen.</string>
     <!-- W23-11-App (TEIL 2): Cron-Löschen je Zeile — Bestätigungs-Dialog +
          cron.remove-Rückkanal (Snack fail-soft bei not-supported/Fehl). -->
     <string name="cron_delete_a11y">Aufgabe löschen</string>

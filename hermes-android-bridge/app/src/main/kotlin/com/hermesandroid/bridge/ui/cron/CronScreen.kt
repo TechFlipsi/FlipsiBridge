@@ -324,6 +324,10 @@ fun CronScreen(
         // erzeugt je Fokus (auch je 0-Jobs-Agent) genau eine (leere)-Gruppe
         // (Kopf + Leerzustand der UI statt toter Adresse).
         pendingFocusAgentId = effectiveFocus,
+        // W30-Befund „irreführender Leerzustand“: die ehrlichen Zustände je
+        // Agent (Ziel a/b/c) — die Regeln trennen „0 Jobs erhalten“ von
+        // „Liste noch nicht geladen“, die UI zeigt nur das Ergebnis.
+        showHonestAgentStates = true,
     )
 
     // ── PRO-AGENT-Dropdowns: je Agent eigener Klappe-Zustand; EINMAL die
@@ -622,7 +626,14 @@ private fun nowMs(): Long {
     return now
 }
 
-/** Leerzustand: die Sektion bleibt ehrlich erklärend (dash_no_agents-Muster). */
+/**
+ * Leerzustand der GANZEN Sektion — W30-Befund „irreführender Anzeige“: er
+ * heißt NUR noch „gar nichts angekommen“ (GENAU dann, wenn KEINE Gruppe
+ * existiert: keine Presence-Zeile und kein verarbeiteter Stand, Ziel (c)).
+ * „Noch keine geplanten Aufgaben“ bleibt NUR der je-Agent-Stand
+ * einer verarbeiteten 0-Jobs-Liste (CronRowGroup, Ziel (a)) — die Sektion
+ * behauptet nie Jobs, die keiner gemeldet hat.
+ */
 @Composable
 private fun EmptyCronCard() {
     Card(
@@ -631,12 +642,12 @@ private fun EmptyCronCard() {
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
-                stringResource(R.string.cron_screen_empty),
+                stringResource(R.string.cron_screen_no_lists),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                stringResource(R.string.cron_screen_empty_sub),
+                stringResource(R.string.cron_screen_no_lists_sub),
                 style = MaterialTheme.typography.bodySmall,
                 color = FlipsiColors.TextSecondary,
                 modifier = Modifier.padding(top = 4.dp),
@@ -710,7 +721,11 @@ private fun AgentCronGroupCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    group.rows.size.toString(),
+                    // W30-Befund: der Zähler behauptet KEINE Zahl, bevor eine
+                    // Liste verarbeitet ist („–“ = Stand unbekannt, Ziel (b));
+                    // ab verarbeiteter Liste zählt er die Sichtzeilen je
+                    // Bestand — auch die ehrliche 0.
+                    if (group.listReceived) group.rows.size.toString() else "–",
                     style = MaterialTheme.typography.labelSmall,
                     color = FlipsiColors.TextSecondary,
                 )
@@ -719,6 +734,19 @@ private fun AgentCronGroupCard(
                     if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = FlipsiColors.TextSecondary,
+                )
+            }
+            // W30-Befund „irreführender Anzeige“ (Ziel (b)): BEVOR eine Liste
+            // verarbeitet ist, steht der ehrliche Hinweis im EINEN Band unter
+            // dem Kopf (Parität truncated — je Klappe-Stand sichtbar, kein
+            // Doppel; „Keine geplanten Aufgaben“ behauptet die UI NIE hier):
+            // keine Liste angekommen = Stand unbekannt, nie „keine Jobs“.
+            if (!group.listReceived) {
+                Text(
+                    stringResource(R.string.cron_group_not_loaded),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FlipsiColors.TextSecondary,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                 )
             }
             // W29 (SUB-F): der ehrliche Kappen-Hinweis am Gruppen-Kopf —
@@ -736,6 +764,12 @@ private fun AgentCronGroupCard(
             if (expanded) {
                 CronRowGroup(
                     rows = group.rows,
+                    // W30 (Ziel (a)): der Keine-Jobs-Text NUR je verarbeiteter
+                    // 0-Jobs-Liste; ohne verarbeitete Liste trägt das Band
+                    // oben den Hinweis — der Inhalt behauptet nichts.
+                    emptyHint =
+                        if (group.listReceived) stringResource(R.string.cron_group_empty)
+                        else null,
                     removePending = removePending,
                     togglePending = togglePending,
                     toggleAllowed = toggleAllowed,
@@ -761,6 +795,10 @@ private fun groupDisplayName(group: CronScreenRules.AgentCronGroup): String =
 @Composable
 private fun CronRowGroup(
     rows: List<DashboardRules.CronJobView>,
+    // W30 (Ziel (a)): der Keine-Jobs-Text je verarbeiteter 0-Jobs-Liste;
+    // null (keine Liste verarbeitet) = KEIN Text — der „nicht geladen“-
+    // Hinweis lebt EINMAL im Band unter dem Kopf, nie doppelt.
+    emptyHint: String?,
     removePending: Set<String>,
     togglePending: Map<String, CronPauseResumeRules.Op>,
     toggleAllowed: Boolean,
@@ -773,12 +811,16 @@ private fun CronRowGroup(
             // (leere)-Fokus-Gruppe des Sprungs (Agent MIT Cap, NULL Aufgaben)
             // spricht den Nutzer an: der Kopf steht, diese Zeile sagt, dass
             // es keine geplanten Aufgaben gibt — die Adresse ist nie tot.
-            Text(
-                stringResource(R.string.cron_group_empty),
-                style = MaterialTheme.typography.bodySmall,
-                color = FlipsiColors.TextSecondary,
-                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
-            )
+            // W30: der Text lebt NUR je verarbeiteter 0-Jobs-Liste
+            // ([emptyHint] null = Band oben trägt den Hinweis allein).
+            emptyHint?.let { hint ->
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = FlipsiColors.TextSecondary,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                )
+            }
         } else {
             rows.forEachIndexed { index, row ->
             if (index > 0) {

@@ -52,6 +52,7 @@ import com.hermesandroid.bridge.ui.cron.CronScreenRules  // W23-11-App: PRO-AGEN
 // AgentInviteRules) leben im SELBEN client-Paket — keine Import-Zeile nötig
 // (Parität CronRemoveRules).
 import com.hermesandroid.bridge.ui.chat.ChatSpeechSpeaker  // W21 ANRUF P5: Call-Modus-TTS (§3.3)
+import com.hermesandroid.bridge.ui.call.CallAudioRoute  // W25: Gesprächs-Tonroute (TTS-Usage)
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3710,10 +3711,14 @@ object RelayClient {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     runCatching {
                         ChatSpeechSpeaker.ensure(ctx)
+                        // W25 ANRUF-TONROUTE: nur im GE-ROUTETEN Anruf (CallAudio-
+                        // Route.apply warf um) spricht der Chunk über die Gesprächs-
+                        // Route (USAGE_VOICE_COMMUNICATION); sonst Medien-Route wie bisher.
                         ChatSpeechSpeaker.enqueue(
                             ctx,
                             CallRules.CALL_SPEAK_ID_BASE + (chunkSeq ?: 0),
                             text,
+                            CallAudioRoute.isRouted,
                         )
                     }
                 }
@@ -5650,6 +5655,12 @@ object RelayClient {
         // W18-1a: FALSE = verdeckter Versand (FP-Abgleich) — keine Verlaufs-
         // Bubble im Disk-Store; die UI hängt ohnehin keine Bubble an.
         persist: Boolean = true,
+        // W25 (Anruf-Kennung): Sprach-Turns aus dem AKTIVEN Anruf tragen die
+        // OPTIONALen Felder call_id (Anruf-ID) + spoken=true — enc: innere
+        // ct-Map (stringly, Parität model/effort), Klartext: JSON-Felder.
+        // Default null/false = normale Chat-Nachricht OHNE Felder.
+        callId: String? = null,
+        spoken: Boolean = false,
         onResult: (ok: Boolean, error: String?, msgId: String?) -> Unit,
     ) {
         val activeScope = scope
@@ -5694,6 +5705,10 @@ object RelayClient {
                             put("text", text)
                             if (!model.isNullOrBlank()) put("model", model)
                             if (!effort.isNullOrBlank()) put("effort", effort)
+                            // W25 (Anruf-Kennung): optionale Call-Felder im ct
+                            // (stringly — ct-Map ist Map<String, String>).
+                            if (!callId.isNullOrBlank()) put(CallRules.CALL_ID_FIELD, callId)
+                            if (spoken) put("spoken", "true")
                         },
                     )
                     val encBody = JsonObject().apply {
@@ -5724,6 +5739,10 @@ object RelayClient {
                         addProperty("text", text)
                         if (!model.isNullOrBlank()) addProperty("model", model)
                         if (!effort.isNullOrBlank()) addProperty("effort", effort)
+                        // W25 (Anruf-Kennung): optionale Call-Felder (Klartext —
+                        // Alte Gegenstellen/Relay-WL ignorieren sie gefahrlos).
+                        if (!callId.isNullOrBlank()) addProperty(CallRules.CALL_ID_FIELD, callId)
+                        if (spoken) addProperty("spoken", true)
                     }
                     val request = Request.Builder()
                         .url(url)

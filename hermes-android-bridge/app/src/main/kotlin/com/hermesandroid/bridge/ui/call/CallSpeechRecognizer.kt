@@ -171,6 +171,15 @@ class CallSpeechRecognizer(
             // Geräte-Locale als Sprache (wie der Nutzer tippt/spricht) — NICHT
             // die App-Sprache: Diktieren folgt der Sprechsprache.
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toString())
+            // W25 ANRUF-TONROUTE: Achtung — die öffentliche SpeechRecognizer-API
+            // bietet KEIN Extra für einen Audio-Source-Int: EXTRA_AUDIO_SOURCE
+            // (API 34+) / EXTRA_AUDIO_INJECT_SOURCE erwarten einen OFFENEN
+            // ParcelFileDescriptor/URI (geprüft gegen AOSP, API 31-36), nicht
+            // MediaRecorder.AudioSource.VOICE_COMMUNICATION. Ein ge-routeter
+            // Anruf setzt daher nur MODE_IN_COMMUNICATION (CallAudioRoute) —
+            // die OEM-Engine folgt damit i. d. R. der Gesprächsroute; ein
+            // expliziter VOICE_COMMUNICATION-Feed (AudioRecord-Schiene) bleibt
+            // offen (Gerätetest, siehe Risiko-Register).
         }
 
     /** Frische Instanz + StartListening (Alte vorher räumen — BUSY-Quirk). */

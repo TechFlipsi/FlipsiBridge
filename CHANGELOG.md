@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/); this project adheres to Conventional Commits.
 
+## [0.20.0] – 2026-12-05
+
+**Hinzugefügt (Anruf):**
+- **Anruf mit Antwort:** Der Agent kann dich anrufen, eine Frage stellen und deine gesprochene Antwort direkt als Ergebnis erhalten — die Antwort landet beim laufenden Auftrag, statt eine zweite Antwort auszulösen.
+- **Wartezeit wählbar:** Wie lange ein Anruf klingelt, lässt sich jetzt festlegen (30 bis 300 Sekunden).
+- **Anruf-Regel für den Agenten:** Das Anruf-Werkzeug empfiehlt dem Agenten, Text zu bevorzugen und nur anzurufen, wenn es dringend ist oder eine gesprochene Antwort sofort gebraucht wird; die Durchsage bleibt kurz und endet mit einer Frage, die sich in einem Satz beantworten lässt.
+- **Auto und Headset:** Während eines Anrufs laufen Tonausgabe und Mikrofon über die Gesprächs-Route (Bluetooth-Headset oder Freisprechanlage vor Kabel-Headset vor USB), sobald ein solches Gerät verbunden ist; ohne bleibt alles wie bisher. Nach dem Anruf wird alles zurückgesetzt.
+
+**Geändert (Aufgaben-Tab):**
+- **Ehrliche Anzeige der geplanten Aufgaben:** „Keine geplanten Aufgaben“ steht nur noch bei einem Agenten, der eine leere Liste gesendet hat. Ein Agent, dessen Liste noch nicht angekommen ist, zeigt „Liste noch nicht vom Agenten geladen“; ist noch gar keine Liste angekommen, steht „Noch keine Aufgabenlisten von den Agenten erhalten“.
+
 ## [0.19.1] – 2026-12-02
 
 **Behoben & stabilisiert (Qualitätswelle W31):**

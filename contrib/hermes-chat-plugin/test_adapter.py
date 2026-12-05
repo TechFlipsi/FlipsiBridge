@@ -3809,3 +3809,327 @@ async def test_w29_g7_cron_enc_24_jobs_full_no_flag_state_b(tmp_path) -> None:
     await a.disconnect()
     print("OK W29-G7: enc 24 Jobs vollständig ohne Flag im AAD-Zustand B")
 
+
+# ═════════════════════════════════════════════════════════════════════════════
+# P3 (expect_answer / wait_seconds): Anruf-Werkzeug-Erweiterung — WANN-Regel,
+# geklemmtes Fenster, gesprochene Antwort als Werkzeug-Ergebnis. Muster:
+# tests/test_backend_call_signaling.py (TestAdapterCallUser/TestAdapterCallEnd).
+# ═════════════════════════════════════════════════════════════════════════════
+
+def test_p3_call_tool_schema_when_rule_and_new_params() -> None:
+    """WANN-Regel im Schema-Text + wait_seconds/expect_answer im Werkzeug."""
+    import inspect
+    schema = adapter_mod._FLIPSI_CALL_USER_SCHEMA
+    desc = schema["description"].lower()
+    assert "prefer sending a text message" in desc, "WANN-Regel: Text bevorzugen"
+    assert "urgent" in desc, "WANN-Regel: dringend"
+    assert "single sentence" in desc, "WANN-Regel: Frage in einem Satz beantwortbar"
+    props = schema["parameters"]["properties"]
+    assert props["wait_seconds"]["type"] == "integer"
+    assert props["expect_answer"]["type"] == "boolean"
+    kwargs = list(inspect.signature(adapter_mod.flipsi_call_user).parameters)
+    assert "wait_seconds" in kwargs and "expect_answer" in kwargs
+    # Werkzeug-Call darf bei 300 s Ring + 300 s Antwort-Wartezeit nicht vorzeitig brechen.
+    assert adapter_mod._FLIPSI_CALL_TOOL_TIMEOUT_S >= 620.0
+    print("OK P3: WANN-Regel + wait_seconds + expect_answer im Schema")
+
+
+async def _p3_accept_call(a, ws, peer, task_wire="device-1"):
+    """Anruf-Task annehmen: invite → ringing + call_accepted.enc → call_id."""
+    await asyncio.sleep(0.05)
+    invite = next(f for f in ws.sent if f["type"] == "call_invite.enc")
+    cid = invite["call_id"]
+    ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+        peer, "call_ringing.enc", task_wire, {}, clear={"call_id": cid}))))
+    await asyncio.sleep(0.05)
+    ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+        peer, "call_accepted.enc", task_wire, {}, clear={"call_id": cid}))))
+    return cid
+
+
+def test_p3_call_clamp_wait_bounds() -> None:
+    """wait_seconds-Klemme (30–300): unter Minimum → 30, über Maximum → 300."""
+    clamp = FlipsiBridgeChatAdapter._call_clamp_wait
+    assert clamp(10, 45.0) == 30.0
+    assert clamp(500, 45.0) == 300.0
+    assert clamp(60, 45.0) == 60.0
+    assert clamp("kaese", 42.0) == 42.0
+    assert clamp(29.99, 45.0) == 30.0
+    assert clamp(300.01, 45.0) == 300.0
+    print("OK P3: wait_seconds-Klemme 30–300")
+
+
+@pytest.mark.asyncio
+async def test_p3_call_user_wait_seconds_min_clamp_takes_effect(tmp_path) -> None:
+    """End-to-End: wait_seconds unter 30 wird auf 30 geklemmt — der Ring
+    bricht NICHT beim kleinen Standard-Fenster ab (Ring bleibt offen)."""
+    a, ws = _make_crypto_adapter(tmp_path)
+    await a.connect()
+    a.call_ring_timeout_s = 0.15  # ohne wait_seconds wäre hier schon zu
+    peer = await _establish_session(a, ws, session_id="p3-wait-sess")
+    ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+        peer, "chat.send.enc", "device-1",
+        {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+    await asyncio.sleep(0.05)
+    await a.drain_bg_tasks()
+    task = asyncio.create_task(
+        a.call_user("Klemmtest", say=None, wait_seconds=0.2))
+    await asyncio.sleep(0.7)
+    assert not task.done(), "wait_seconds=0.2 → Klemme auf 30 s: Ring läuft weiter"
+    end = await a.call_end()
+    assert end["ok"] and end["status"] == "ended"
+    result = await asyncio.wait_for(task, timeout=5)
+    assert result["status"] == "ended", "Ring-Abbruch wacht als 'ended' auf"
+    await a.disconnect()
+    print("OK P3: wait_seconds-Minimum-Klemme aktiv im Ring-Fenster")
+
+
+@pytest.mark.asyncio
+async def test_p3_call_user_expect_answer_returns_spoken_answer(tmp_path) -> None:
+    """expect_answer: Annahme + Durchsage → App-Sprache (call_id + spoken:true)
+    löst den Werkzeug-Aufruf als {status: answered, answer} auf; die Nachricht
+    erzeugt KEINEN zweiten Agenten-Durchlauf; der Anruf bleibt offen und die
+    Folge-Antwort des Agenten wird im Call gesprochen (call_chunk_seq)."""
+    a, ws = _make_crypto_adapter(tmp_path, {"FLIPSI_CALL_RING_TIMEOUT": "10"})
+    received: list[dict] = []
+    a.message_callback = received.append
+    await a.connect()
+    peer = await _establish_session(a, ws, session_id="p3-answer-sess")
+    ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+        peer, "chat.send.enc", "device-1",
+        {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+    await asyncio.sleep(0.05)
+    await a.drain_bg_tasks()
+    task = asyncio.create_task(a.call_user(
+        "Frage", say="Kurze Frage. Ist es zu spät?", expect_answer=True))
+    cid = await _p3_accept_call(a, ws, peer)
+    await asyncio.sleep(0.1)  # call_user-Task durchläuft Chunks + wartet jetzt
+    assert a._calls[cid]["answer_fut"] is not None, \
+        "Annahme mit expect_answer registriert das Antwort-Wartefenster"
+    n_before = len(received)
+    # App-Sprache IM Anruf (Vertrag: chat-Nachricht mit call_id + spoken:true).
+    ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+        peer, "chat.send.enc", "device-1",
+        {"text": "Ja, es ist spät.", "msg_id": "m-spk",
+         "call_id": cid, "spoken": True}, msg_id="m-spk"))))
+    result = await asyncio.wait_for(task, timeout=10)
+    assert result["ok"] is True
+    assert result["status"] == "answered", "gesprochene Antwort als Ergebnis"
+    assert result["answer"] == "Ja, es ist spät."
+    assert result["call_id"] == cid
+    # Vertrag (a): KEIN zweiter Agenten-Durchlauf für die Antwort-Nachricht.
+    assert len(received) == n_before, \
+        "konsumierte Call-Antwort erreicht den Agenten NICHT"
+    # Vertrag (c): der Anruf bleibt offen — kein AUTO-END nach der Durchsage.
+    assert not [f for f in ws.sent if f["type"] == "call_end.enc"]
+    # Vertrag (d): die Agenten-Antwort NACH dem Ergebnis wird im Call gesprochen.
+    reply = await a.send("device-1", "Alles klar. Bis morgen.")
+    assert reply.success
+    marked = next(f for f in ws.sent if f.get("msg_id") == reply.message_id)
+    inner = peer.decrypt_frame(marked)
+    assert inner["call_chunk_seq"] == 2, "Marker-Zähler läuft nach der Durchsage weiter"
+    assert inner["call_id"] == cid
+    await a.call_end(call_id=cid)
+    await a.disconnect()
+    print("OK P3: expect_answer liefert die gesprochene Antwort")
+
+
+@pytest.mark.asyncio
+async def test_p3_call_user_expect_answer_timeout_normal_runthrough(tmp_path) -> None:
+    """Zeitablauf der Antwort-Wartezeit: Ergebnis OHNE 'answer'; danach
+    eintreffende App-Sprache (keiner wartet mehr) läuft UNVERÄNDERT normal
+    durch (Vertrag b)."""
+    a, ws = _make_crypto_adapter(
+        tmp_path, {"FLIPSI_CALL_RING_TIMEOUT": "10"})
+    received: list[dict] = []
+    a.message_callback = received.append
+    old_wait = adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S
+    adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = 0.2  # Test-Fenster (nur im Modul)
+    try:
+        await a.connect()
+        peer = await _establish_session(a, ws, session_id="p3-timeout-sess")
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        task = asyncio.create_task(a.call_user(
+            "Frage", say="Bist du da?", expect_answer=True))
+        cid = await _p3_accept_call(a, ws, peer)
+        result = await asyncio.wait_for(task, timeout=10)
+        assert result["ok"] is True and result["status"] == "accepted"
+        assert "answer" not in result, "Zeitablauf: Status OHNE answer"
+        assert a._calls[cid]["answer_fut"] is None
+        n_before = len(received)
+        # Vertrag (b): späte Sprache (nach dem Werkzeug-Rückgabezeitpunkt)
+        # → normaler Agenten-Durchlauf.
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "Ja, ich bin da.", "msg_id": "m-late",
+             "call_id": cid, "spoken": True}, msg_id="m-late"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        assert [r["text"] for r in received[n_before:]] == ["Ja, ich bin da."], \
+            "nach dem Zeitablauf läuft App-Sprache normal durch"
+        await a.call_end(call_id=cid)
+        await a.disconnect()
+    finally:
+        adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = old_wait
+    print("OK P3: Zeitablauf → Status ohne answer, danach normaler Durchlauf")
+
+
+@pytest.mark.asyncio
+async def test_p3_call_user_no_call_id_normal_runthrough(tmp_path) -> None:
+    """Alt-App-Bau: Sprache OHNE call_id (und ohne spoken) → KEIN Treffer,
+    normaler Agenten-Durchlauf während der Werkzeug-Aufruf weiter wartet."""
+    a, ws = _make_crypto_adapter(tmp_path, {"FLIPSI_CALL_RING_TIMEOUT": "10"})
+    received: list[dict] = []
+    a.message_callback = received.append
+    old_wait = adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S
+    adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = 0.5
+    try:
+        await a.connect()
+        peer = await _establish_session(a, ws, session_id="p3-nocall-sess")
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        task = asyncio.create_task(a.call_user(
+            "Frage", say=None, expect_answer=True))
+        cid = await _p3_accept_call(a, ws, peer)
+        n_before = len(received)
+        # Alt-Bau 1: gesprochen, aber ohne call_id.
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "hallo was solls", "msg_id": "m-s1"},
+            msg_id="m-s1"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        # Alt-Bau 2: call_id, aber ohne spoken:true.
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "noch ein Text", "msg_id": "m-s2", "call_id": cid},
+            msg_id="m-s2"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        assert a._calls[cid]["answer_fut"] is not None, \
+            "ohne Vertragsfelder bleibt der Werkzeug-Aufruf im Wartefenster"
+        result = await asyncio.wait_for(task, timeout=10)
+        assert result["status"] == "accepted" and "answer" not in result
+        assert [r["text"] for r in received[n_before:]] == \
+            ["hallo was solls", "noch ein Text"], \
+            "beide Alt-Bau-Nachrichten liefen normal durch"
+        await a.call_end(call_id=cid)
+        await a.disconnect()
+    finally:
+        adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = old_wait
+    print("OK P3: ohne call_id (Alt-App-Bau) normaler Durchlauf")
+
+
+@pytest.mark.asyncio
+async def test_p3_call_user_spoken_false_string_no_hit(tmp_path) -> None:
+    """spoken="false" (String) ist KEINE Anruf-Sprache: kein Treffer, normaler
+    Agenten-Durchlauf — der stringly enc-Pfad darf "false" nie als wahr lesen."""
+    a, ws = _make_crypto_adapter(tmp_path, {"FLIPSI_CALL_RING_TIMEOUT": "10"})
+    received: list[dict] = []
+    a.message_callback = received.append
+    old_wait = adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S
+    adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = 0.3
+    try:
+        await a.connect()
+        peer = await _establish_session(a, ws, session_id="p3-spoken-false-sess")
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        task = asyncio.create_task(a.call_user(
+            "Frage", say=None, expect_answer=True))
+        cid = await _p3_accept_call(a, ws, peer)
+        n_before = len(received)
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "Kein Anruf-Text", "msg_id": "m-sf",
+             "call_id": cid, "spoken": "false"}, msg_id="m-sf"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        assert a._calls[cid]["answer_fut"] is not None, \
+            "spoken='false' löst den wartenden Aufruf NICHT auf"
+        assert [r["text"] for r in received[n_before:]] == ["Kein Anruf-Text"], \
+            "spoken='false' → normaler Agenten-Durchlauf"
+        result = await asyncio.wait_for(task, timeout=10)
+        assert result["status"] == "accepted" and "answer" not in result
+    finally:
+        adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = old_wait
+
+
+@pytest.mark.asyncio
+async def test_p3_call_user_wrong_call_id_normal_runthrough(tmp_path) -> None:
+    """'spoken'-Nachricht mit FREMDER call_id: kein Treffer (kein Aufklären
+    auf einen fremden Ring) — normaler Durchlauf, Waiter bleibt unberührt."""
+    a, ws = _make_crypto_adapter(tmp_path, {"FLIPSI_CALL_RING_TIMEOUT": "10"})
+    received: list[dict] = []
+    a.message_callback = received.append
+    old_wait = adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S
+    adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = 0.3
+    try:
+        await a.connect()
+        peer = await _establish_session(a, ws, session_id="p3-wrong-sess")
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        task = asyncio.create_task(a.call_user(
+            "Frage", say=None, expect_answer=True))
+        cid = await _p3_accept_call(a, ws, peer)
+        n_before = len(received)
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "chat.send.enc", "device-1",
+            {"text": "Fremdlösung", "msg_id": "m-s",
+             "call_id": "call-anderes01", "spoken": True}, msg_id="m-s"))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        assert a._calls[cid]["answer_fut"] is not None, \
+            "fremde call_id löst den wartenden Aufruf NICHT auf"
+        assert [r["text"] for r in received[n_before:]] == ["Fremdlösung"], \
+            "fremde call_id → normaler Agenten-Durchlauf"
+        result = await asyncio.wait_for(task, timeout=10)
+        assert result["status"] == "accepted" and "answer" not in result
+        await a.call_end(call_id=cid)
+        await a.disconnect()
+    finally:
+        adapter_mod._CALL_ANSWER_WAIT_DEFAULT_S = old_wait
+    print("OK P3: falsche call_id → normaler Durchlauf")
+
+
+@pytest.mark.asyncio
+async def test_p3_call_user_expect_answer_hangup_wakes_waiter(tmp_path) -> None:
+    """Auflegen (call_ended) während der expect_answer-Wartezeit weckt den
+    wartenden Werkzeug-Aufruf (kein Ablaufen des vollen Fensters)."""
+    a, ws = _make_crypto_adapter(tmp_path, {"FLIPSI_CALL_RING_TIMEOUT": "10"})
+    received: list[dict] = []
+    a.message_callback = received.append
+    await a.connect()
+    peer = await _establish_session(a, ws, session_id="p3-hangup-sess")
+    ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+        peer, "chat.send.enc", "device-1",
+        {"text": "hallo", "msg_id": "m-bind"}, msg_id="m-bind"))))
+    await asyncio.sleep(0.05)
+    await a.drain_bg_tasks()
+    task = asyncio.create_task(a.call_user(
+        "Frage", say="Noch da?", expect_answer=True))
+    cid = await _p3_accept_call(a, ws, peer)
+    await asyncio.sleep(0.05)
+    # App legt auf — call_ended.enc NACH der Annahme (Alt-Zustandsmaschine:
+    # 'ignoriert', aber der Wartende wacht auf).
+    ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+        peer, "call_ended.enc", "device-1", {}, clear={"call_id": cid}))))
+    result = await asyncio.wait_for(task, timeout=10)
+    assert result["status"] == "ended", "Auflegen weckt den wartenden Aufruf"
+    assert "answer" not in result
+    await a.disconnect()
+    print("OK P3: Auflegen weckt den expect_answer-Wartenden")
+
+

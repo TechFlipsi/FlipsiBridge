@@ -480,6 +480,11 @@ _CALL_STATE_TTL_S = 600                   # Terminal-Einträge altern (Spätsign
 _CALL_RING_TIMEOUT_MIN_S = 5.0
 _CALL_RING_TIMEOUT_MAX_S = 120.0
 _CALL_RING_TIMEOUT_S_DEFAULT = 45.0       # env FLIPSI_CALL_RING_TIMEOUT
+# P3 (expect_answer/wait_seconds): Werkzeug-Fenster (30–300 s) — deckt Ring
+# UND Antwort-Wartezeit ab; Standard-Antwort-Wartezeit ohne wait_seconds.
+_CALL_WAIT_MIN_S = 30.0
+_CALL_WAIT_MAX_S = 300.0
+_CALL_ANSWER_WAIT_DEFAULT_S = 120.0
 _CALL_AUTO_END_DEFAULT = True             # env FLIPSI_CALL_AUTO_END („0" = aus)
 _CALL_TOOLS = ("flipsi_call_user", "flipsi_call_end")
 
@@ -1327,6 +1332,10 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # elapsed_ms (Empfang→Antwort) und started_at des Activity-Frames.
         # Bewusst begrenzt (FIFO-Cap): Empfangs-Zeiten sind kein Archiv.
         self._received_at: dict[str, int] = {}
+        # P3 (expect_answer): Meta des LETZTEN dekrypteten chat.send.enc
+        # (call_id/spoken) — wird im SELBEN Frame-Loop-Durchlauf konsumiert
+        # (keine Interleaving-Fläche), nie geloggt.
+        self._call_msg_meta: Optional[dict] = None
         # Komposer Welle 12: Pro-Chat-Modell/Denken-Auswahl aus der App —
         # Stash (Klartext-Metadaten, nie geloggt) + Applied-Tracking.
         self._composer_meta: dict[str, dict] = {}
@@ -2587,10 +2596,14 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             return
 
         # PH-3-T3: chat.*.enc — entschlüsseln (Klartext NUR intern, nie geloggt).
+        call_meta: Optional[dict] = None
         if etype in ("chat.send.enc", "chat.event.enc"):
             text = self._decrypt_inbound(envelope, etype, chat_id=chat_id)
             if text is None:
                 return
+            # P3 (expect_answer): Call-Felder des frisch dekrypteten Frames —
+            # nur chat.send.enc ist Vertragsweg (App-Sprache im Anruf).
+            call_meta = self._call_msg_meta
             # Revision (iii): Fingerprint-Chat-Abgleich — reine Protokoll-
             # Nachricht, geht NICHT an den Agenten (Gateway) weiter.
             if self._handle_fingerprint_check(envelope, chat_id, text):
@@ -2611,6 +2624,14 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             _pe = str(envelope.get("effort") or "").strip()
             if _pm or _pe:
                 self._composer_meta[chat_id] = {"model": _pm, "effort": _pe}
+            # P3 (expect_answer): Klartext-Verband liest call_id/spoken auf
+            # Frame-/body-Ebene (Legacy-App-Bauten senden sie nicht → None).
+            _pcid = str((body or {}).get("call_id") or
+                        envelope.get("call_id") or "").strip()
+            _pspoken = (bool((body or {}).get("spoken")) or
+                        bool(envelope.get("spoken")))
+            if _pcid or _pspoken:
+                call_meta = {"call_id": _pcid, "spoken": _pspoken}
         # PH2-T11: Empfangszeit für elapsed_ms notieren (begrenzt, FIFO-Cap).
         self._received_at[chat_id] = int(time.time() * 1000)
         while len(self._received_at) > 256:
@@ -2619,6 +2640,13 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # Gateway-Restart ist _received_at leer, das Hook-Push an die Slots
         # lief ins LEERE. Fail-soft: Schreibfehler = debug-Log, nie Block.
         self._persist_chats(chat_id)
+        # P3 (expect_answer, Vertrag a/b): erkannte App-Sprache im Anruf
+        # (call_id + spoken:true) kann den wartenden Werkzeug-Aufruf auflösen —
+        # VOR Slash-/Composer-/Deliver-Pfaden, damit der Agent NICHT doppelt
+        # antwortet (Treffer = kein eigener Agenten-Durchlauf).
+        if etype == "chat.send.enc" and self._consume_call_answer(
+                chat_id, text, call_meta, str(envelope.get("msg_id", "") or "")):
+            return
         # W4-B2: Adapter-gesteuerter Slash-Präfix-Parser — NACH Dekrypt und
         # Fp-Gatter, VOR der Gateway-Zustellung. True = lokal behandelt (kein
         # Gateway-Push; Read-Receipt + Antwort hier); /new und alle Nicht-
@@ -3579,6 +3607,15 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             wire_chat = chat_id or str(envelope.get("chat_id") or "")
             if wire_chat:
                 self._composer_meta[wire_chat] = {"model": _cmodel, "effort": _ceffort}
+        # P3 (expect_answer): optionale Call-Felder des Payloads stashen —
+        # Verbrauch UNMITTELBAR durch den Frame-Loop-Durchlauf (_handle_chat_
+        # frame); ein Meta-freier Frame räumt den Stash auf (kein Leck).
+        _ccid = str(payload.get("call_id") or "").strip()
+        # strikt: enc-ct ist stringly ("true"/"false" Strings) — bool("false")
+        # wäre WAHR; nur 1/true/yes (Bool true eingeschlossen) zählt als Sprache.
+        _cspoken = str(payload.get("spoken") or "").strip().lower() in ("1", "true", "yes")
+        self._call_msg_meta = ({"call_id": _ccid, "spoken": _cspoken}
+                               if (_ccid or _cspoken) else None)
         return str(payload.get("text") or "")
 
     def _handle_fingerprint_check(self, envelope: dict, chat_id: str, text: str) -> bool:
@@ -5573,7 +5610,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         state = {"call_id": call_id, "state": "ringing", "fut": None, "say": None,
                  "wire_chat_id": wire_chat_id, "gw_chat_id": gw_chat_id,
                  "bound_session": None, "started": now, "tts_seq": 0,
-                 "was_accepted": False}
+                 "was_accepted": False, "answer_fut": None}
         with self._calls_lock:
             stale = [cid for cid, entry in self._calls.items()
                      if now - float(entry.get("started") or now) > _CALL_STATE_TTL_S]
@@ -5621,6 +5658,60 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     call["tts_seq"] = seq + 1
                     return {"call_id": call["call_id"], "seq": seq}
         return None
+
+    def _consume_call_answer(self, chat_id: str, text: str,
+                             call_meta: Optional[dict],
+                             msg_id: str = "") -> bool:
+        """P3 (expect_answer, Vertrag a/b): erkannte App-Sprache IM Anruf
+        (normale Chat-Nachricht mit call_id + spoken:true) prüfen, ob ein
+        wartender Werkzeug-Aufruf (`expect_answer`) auf sie warte.
+
+        True = Konsumiert: die wartende Future wird mit dem Text aufgelöst,
+        KEIN eigener Agenten-Durchlauf (sonst antwortet der Agent doppelt).
+        False = kein Treffer (wartet niemand, Zeit abgelaufen, expect_answer
+        aus, call_id passt nicht, leerer Text, fremder Chat) → Normalverhalten.
+        """
+        meta = call_meta or {}
+        msg_call_id = str(meta.get("call_id") or "").strip()
+        # spoken strikt lesen: die App sendet enc-seitig den STRING "true",
+        # klartext-seitig den JSON-Bool true — alles andere (auch "false"/"0")
+        # ist KEINE Anruf-Sprache (kein Stillschweigen-Trigger).
+        spoken = str(meta.get("spoken") or "").strip().lower()
+        if not msg_call_id or spoken not in ("1", "true", "yes") or not text:
+            return False
+        resolved: Optional[tuple] = None
+        with self._calls_lock:
+            for call in self._calls.values():
+                a_fut = call.get("answer_fut")
+                if a_fut is None or a_fut.done():
+                    continue
+                if call.get("call_id") != msg_call_id:
+                    continue
+                # Chat-Guard: die Sprache muss aus dem Anruf-Chat kommen
+                # (Wire- oder stabiler GW-Konversation; gebundene Session zählt).
+                allowed = {str(call.get("wire_chat_id") or ""),
+                           str(call.get("gw_chat_id") or "")}
+                bound = call.get("bound_session")
+                if bound is not None and getattr(bound, "chat_id", None):
+                    allowed.add(str(bound.chat_id))
+                allowed.discard("")
+                if chat_id and allowed and chat_id not in allowed:
+                    continue
+                call["answer_fut"] = None
+                resolved = (a_fut, text)
+                break
+        if resolved is None:
+            return False
+        a_fut, answer = resolved
+        if not a_fut.done():
+            a_fut.set_result(answer)
+        # Read-Receipt bewusst auch für die konsumierte Sprache (der Chip zeigt
+        # 'gelesen', obwohl kein Agenten-Durchlauf folgt).
+        try:
+            self._send_read_receipt(chat_id, msg_id)
+        except Exception:
+            logger.debug("FlipsiBridge: chat.read nach Call-Antwort verworfen")
+        return True
 
     @staticmethod
     def _call_split_chunks(text: str) -> list[str]:
@@ -5718,6 +5809,15 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 logger.debug(
                     "FlipsiBridge: %s für call_id %s nach Terminal-Zustand %s — ignoriert",
                     etype, _log_id(call_id, 24), call.get("state"))
+                # P3 (expect_answer): Auflegen (call_ended) während der Agent
+                # auf die gesprochene Antwort wartet → den wartenden Werkzeug-
+                # Aufruf wecken (None = kein Treffer). Der Zustand selbst bleibt
+                # beim Alt-Verhalten (kein Zustandswechsel an dieser Stelle).
+                if signal == "call_ended" and call.get("state") == "accepted":
+                    wake = call.get("answer_fut")
+                    call["answer_fut"] = None
+                    if wake is not None and not wake.done():
+                        wake.set_result(None)
                 return
             if signal == "call_ringing":
                 logger.info(
@@ -5744,21 +5844,41 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         if fut is not None and not fut.done():
             fut.set_result(call["state"])
 
+    @staticmethod
+    def _call_clamp_wait(value, default: Optional[float]) -> float:
+        """P3: Werkzeug-Fenster klemmen (30–300 s); ungültig → default
+        (None = kein Anheben, der Aufrufer nutzt sein Standard-Verhalten)."""
+        try:
+            clamped = float(value)
+        except (TypeError, ValueError):
+            if default is None:
+                raise
+            return float(default)
+        return max(_CALL_WAIT_MIN_S, min(_CALL_WAIT_MAX_S, clamped))
+
     async def call_user(self, reason: str, say: Optional[str] = None,
                         chat_id: Optional[str] = None,
-                        timeout_s: Optional[float] = None) -> dict:
-        """W21 (Anruf P2, Anruf-Konzept): Agent INITIIERT einen Anruf.
+                        timeout_s: Optional[float] = None,
+                        wait_seconds: Optional[float] = None,
+                        expect_answer: bool = False) -> dict:
+        """W21 (Anruf P2, Anruf-Konzept): Agent INITIERT einen Anruf.
 
         Generisches Bridge-Tool (Capability „calls", Freigabe-Gate wie
         interaction/open_app → flipsi_call_pre_tool_call). Ablauf:
           call_invite.enc je offene Geräte-Session (Inhalt NUR im ct: kind/
           reason) → Ring-Fenster (signals je Session enc) → Ergebnis-Dict:
-          {ok, status: accepted|declined|missed|ended|failed, call_id,
-           fallback_sent, tts_chunks, chat_id, error?}
+          {ok, status: accepted|declined|missed|ended|failed|answered, call_id,
+           fallback_sent, tts_chunks, chat_id, answer?, error?}
         - accepted: say wird satzweise als TTS-Chunks (call_chunk_seq, §3.3)
           gesendet; AUTO-END (Cron-Rezept „Durchsage") schickt danach
           call_end.enc. say=None = offener Gesprächsanruf (Agent terminiert
           via flipsi_call_end).
+        - P3 expect_answer: nach der Durchsage wartet der Aufruf (wait_seconds
+          Sekunden, sonst 120) auf die erste gesprochene Antwort der App
+          (Chat-Nachricht mit call_id + spoken:true) und liefert sie als
+          "answer" zurück ({ok, status: "answered", answer, call_id, ...}).
+          Zeitablauf → Status ohne "answer"; Auflegen weckt den Wartenden.
+          Der Anruf bleibt danach offen bis flipsi_call_end/Auflegen.
         - declined/missed/ended: Chat-Fallback (§3.5) — say als normale
           Nachricht; NICHTS geht verloren.
         Fail-closed: KEIN Anruf ohne bestätigte E2E-Session mit bekannter
@@ -5781,7 +5901,11 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                              "Phone-Konversation — Anruf fail-closed verweigert"}
         wire_chat_id = probe[0]["chat_id"]
         gw_chat_id = self._stable_gateway_chat_id(wire_chat_id)
-        if timeout_s is not None:
+        if wait_seconds is not None:
+            # P3: Werkzeug-Fenster (30–300 s, geklemmt) — Ring UND (bei
+            # expect_answer) Antwort-Wartezeit.
+            timeout = self._call_clamp_wait(wait_seconds, self.call_ring_timeout_s)
+        elif timeout_s is not None:
             try:
                 timeout = float(timeout_s)
             except (TypeError, ValueError):
@@ -5790,6 +5914,8 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                           min(_CALL_RING_TIMEOUT_MAX_S, timeout))
         else:
             timeout = self.call_ring_timeout_s
+        answer_wait_s = float(timeout) if wait_seconds is not None \
+            else _CALL_ANSWER_WAIT_DEFAULT_S
         call_id = "call-" + uuid.uuid4().hex[:10]
         call = self._call_register(call_id, gw_chat_id, wire_chat_id)
         call["say"] = say
@@ -5856,6 +5982,46 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                             "FlipsiBridge: TTS-Chunk-Send fehlgeschlagen: %s", exc)
                 if sent:
                     tts_chunks += 1
+            # P3 (expect_answer, Vertrag c/d): nach der Durchsage auf die erste
+            # gesprochene Antwort der App warten — AUTO-END darf NICHT feuern,
+            # sonst ist der Anruf zu und der Chunk-Marker-Verband (say=None-
+            # Semantik) stirbt vor der Antwort des Agenten.
+            if expect_answer and status == "accepted":
+                a_fut = loop.create_future()
+                waiting = False
+                with self._calls_lock:
+                    entry = self._calls.get(call_id)
+                    if entry is not None and entry.get("state") == "accepted":
+                        entry["answer_fut"] = a_fut
+                        waiting = True
+                if waiting:
+                    logger.info(
+                        "FlipsiBridge: Anruf %s — expect_answer-Wartezeit %.0f s",
+                        _log_id(call_id, 24), answer_wait_s)
+                    try:
+                        answer = await asyncio.wait_for(a_fut, timeout=answer_wait_s)
+                    except asyncio.TimeoutError:
+                        with self._calls_lock:
+                            entry = self._calls.get(call_id)
+                            if entry is not None and entry.get("answer_fut") is a_fut:
+                                entry["answer_fut"] = None
+                        logger.info(
+                            "FlipsiBridge: Anruf %s — expect_answer-Zeitablauf "
+                            "(keine gesprochene Antwort)", _log_id(call_id, 24))
+                        # Vertrag e: Status OHNE answer — später eintreffende
+                        # App-Sprache läuft unverändert normal durch (b).
+                        return {"ok": True, "status": "accepted", "call_id": call_id,
+                                "fallback_sent": False, "tts_chunks": tts_chunks,
+                                "chat_id": gw_chat_id}
+                    if answer is None:
+                        # Auflegen hat geweckt — kein Treffer, Call zu.
+                        return {"ok": True, "status": "ended", "call_id": call_id,
+                                "fallback_sent": False, "tts_chunks": tts_chunks,
+                                "chat_id": gw_chat_id}
+                    # Vertrag a: die App-Sprache ist die Antwort des Werkzeugs.
+                    return {"ok": True, "status": "answered", "answer": answer,
+                            "call_id": call_id, "fallback_sent": False,
+                            "tts_chunks": tts_chunks, "chat_id": gw_chat_id}
             if (say and self.call_auto_end and status == "accepted"):
                 end_result = await self.call_end(call_id=call_id)
                 if end_result.get("ok"):
@@ -6318,7 +6484,10 @@ async def _hook_on_session_end(**kwargs: Any) -> None:
 # Gate-Mechanik wie interaction/open_app (android_call-Muster): interaktive
 # Kontexte fragen den Server-Besitzer, Cron folgt approvals.cron_mode, alles andere lehnt ab.
 # NIE auto-approve. Ergebnisse sind JSON-Strings (Parität android_*-Tools).
-_FLIPSI_CALL_TOOL_TIMEOUT_S = 150.0   # Ring-Fenster + TTS-Chunks + End-Send
+_FLIPSI_CALL_TOOL_TIMEOUT_S = 660.0   # Ring (bis 300) + Antwort-Wartezeit (bis
+                                      # 300) + TTS-Chunks + End-Send — der
+                                      # Werkzeug-Call darf bei 300+300 nicht
+                                      # vorzeitig abbrechen (P3 wait_seconds)
 
 _FLIPSI_CALL_USER_SCHEMA = {
     "name": "flipsi_call_user",
@@ -6327,7 +6496,11 @@ _FLIPSI_CALL_USER_SCHEMA = {
         "(full-screen ringing, WhatsApp-style). reason is shown while ringing; "
         "say is spoken by the phone's TTS after the call is accepted. If the "
         "call is declined or missed, say falls back to a normal chat message "
-        "so nothing is lost. Returns a JSON summary."),
+        "so nothing is lost. Returns a JSON summary. "
+        "When to use: prefer sending a text message instead of calling — only "
+        "call when it is urgent or you need a spoken answer immediately. Keep "
+        "the announcement short and end with a question the user can answer "
+        "in a single sentence (pass expect_answer to receive that answer)."),
     "parameters": {
         "type": "object",
         "properties": {
@@ -6340,6 +6513,22 @@ _FLIPSI_CALL_USER_SCHEMA = {
             "chat_id": {"type": "string",
                         "description": "Optionale Ziel-Konversation; leer = die "
                                        "Standard-Phone-Konversation des Agenten."},
+            "wait_seconds": {"type": "integer",
+                             "description": "Optional: Ring- und Antwort-Wartezeitfenster "
+                                            "in Sekunden (30–300, geklemmt; Standard = "
+                                            "System-Fenster bzw. 120 s Antwort-Wartezeit)."},
+            "expect_answer": {"type": "boolean",
+                              "description": "Set true when you need the user's spoken "
+                                             "reply: the tool then waits (wait_seconds, "
+                                             "default 120s) for the first speech "
+                                             "recognized during the call and returns it "
+                                             "as 'answer' with status 'answered'. On "
+                                             "timeout the result has no 'answer' and the "
+                                             "speech flows through normally; the call "
+                                             "stays open afterwards — end it with "
+                                             "flipsi_call_end. Old app builds may not "
+                                             "attach call_id to in-call speech, so no "
+                                             "answer may arrive at all."},
         },
         "required": ["reason"],
     },
@@ -6414,10 +6603,15 @@ def _flipsi_call_tool_dispatch(method: str, kwargs: dict) -> str:
     return json.dumps(result)
 
 
-def flipsi_call_user(reason: str, say: str = "", chat_id: str = "") -> str:
-    """Anruf initiieren (generisch; Ergebnis = JSON)."""
+def flipsi_call_user(reason: str, say: str = "", chat_id: str = "",
+                     wait_seconds: int = 0, expect_answer: bool = False) -> str:
+    """Anruf initiieren (generisch; Ergebnis = JSON). wait_seconds: Ring-/
+    Antwort-Fenster (30–300, 0 = Standard); expect_answer: gesprochene Antwort
+    als 'answer' im Ergebnis zurückerwarten."""
     return _flipsi_call_tool_dispatch("call_user", {
-        "reason": reason, "say": say or None, "chat_id": chat_id or None})
+        "reason": reason, "say": say or None, "chat_id": chat_id or None,
+        "wait_seconds": int(wait_seconds) if wait_seconds else None,
+        "expect_answer": bool(expect_answer)})
 
 
 def flipsi_call_end(call_id: str = "", chat_id: str = "") -> str:

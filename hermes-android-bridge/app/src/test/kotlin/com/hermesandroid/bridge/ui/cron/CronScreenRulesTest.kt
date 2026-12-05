@@ -129,15 +129,21 @@ class CronScreenRulesTest {
     }
 
     @Test
-    fun emptyStandDropsTheAgent() {
+    fun emptyStandStaysAsReceivedZeroJobs() {
+        // NEUER Vertrag (W32, ehrliche Cron-Zustände): eine VERARBEITETE
+        // 0-Jobs-Liste bleibt als leerer Stand je Agent stehen — die UI zeigt
+        // dann ehrlich „keine geplanten Aufgaben“ statt den Agenten still
+        // verschwinden zu lassen (unverarbeitete Agents stehen gar nicht im Map).
         var merged = CronScreenRules.replaceAgentJobs(emptyMap(), "boss", listOf(job("B")))
         merged = CronScreenRules.replaceAgentJobs(merged, "boss", emptyList())
-        assertFalse(merged.containsKey("boss"))
+        assertEquals(0, merged["boss"]!!.size)
         // Andere Agenten bleiben unangetastet:
         merged = CronScreenRules.replaceAgentJobs(emptyMap(), "a", listOf(job("A")))
         merged = CronScreenRules.replaceAgentJobs(merged, "b", listOf(job("B")))
         merged = CronScreenRules.replaceAgentJobs(merged, "a", emptyList())
-        assertEquals(listOf("b"), merged.keys.toList())
+        assertEquals(listOf("a", "b"), merged.keys.toList())
+        assertEquals(0, merged["a"]!!.size)
+        assertEquals(listOf("B"), merged["b"]!!.map { it.name })
     }
 
     @Test

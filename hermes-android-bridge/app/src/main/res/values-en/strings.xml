@@ -758,6 +758,9 @@
     <string name="cron_group_unknown">Without agent assignment</string>
     <!-- W26d (F5): the empty state per (empty) focus group (0 jobs). -->
     <string name="cron_group_empty">No scheduled tasks — this agent manages cron but has none yet.</string>
+    <string name="cron_screen_no_lists">No task lists received from the agents yet</string>
+    <string name="cron_screen_no_lists_sub">An agent\'s task list appears here as soon as it arrives.</string>
+    <string name="cron_group_not_loaded">List not loaded from this agent yet.</string>
     <!-- W23-11-App (Part 2): per-row task deletion — confirmation dialog +
          cron.remove reply channel (fail-soft snack on not-supported/error). -->
     <string name="cron_delete_a11y">Delete task</string>
