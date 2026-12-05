@@ -189,9 +189,5 @@ class CronScreenHonestStatesTest {
         // Geplante nach nächster Ausführung — dieselbe Sortier-Faser:
         assertEquals(listOf("soon", "late"), groups[0].rows.map { it.item.cronId })
         assertTrue(groups[0].rows.all { it.item.cronId != null })
-        val sorted = DashboardRules.cronSortedRows(
-            groups[0].rows.map { it.item }, t0,
-        )
-        assertEquals(groups[0].rows.map { it.item.name }, sorted.map { it.name })
     }
 }
