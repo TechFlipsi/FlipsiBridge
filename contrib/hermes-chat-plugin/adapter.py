@@ -3216,6 +3216,9 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             self.rejected_frames.append({"type": "crypto.hello", "reason": str(exc)})
             logger.warning("FlipsiBridge: crypto.hello ungültig — keine Session (%s)", exc)
             return
+        # Vorige Primär-Session für den chat_id-Erhalt merken (sie wird in der
+        # nächsten Zeile ersetzt; Legacy-Hellos ohne device_id räumen die Map).
+        prev_primary = self._crypto_session
         self._crypto_session = session
         # ── B3 Session-MAP: je GERÄT eine eigene Session (Plan Kap. 3.1 (I)).
         # Registry-Anker ist die device_id, die der Relay (B2: Registry-Wahrheit,
@@ -3243,18 +3246,33 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "FlipsiBridge: Session-MAP voll (Cap %d) — älteste Geräte-"
                     "Session %s (device %s) evicted (B3-Neu-Gerät)",
                     B3_SESSIONS_CAP, evicted.session_id[:8], _log_id(oldest, 24))
+        # Fund 05.12.2026: Die Wire-chat_id eines Geräts geht bei der Session-
+        # Rotation (neues crypto.hello, spätestens alle 24 h) nicht verloren.
+        # Sonst verweigert der Anruf-Pfad (braucht chat_id je Session) fail-
+        # closed, bis das Handy wieder einen Frame sendet. Erbe: vorige Session
+        # desselben Geräts, ersatzweise die vorige Primär-Session (Legacy-
+        # Hello ohne device_id). Das Handy nimmt Agent-Frames mit der bishe-
+        # rigen chat_id entgegen (AAD steht im Frame); ein neuer Handy-Frame
+        # überschreibt den Wert mit seinem aktuellen. Der Ersatz über die
+        # vorige Primär-Session gilt NUR dem Legacy-Pfad ohne device_id (eine
+        # geleerte Map = ein Gerät) — ein anderes Gerät erbt nie eine fremde
+        # chat_id.
+        old_chat_id: Optional[str] = None
         if device_key in self._crypto_sessions:
             old = self._crypto_sessions[device_key]
             if old is not session:
                 logger.info("FlipsiBridge: Session-Rotate je Gerät %s (%s → neu %s)",
                             _log_id(device_key, 24), old.session_id[:8],
                             session.session_id[:8])
+                old_chat_id = getattr(old, "chat_id", None)
+        elif not envelope.get("device_id"):
+            old_chat_id = getattr(prev_primary, "chat_id", None)
         self._crypto_sessions[device_key] = session
         # Geräte-Metadaten je Session (B3-Fan-out/Backfill-Routing, ids-only).
         session.device_key = device_key
         session.device_id = str(envelope.get("device_id") or "")
         session.device_ik = _ik_pub_b3
-        session.chat_id = getattr(session, "chat_id", None)
+        session.chat_id = getattr(session, "chat_id", None) or old_chat_id
         self._session_reset_pending = False
         # FIX-WELLE-2 B1: Phone-Identity-Key dieser Session merken — Basis
         # für die STABILE Gateway-chat_id ('flipsi-phone-<ik8>') und für die

@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/); this project adheres to Conventional Commits.
 
+## [Unreleased]
+
+### Behoben
+- **Anruf nach Erneuerung der verschlüsselten Verbindung:** Nach einer Erneuerung der Verbindung zwischen Handy und Server (sie erneuert sich spätestens täglich) konnte der Agent dich nicht anrufen, bis das Handy dem Server wieder etwas geschickt hatte. Die Kennung der Unterhaltung bleibt bei der Erneuerung jetzt erhalten; der Anruf funktioniert sofort wieder. (Nur Server-Seite, die App bleibt unverändert.)
+
 ## [0.20.0] – 2026-12-05
 
 **Hinzugefügt (Anruf):**

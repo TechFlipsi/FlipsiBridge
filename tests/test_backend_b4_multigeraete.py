@@ -491,6 +491,85 @@ def _dispatch_user_post(adapter, peer, chat_id, text, msg_id):
     return frame
 
 
+class TestB4SessionRotateChatId:
+    """Fund 05.12.2026 (live am Gateway reproduziert): Nach der Session-Rotation
+    (neues crypto.hello je Gerät, spätestens alle 24 h) trug die neue Session
+    keine Wire-chat_id mehr — _call_fanout_frames fand nichts, der Anruf wurde
+    fail-closed verweigert, bis das Handy wieder einen Frame sendete.
+    Erwartung: Die chat_id eines Geräts überlebt die Rotation; andere Geräte
+    erben nichts; ein neuer Handy-Frame setzt den aktuellen Wert."""
+
+    def test_rehandshake_keeps_chat_id_for_calls(self, tmp_path):
+        return asyncio.run(self._test_rehandshake_keeps_chat_id_for_calls(tmp_path))
+
+    async def _test_rehandshake_keeps_chat_id_for_calls(self, tmp_path) -> None:
+        adapter, ws = make_adapter(
+            {"FLIPSI_PHONE_PIN_FILE": str(tmp_path / "pins.json")})
+        adapter.message_callback = None
+        chat_a = "chat-aaaa-1111"
+        # Ohne jede Session: Anruf fail-closed (unverändertes Verhalten).
+        assert adapter._call_fanout_frames("probe", {}, None) is None
+        peer_a = await _establish_session(adapter, ws, "b4rot-a1", chat_a, DEVICE_A)
+        await _establish_session(adapter, ws, "b4rot-b1", "chat-bbbb-2222", DEVICE_B)
+        # Erst ein Handy-Frame meldet dem Adapter die Wire-chat_id des Geräts.
+        _dispatch_user_post(adapter, peer_a, chat_a, "hallo", "origin-rot-1")
+        await adapter.drain_bg_tasks()
+        assert adapter._crypto_sessions[DEVICE_A].chat_id == chat_a
+        assert adapter._crypto_sessions[DEVICE_B].chat_id is None
+
+        # Neu-Handshake von Gerät A OHNE weiteren Handy-Frame (24-h-Rotation).
+        peer_a2 = await _establish_session(adapter, ws, "b4rot-a2", chat_a, DEVICE_A)
+        rotated = adapter._crypto_sessions[DEVICE_A]
+        assert rotated.session_id == "b4rot-a2"
+        assert rotated.chat_id == chat_a, "chat_id ging bei der Rotation verloren"
+
+        # Anruf-Fan-out: genau eine fähige Session (A), entschlüsselbar vom Handy.
+        frames = adapter._call_fanout_frames("probe", {}, None)
+        assert len(frames) == 1
+        assert frames[0]["chat_id"] == chat_a
+        assert peer_a2.decrypt_frame(frames[0]) == {}
+
+        # Gerät B rotiert ohne je einen Frame gesendet zu haben: erbt NICHT
+        # die chat_id von A (kein fremder Konversations-Rahmen).
+        await _establish_session(adapter, ws, "b4rot-b2", "chat-bbbb-2222", DEVICE_B)
+        assert adapter._crypto_sessions[DEVICE_B].chat_id is None
+        assert len(adapter._call_fanout_frames("probe", {}, None)) == 1
+
+        # Meldet das Handy eine neue chat_id, gewinnt der aktuelle Wert.
+        chat_new = "chat-aaaa-3333"
+        _dispatch_user_post(adapter, peer_a2, chat_new, "neu", "origin-rot-2")
+        await adapter.drain_bg_tasks()
+        assert adapter._crypto_sessions[DEVICE_A].chat_id == chat_new
+
+    def test_legacy_hello_without_device_id_inherits_chat_id(self, tmp_path):
+        return asyncio.run(self._test_legacy_hello_without_device_id_inherits_chat_id(tmp_path))
+
+    async def _test_legacy_hello_without_device_id_inherits_chat_id(self, tmp_path) -> None:
+        adapter, ws = make_adapter(
+            {"FLIPSI_PHONE_PIN_FILE": str(tmp_path / "pins.json")})
+        adapter.message_callback = None
+        chat_a = "chat-aaaa-1111"
+        peer_a = await _establish_session(adapter, ws, "b4leg-a1", chat_a, DEVICE_A)
+        _dispatch_user_post(adapter, peer_a, chat_a, "hallo", "origin-leg-1")
+        await adapter.drain_bg_tasks()
+        # Legacy-Hello OHNE device_id: die Map wird geleert, die vorige
+        # Primär-Session liefert die chat_id des einzigen Geräts.
+        peer2 = _ph3_adapter.PhoneCryptoPeer(
+            "agent-a", IDENTITY["identity_pub"], IDENTITY["prekey_pub"])
+        adapter._handle_crypto_hello(peer2.make_hello("b4leg-a2"))
+        await adapter.drain_bg_tasks()
+        acks = [f for f in ws.sent if f.get("type") == "crypto.hello_ack"
+                and f.get("session_id") == "b4leg-a2"]
+        assert acks
+        peer2.consume_ack(acks[-1])
+        assert len(adapter._crypto_sessions) == 1
+        assert adapter._crypto_session.chat_id == chat_a
+        frames = adapter._call_fanout_frames("probe", {}, None)
+        assert len(frames) == 1
+        assert frames[0]["chat_id"] == chat_a
+        assert peer2.decrypt_frame(frames[0]) == {}
+
+
 class TestB4EchoVerband:
     """Nutzer-Post von Gerät A → chat.sync.enc an ALLE ANDEREN Slots (je
     eigene Chiffre), sync_of-Kette, Dedup je msg_id."""
