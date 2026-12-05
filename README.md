@@ -23,6 +23,7 @@ A community **Hermes Android companion app** — FlipsiBridge builds the connect
 ## Features
 - **End-to-end encrypted chat** — Double Ratchet (X25519 + X3DH + AES-256-GCM) phone <-> agent; the relay sees only ciphertext
 - **Multi-agent chat** — multiple agents in one app: status chips (sent/delivered/read), presence, offline spool (24 h), second-device live status
+- **Voice calls, both ways** — the agent can call your phone (full-screen ringing, accept or decline, hold-to-talk or hands-free with on-device speech recognition) and you can call the agent from the chat header. A call can ask a question and feed your spoken answer straight into the running task; during a call, audio goes through a connected car kit or Bluetooth headset
 - **58 device tools** — camera, screen, screen recording, files, notifications, microphone streaming, media, clipboard, SMS, calls, apps, alarm/timer, torch, Health Connect
 - **mTLS device enrollment** — per-device client certificates enforced at the reverse proxy (default-deny: no cert, no chat routes)
 - **Hardened by default** — the installer ships a sandboxed systemd unit (own service user, `ProtectSystem=strict`), secrets at 0640, auth lockouts active from day one
@@ -187,7 +188,7 @@ No OpenClaw adapter ships yet. If you're building one, open an issue — protoco
 
 ## Roadmap
 
-The vision: **give Hermes its own phone** — a fully autonomous mobile presence. Shipped milestones live in the [CHANGELOG](CHANGELOG.md) — file/media transfer, multi-device live status, notifications, clipboard, SMS/calls, location, microphone recording, text-to-speech, mTLS enrollment and the hardened signed installer are all in.
+The vision: **give Hermes its own phone** — a fully autonomous mobile presence. Shipped milestones live in the [CHANGELOG](CHANGELOG.md) — file/media transfer, multi-device live status, notifications, clipboard, SMS/calls, location, microphone recording, text-to-speech, voice calls in both directions, mTLS enrollment and the hardened signed installer are all in.
 
 ### Upcoming
 - Certificate pinning in the app (with backup pins for CA rotation)
