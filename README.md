@@ -13,6 +13,8 @@ A community **Hermes Android companion app** — FlipsiBridge builds the connect
 
 > ⚠️ Not affiliated with Nous Research — community project (TechFlipsi), listed in the official [plugin catalog](https://hermes-agent.nousresearch.com/docs/plugins/hermes-android) and on [hermesatlas.com](https://hermesatlas.com).
 
+> 📢 **Play testers wanted:** We're actively looking for testers for FlipsiBridge on Google Play. How to join: see the [Play tester call](https://github.com/TechFlipsi/FlipsiBridge/discussions/7). Questions or feedback? Join our [Discord](https://discord.gg/zHPhQ7EaqH).
+
 ## Screenshots
 <p align="center">
   <img src="docs/img/fb-home.png" width="320" alt="FlipsiBridge Verbindungs- und Kopplungsansicht (Demo-Daten)" vspace="6">
@@ -68,6 +70,8 @@ adb install app/build/outputs/apk/github/debug/flipsibridge-*-github.apk
 ```
 
 > The Latest-Build APK is a debug build — Android/Play Protect may warn on install. Prefer the signed release APKs for regular use.
+
+Prefer Google Play? Join our Play test — see the [Play tester call](https://github.com/TechFlipsi/FlipsiBridge/discussions/7).
 
 ### 3. Grant permissions on the phone
 
