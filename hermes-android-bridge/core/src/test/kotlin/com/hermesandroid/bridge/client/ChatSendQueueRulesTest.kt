@@ -280,4 +280,32 @@ class ChatSendQueueRulesTest {
         // Anfügen unter dem Deckel ändert nichts an der Reihenfolge.
         assertEquals("t7", list.first().text)
     }
+
+    // ── W33-L27 (K1): Wecker-Merker nach dem Beenden des Aufgabenbereichs ────
+    //
+    // Ohne Korrektur rot: wakeNeeded existierte nicht (die Guard-Einzeiler-
+    // Bedingung im RelayClient war unausdrückbar) und nach dem bewussten
+    // Trennen blieb der Merker stehen — der Test-Verband fordert genau die
+    // Trennen-Räumung herbei (Merker 0 danach).
+
+    @Test
+    fun weckerMerkerNullGestattetJedenNeuenWecker() {
+        // Nach der Trennen-Räumung (Merker 0): jeder neue Wecker entsteht.
+        assertTrue(ChatSendQueueRules.wakeNeeded(0L, 1_000_000L))
+        assertTrue(ChatSendQueueRules.wakeNeeded(0L, 0L))
+    }
+
+    @Test
+    fun toterMerkerBlockiertBisZurRaumungRegelBleibtAusschliesslich() {
+        // AM CODE HERGELEITET: alt stehender Merker (nach Trennen in der
+        // Vergangenheit, nie mehr feuern — Koroutine tot) VOR der Räumung:
+        // alter Zeitpunkt < neuer Vorschlag → kein neuer Wecker = BLOCKADE
+        // (daher muss RelayClient beim Beenden des Aufgabenbereichs auf 0
+        // räumen — Verhalten, nicht Regel).
+        assertFalse(ChatSendQueueRules.wakeNeeded(1_000L, 31_000L))
+        // Identischer Zeitpunkt: längst geplant → kein zweiter Wecker.
+        assertFalse(ChatSendQueueRules.wakeNeeded(31_000L, 31_000L))
+        // FRÜHERER Merker als Vorschlag: neuer (früherer) Wecker ersetzt.
+        assertTrue(ChatSendQueueRules.wakeNeeded(31_000L, 1_000L))
+    }
 }

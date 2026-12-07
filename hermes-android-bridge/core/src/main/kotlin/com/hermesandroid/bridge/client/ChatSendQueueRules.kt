@@ -133,6 +133,19 @@ object ChatSendQueueRules {
     fun nextWakeMs(state: State, nowMs: Long): Long? =
         state.items.minOfOrNull { it.nextAttemptMs }?.takeIf { it > nowMs }
 
+    /**
+     * W33-L27 (K1) — Wecker-Merker-Regel: gestattet ein bereits stehender
+     * Merker (chatSendQueueWakeMs) einen NEUEN Wecker? Nur 0 (kein Wecker)
+     * oder ein SPÄTERER Merker-Zeitpunkt (ein früherer deckt ab, identischer
+     * ist längst geplant) lassen nach-planen. Stirbt der Aufgabenbereich
+     * (bewusstes Trennen), stirbt die Wecker-Koroutine UNBENANNT — der
+     * stehen gebliebene (tote, in der Vergangenheit liegende) Merker block-
+     * ierte sonst jeden neuen Wecker für immer; der Aufrufer setzt ihn beim
+     * Beenden des Aufgabenbereichs auf 0 (Regeln: nur entscheiden, nie merken).
+     */
+    fun wakeNeeded(existingWakeMs: Long, candidateMs: Long): Boolean =
+        existingWakeMs == 0L || existingWakeMs > candidateMs
+
     fun backoffMs(attempt: Int): Long {
         val shift = (attempt - 1).coerceIn(0, 2)
         return (RETRY_BASE_MS shl shift).coerceAtMost(RETRY_CAP_MS)

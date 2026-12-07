@@ -1693,6 +1693,12 @@ object RelayClient {
         generation++
         webSocket?.close(1000, "Client disconnecting")
         webSocket = null
+        // W33-L27 (K1): mit dem Aufgabenbereich stirbt die geplante Wecker-
+        // Koroutine UNBENANNT — der stehen gebliebene Merker (toter, in der
+        // Vergangenheit liegender Zeitpunkt, nie mehr feuern) blockierte
+        // danach jeden neuen Wecker (nur 0 oder späterer Zeitpunkt ließ
+        // durch). Merker beim Beenden des Aufgabenbereichs zurücksetzen.
+        synchronized(chatSendQueueGate) { chatSendQueueWakeMs = 0L }
         scope?.cancel()
         scope = null
         // W4-FIX-JAG2 (C2): Queue mit dem Scope räumen — späte onMessage-
@@ -6064,7 +6070,7 @@ object RelayClient {
         val activeScope = scope ?: return
         val wakeAt = synchronized(chatSendQueueGate) {
             ChatSendQueueRules.nextWakeMs(chatSendQueueState, System.currentTimeMillis())
-                ?.takeIf { chatSendQueueWakeMs == 0L || chatSendQueueWakeMs > it }
+                ?.takeIf { ChatSendQueueRules.wakeNeeded(chatSendQueueWakeMs, it) }
                 ?.also { chatSendQueueWakeMs = it }
                 ?: return
         }
