@@ -17,6 +17,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import com.hermesandroid.bridge.BridgeApplication
 import com.hermesandroid.bridge.BuildConfig
+import com.hermesandroid.bridge.i18n.VoiceLanguage
 import com.hermesandroid.bridge.model.ActionResult
 import com.hermesandroid.bridge.model.ScreenNode
 import com.hermesandroid.bridge.model.computeHash
@@ -968,6 +969,20 @@ object ActionExecutor {
                             android.speech.tts.TextToSpeech.OnInitListener { status ->
                                 val ready = status == android.speech.tts.TextToSpeech.SUCCESS
                                 ttsReady = ready
+                                // W33 P7 a (Issue 9, Punkt 1): auch /speak spricht
+                                // in der App-/Systemsprache (VoiceLanguage leitet
+                                // die Sprech-Locale ab) statt der Engine-vorein-
+                                // gestellten Sprache (meist Deutsch). Sprache-
+                                // Schwarm-Fail = ehrlich weiter (Queue-Text kann
+                                // trotzdem gesprochen werden — Engine fällt auf
+                                // ihre eigene Fallback-Stimme zurück).
+                                if (ready) {
+                                    runCatching {
+                                        tts?.setLanguage(
+                                            VoiceLanguage.sprechSprache(java.util.Locale.getDefault()),
+                                        )
+                                    }
+                                }
                                 if (cont.isActive) cont.resume(ready)
                             },
                         )

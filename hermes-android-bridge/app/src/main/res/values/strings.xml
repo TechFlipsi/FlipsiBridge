@@ -485,6 +485,14 @@
     <string name="media_voice_pause_a11y">Sprachnachricht pausieren</string>
     <string name="chat_tts_voice_prepare">Erzeuge Audio …</string>
     <string name="chat_tts_voice_prepare_a11y">Sprachnachricht-Datei wird erzeugt — einen Moment</string>
+    <!-- W33 P7 a: TTS-Fehlertexte folgen der App-/Systemsprache; die Sprech-
+         Sprache wird aus dem Gerät abgeleitet (auch Italienisch) statt fest
+         Deutsch. chat_tts_missing_data trägt den Sprachnamen als %1$s. -->
+    <string name="chat_tts_missing_data">Keine Sprachdaten für %1$s installiert — Vorlesen nicht möglich</string>
+    <string name="chat_tts_no_engine">Keine Sprachausgabe-Engine gefunden — Vorlesen nicht verfügbar</string>
+    <string name="chat_tts_lang_german">Deutsch</string>
+    <string name="chat_tts_lang_english">Englisch</string>
+    <string name="chat_tts_lang_italian">Italienisch</string>
     <string name="chat_voice_too_short">Sprachnachricht zu kurz — verworfen</string>
     <string name="chat_voice_recording_swipe_hint">‹ Wischen zum Abbrechen</string>
     <string name="chat_voice_recording_cancel_active">Loslassen = Abbrechen</string>

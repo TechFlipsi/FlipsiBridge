@@ -491,6 +491,14 @@
     <string name="media_voice_pause_a11y">Pause voice message</string>
     <string name="chat_tts_voice_prepare">Generating audio …</string>
     <string name="chat_tts_voice_prepare_a11y">Voice message audio is being generated — one moment</string>
+    <!-- W33 P7 a: TTS error texts follow the app/system language; the speech
+         language is derived from the device (incl. Italian) instead of fixed
+         German. chat_tts_missing_data carries the language name as %1$s. -->
+    <string name="chat_tts_missing_data">No %1$s voice data installed — reading aloud not possible</string>
+    <string name="chat_tts_no_engine">No text-to-speech engine found — reading aloud unavailable</string>
+    <string name="chat_tts_lang_german">German</string>
+    <string name="chat_tts_lang_english">English</string>
+    <string name="chat_tts_lang_italian">Italian</string>
     <string name="chat_voice_too_short">Recording too short — discarded</string>
     <string name="chat_voice_recording_swipe_hint">‹ Swipe to cancel</string>
     <string name="chat_voice_recording_cancel_active">Release = cancel</string>

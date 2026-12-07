@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.hermesandroid.bridge.R
+import com.hermesandroid.bridge.i18n.VoiceLanguage
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,6 +117,23 @@ object ChatSpeechSpeaker {
     val speakingIds: StateFlow<Set<Long>> get() = speakingFlow
 
     /**
+     * W33 P7 a (Issue 9, Punkt 1): Fehlertext „fehlende Sprachdaten“ in der
+     * APP-Sprache (Ressourcen auflösen über den Kontext) — der genannte
+     * Sprachname folgt der Sprech-Sprache (de/en/it eigener Text, unbekannte
+     * Sprache → ehrlich der Sprach-Code).
+     */
+    private fun fehltextSprachdaten(context: Context, ziel: Locale): String {
+        val nameKey = when (ziel.language?.lowercase()) {
+            "de" -> R.string.chat_tts_lang_german
+            "en" -> R.string.chat_tts_lang_english
+            "it" -> R.string.chat_tts_lang_italian
+            else -> null // unbekannte Sprache → Code als Platzhalter
+        }
+        val name = nameKey?.let { context.getString(it) } ?: (ziel.language ?: ziel.toString())
+        return context.getString(R.string.chat_tts_missing_data, name)
+    }
+
+    /**
      * Engine lazyl anlegen (einmal je Prozess). Der App-Context verhindert
      * Activity-Leaks; ein zweiter Aufruf ist ein No-op.
      */
@@ -131,9 +150,11 @@ object ChatSpeechSpeaker {
             )
             val engine = TextToSpeech(context.applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    // Deutsch als Zielsprache; fehlende Sprachdaten = ehrlicher
-                    // Fail statt Kauderwelsch-Rate. W16 B2: SPEECH-Attribute auch
-                    // für die Datei-Synthese (Agenten-Antwort als Audio-Datei).
+                    // W33 P7 a (Issue 9, Punkt 1): die Zielsprache kommt aus der
+                    // App-/Systemsprache (AppLanguageGate richtet Locale.getDefault
+                    // per App-Wahl) — auch Italienisch — statt fest Deutschland.
+                    // Fehlende Sprachdaten = ehrlicher Fail mit ÜBERSETZTEM Text.
+                    val ziel = VoiceLanguage.sprechSprache(Locale.getDefault())
                     val handle = engineRef.get()
                     val result = if (handle != null) runCatching {
                         handle.setAudioAttributes(
@@ -144,15 +165,16 @@ object ChatSpeechSpeaker {
                         )
                         // Handle statt tts?: der Init-Callback kann NACH dem Assign
                         // an tts= laufen — das lokale Engine-Handle ist immer da.
-                        handle.setLanguage(Locale.GERMANY)
+                        handle.setLanguage(ziel)
                     }.getOrNull() else null
                     stateFlow.value = when (result) {
                         TextToSpeech.LANG_MISSING_DATA, TextToSpeech.LANG_NOT_SUPPORTED ->
-                            ChatSpeechState.Failed("Keine deutschen Sprachdaten installiert — Vorlesen nicht möglich")
+                            ChatSpeechState.Failed(fehltextSprachdaten(context, ziel))
                         else -> ChatSpeechState.Ready
                     }
                 } else {
-                    stateFlow.value = ChatSpeechState.Failed("Keine Sprachausgabe-Engine gefunden — Vorlesen nicht verfügbar")
+                    stateFlow.value =
+                        ChatSpeechState.Failed(context.getString(R.string.chat_tts_no_engine))
                 }
             }
             engineRef.set(engine)
