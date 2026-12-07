@@ -12,6 +12,14 @@ package com.hermesandroid.bridge.client
  * Die Regel entscheidet genau hier: Bildlauf, wenn die geschätzte
  * Inhaltshöhe das Fenster überschreitet, sonst Feststellung wie zuvor
  * (Hochformat unverändert — derselbe Container, kein Zusatz-Zustand).
+ *
+ * W33-L21 Nachreichung — Stauchen statt Wischen: am Emulator ließ die
+ * ENGSTE Lage (~93,8 dp wirksame Sicht, Scaffold-Boden von oben und unten)
+ * auch den Bildlauf fehlgehen (Tasten unter dem Rand; Wischen löste kein
+ * vollständiges Erreichen der Tasten). [darstellung] staucht jetzt: bei
+ * kleiner wirksamer Höhe KOMPAKT (Art-Zeile + Name + Tasten) oder MINIMAL
+ * (Name + Tasten) — OHNE Bildlauf, Signet und Grund entfallen; im
+ * Hochformat bleibt es bei NORMAL (unveränderte Darstellung).
  */
 object KlingelKarteRegeln {
 
@@ -88,4 +96,65 @@ object KlingelKarteRegeln {
      * defekt: Tasten unter dem Rand).
      */
     fun alteFesteDarstellungHatteBildlauf(): Boolean = false
+
+    // ═══ W33-L21 Nachreichung: Stauchen statt Wischen ══════════════════════
+    //
+    // Befund am Emulator (1280×720, Querlage, Dichte 2,75): die Karte erhielt
+    // vom Eltern-Element (Scaffold-Boden: TopBar-Nachlass oben, Boden-Slot
+    // unten — ChatScreen „Call-Overlay-Ebene“) nur ~93,8 dp wirksame Sicht-
+    // Höhe; der 456-dp-Inhalt lief daher in den Bildlauf, und beide Tasten
+    // blieben unter dem Rand. Wischen soll die Tasten nicht retten — DIE
+    // KARTE STAUCHT: bei kleiner wirksamer Höhe zeigt sie kompakt ohne
+    // Bildlauf Agentenname und beide Tasten (KOMPAKT zusätzlich die Art-
+    // Zeile); Signet und Grund entfallen.
+
+    /** Baustein-Art-Zeile (15sp, eine Zeile). */
+    const val KOMPAKT_ART_ZEILE_DP = 20f
+    /** Baustein Agentenname (30sp, eine Zeile). */
+    const val KOMPAKT_ALIAS_ZEILE_DP = 36f
+    /** Abstand nach der Art-Zeile. */
+    const val KOMPAKT_ABSTAND_1_DP = 6f
+    /** Abstand über den Tasten. */
+    const val KOMPAKT_ABSTAND_2_DP = 8f
+
+    /** Baustein-Höhe der KOMPAKT-Karte (Art-Zeile + Alias + Tasten). */
+    fun kompaktBedarfDp(): Float =
+        KOMPAKT_ART_ZEILE_DP + KOMPAKT_ABSTAND_1_DP + KOMPAKT_ALIAS_ZEILE_DP +
+            KOMPAKT_ABSTAND_2_DP + TASTEN_DP
+
+    /** Baustein-Höhe der MINIMAL-Karte (Alias + Tasten, Art-Zeile entfällt). */
+    fun minimalBedarfDp(): Float =
+        KOMPAKT_ALIAS_ZEILE_DP + KOMPAKT_ABSTAND_2_DP + TASTEN_DP
+
+    /** Darstellungs-Stufe der Klingel-Karte. */
+    enum class KlingelDarstellung {
+        /** Volle Karte wie im Hochformat (kein Stauchen nötig). */
+        NORMAL,
+        /** Gestaucht: Art-Zeile + Agentenname + beide Tasten, OHNE Bildlauf. */
+        KOMPAKT,
+        /** Gestaucht, engste Stufe: Agentenname + beide Tasten, OHNE Bildlauf. */
+        MINIMAL,
+    }
+
+    /**
+     * Stauchen-Kernregel: bei kleiner wirksamer Sicht-Höhe wählt die Karte
+     * eine Kompakt-STUFE, beide Tasten bleiben ohne Wischen erreichbar.
+     * NORMAL (= volle Karte wie im Hochformat), wenn die Höhe unbekannt
+     * (≤ 0, ehrlicher Rückfall) ist oder der geschätzte Inhalt passt;
+     * KOMPAKT, wenn die engere Karte samt Art-Zeile hineinpasst; sonst
+     * MINIMAL (Name + Tasten — der Name überlebt vor der Überschrift).
+     */
+    fun darstellung(anzichtHoeheDp: Float, grundZeilen: Int = 3): KlingelDarstellung {
+        if (anzichtHoeheDp <= 0f) {
+            return KlingelDarstellung.NORMAL
+        }
+        if (!bildlaufNotwendig(anzichtHoeheDp, grundZeilen)) {
+            return KlingelDarstellung.NORMAL
+        }
+        return if (anzichtHoeheDp >= kompaktBedarfDp()) {
+            KlingelDarstellung.KOMPAKT
+        } else {
+            KlingelDarstellung.MINIMAL
+        }
+    }
 }

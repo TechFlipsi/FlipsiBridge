@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -186,12 +187,55 @@ fun CallRingingOverlay(
             // die Karte sicher ein, wenn der Inhalt das Fenster überschreitet
             // (KlingelKarteRegeln.wirksameAnzichtHoeheDp). Hochformat
             // unverändert: dort zieht das Umfeld weiter die engere Höhe.
-            val brauchtBildlauf = KlingelKarteRegeln.bildlaufNotwendig(
-                anzichtHoeheDp = KlingelKarteRegeln.wirksameAnzichtHoeheDp(
+            //
+            // W33-L21 Nachreichung (Stauchen statt Wischen): in der ENGSTEN
+            // Lage (Emulator: ~93,8 dp wirksame Sicht nach TopBar-Nachlass und
+            // Boden-Slot) ist auch der Bildlauf die falsche Antwort — beide
+            // Tasten blieben unter dem Rand. Die Regel KlingelKarteRegeln.
+            // darstellung wählt dort KOMPAKT/MINIMAL: eine gestauchte Karte
+            // OHNE Bildlauf, die Agentenname und beide Tasten ohne Wischen
+            // zeigt (KOMPAKT zusätzlich die Art-Zeile; Signet und Grund
+            // entfallen). Hochformat: die Regel antwortet NORMAL — derselbe
+            // Pfad wie zuvor, unangetastet.
+                val anzichtHoeheDp = KlingelKarteRegeln.wirksameAnzichtHoeheDp(
                     umfeldHoeheDp = maxHeight.value,
                     fensterHoeheDp = LocalConfiguration.current.screenHeightDp.toFloat(),
-                ),
-            )
+                )
+                val darstellung = KlingelKarteRegeln.darstellung(anzichtHoeheDp)
+                if (darstellung == KlingelKarteRegeln.KlingelDarstellung.KOMPAKT) {
+                    KlingelEngKarte(
+                        art = stringResource(
+                            if (session.kind == "voice") {
+                                R.string.call_ring_kind_voice
+                            } else {
+                                R.string.call_ring_kind_generic
+                            },
+                        ),
+                        alias = alias,
+                        onAccept = onAccept,
+                        onDecline = onDecline,
+                        bedarfDp = KlingelKarteRegeln.kompaktBedarfDp(),
+                    )
+                } else if (darstellung == KlingelKarteRegeln.KlingelDarstellung.MINIMAL) {
+                    KlingelEngKarte(
+                        art = null,
+                        alias = alias,
+                        onAccept = onAccept,
+                        onDecline = onDecline,
+                        bedarfDp = KlingelKarteRegeln.minimalBedarfDp(),
+                    )
+                }
+                if (darstellung == KlingelKarteRegeln.KlingelDarstellung.NORMAL) {
+                // W33-L21 (Befund Querlage 1280×720): der Inhalt stand fest mittig OHNE
+                // Bildlauf — war er höher als das Fenster, überlief er an beider Enden:
+                // oben die zusammengequetschte Überschrift, unten lagen „Annehmen“ und
+                // „Ablehnen“ unter dem Rand. Jetzt: Bildlauf GENAU dann, wenn die
+                // Regel KlingelKarteRegeln Bedarf schätzt; sonst bleibt die Karte
+                // unangetastet (Hochformat unverändert — derselbe Container, kein
+                // Zusatz-Modifier).
+                val brauchtBildlauf = KlingelKarteRegeln.bildlaufNotwendig(
+                    anzichtHoeheDp = anzichtHoeheDp,
+                )
             Column(
                 modifier = Modifier
                     .then(
@@ -286,6 +330,81 @@ fun CallRingingOverlay(
                 )
             }
         }
+        }  // if (KlingelDarstellung.NORMAL)
+        }
+    }
+}
+
+/**
+ * W33-L21 Nachreichung: GESTAUCHTE Klingel-Karte (Querlage/kleine wirksame
+ * Sicht-Höhe, KlingelKarteRegeln.darstellung → KOMPAKT/MINIMAL) — OHNE
+ * Bildlauf OHNE Wischen: die Regel liefert die Baustein-Höhe ([bedarfDp]),
+ * die Karte verlangt sie vom Eltern-Element selbst (requiredHeight, der
+ * Eltern-Verband im ChatScreen-Scaffold gibt weniger, kein Ausschnitt) und
+ * zeigt mittig Agentenname und beide Tasten; bei [art] != null (KOMPAKT)
+ * zusätzlich die Art-Zeile. Signet und Grund entfallen (Baustein-Mathematik
+ * der Regel). Im Hochformat läuft dieser Pfad NICHT (Regel: NORMAL).
+ */
+@Composable
+private fun KlingelEngKarte(
+    art: String?,
+    alias: String,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    bedarfDp: Float,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .requiredHeight(bedarfDp.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (art != null) {
+            Text(
+                text = art,
+                color = FlipsiColors.TextSecondary,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(KlingelKarteRegeln.KOMPAKT_ABSTAND_1_DP.dp))
+        }
+        Text(
+            text = alias,
+            color = FlipsiColors.TextPrimary,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(KlingelKarteRegeln.KOMPAKT_ABSTAND_2_DP.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Dieselben Kontrast-Kombos wie die volle Karte (Void auf
+            // SignalRed = 4,87:1 / Void auf SignalGreen = 7,99:1),
+            // 48-dp-Pills wie gehabt.
+            CallPillButton(
+                label = stringResource(R.string.call_action_decline),
+                a11y = stringResource(R.string.call_action_decline_a11y),
+                background = FlipsiColors.SignalRed,
+                content = FlipsiColors.Void,
+                modifier = Modifier.weight(1f),
+                onClick = onDecline,
+            )
+            CallPillButton(
+                label = stringResource(R.string.call_action_accept),
+                a11y = stringResource(R.string.call_action_accept_a11y),
+                background = FlipsiColors.SignalGreen,
+                content = FlipsiColors.Void,
+                modifier = Modifier.weight(1f),
+                onClick = onAccept,
+            )
         }
     }
 }

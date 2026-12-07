@@ -133,4 +133,90 @@ class KlingelKarteRegelnTest {
         // Umfeld entscheidet (keine Neuerung, ehrlicher Rückfall).
         assertEquals(300f, KlingelKarteRegeln.wirksameAnzichtHoeheDp(300f, 0f))
     }
+
+    // ── W33-L21 Nachreichung: Stauchen statt Wischen ────────────────────────
+    //
+    // OHNE KORREKTUR ROT (am Code hergeleitet, Kotlin läuft am Server nicht):
+    // darstellung() fehlt — die Karte wischte statt zu stauchen; am Emulator
+    // (1280×720, Querlage, Dichte 2,75) lag die wirksame Sicht-Höhe bei
+    // ~93,8 dp (720 px = 262 dp Fenster minus TopBar-Nachlass 88 dp minus
+    // Boden-Slot 80 dp), der 456-dp-Inhalt lief in den Bildlauf und beide
+    // Tasten blieben unter dem Rand.
+
+    @Test
+    fun kompakte_baustein_mathematik() {
+        // Reine Baustein-Mathematik (KOMPAKT = Art-Zeile + Alias + Tasten):
+        // 20 + 6 + 36 + 8 + 48 = 118.
+        assertEquals(118f, KlingelKarteRegeln.kompaktBedarfDp())
+        // MINIMAL = Alias + Tasten: 36 + 8 + 48 = 92.
+        assertEquals(92f, KlingelKarteRegeln.minimalBedarfDp())
+    }
+
+    @Test
+    fun engste_querlage_staucht_auf_minimal() {
+        // Am-Emulator-Befund: ~93,8 dp wirksame Sicht-Höhe. Der Regel-
+        // Aufruf bekommt dieselbe Zahl wirksam (Umfeld ENGER als das
+        // Fenster 262 dp). MINIMAL passt in die Sicht — ohne Wischen
+        // bleiben Agentenname (Alias-Baustein) und beide Tasten sichtbar;
+        // die KOMPAKT-Karte (118 dp) passt dort NICHT hinein.
+        val engsteSicht = KlingelKarteRegeln.wirksameAnzichtHoeheDp(
+            umfeldHoeheDp = 93.8f,
+            fensterHoeheDp = querlageHoeheDenseDp,
+        )
+        assertEquals(
+            KlingelKarteRegeln.KlingelDarstellung.MINIMAL,
+            KlingelKarteRegeln.darstellung(engsteSicht),
+        )
+        assertTrue(
+            "MINIMAL-Karte passt in die gemessene Sicht (93,8 dp)",
+            KlingelKarteRegeln.minimalBedarfDp() <= 93.8f,
+        )
+        assertTrue(KlingelKarteRegeln.kompaktBedarfDp() > 93.8f)
+    }
+
+    @Test
+    fun engere_querlage_staucht_kompakt_mit_art_zeile() {
+        // Die dichte-Querlage des Tests (262 dp, kein Scaffold-Boden gemappt):
+        // Bildlauf-Wurf, aber die KOMPAKT-Karte (118 dp) passt — Art-Zeile,
+        // Agentenname und beide Tasten ganz ohne Wischen.
+        assertEquals(
+            KlingelKarteRegeln.KlingelDarstellung.KOMPAKT,
+            KlingelKarteRegeln.darstellung(querlageHoeheDenseDp),
+        )
+        assertTrue(
+            KlingelKarteRegeln.kompaktBedarfDp() <= querlageHoeheDenseDp,
+        )
+    }
+
+    @Test
+    fun beide_gestauten_stufen_erhalten_die_48dp_tasten() {
+        // KEINE Stufe schrumpft unter das 48-dp-Touch-Ziel der Pills:
+        // beide Baustein-Höhen tragen die volle TASTEN_DP.
+        assertTrue(KlingelKarteRegeln.kompaktBedarfDp() >= KlingelKarteRegeln.TASTEN_DP)
+        assertTrue(KlingelKarteRegeln.minimalBedarfDp() >= KlingelKarteRegeln.TASTEN_DP)
+        assertTrue(
+            KlingelKarteRegeln.kompaktBedarfDp() > KlingelKarteRegeln.minimalBedarfDp(),
+        )
+    }
+
+    @Test
+    fun hochformat_und_unbekannte_hoehe_bleiben_normal() {
+        // Hochformat: Inhalt (456 dp) passt ins Umfeld (576 dp) → NORMAL,
+        // dieselbe Karte wie zuvor (KEIN Stauchen im Hochformat).
+        assertEquals(
+            KlingelKarteRegeln.KlingelDarstellung.NORMAL,
+            KlingelKarteRegeln.darstellung(
+                KlingelKarteRegeln.wirksameAnzichtHoeheDp(576f, hochformatHoeheDp),
+            ),
+        )
+        assertEquals(
+            KlingelKarteRegeln.KlingelDarstellung.NORMAL,
+            KlingelKarteRegeln.darstellung(hochformatHoeheDp),
+        )
+        // Unbekannte Höhe (≤ 0) → ehrlicher Rückfall NORMAL.
+        assertEquals(
+            KlingelKarteRegeln.KlingelDarstellung.NORMAL,
+            KlingelKarteRegeln.darstellung(0f),
+        )
+    }
 }
