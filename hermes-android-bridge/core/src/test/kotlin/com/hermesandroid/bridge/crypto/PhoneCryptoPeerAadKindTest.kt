@@ -227,7 +227,7 @@ class PhoneCryptoPeerAadKindTest {
         // Rückfall NUR die fb-v1-Form (oben bytesgleich geprüft).
         val frame = phone.encryptFrame("chat.send.enc", chatId,
             mapOf("msg_id" to "", "text" to "alt-srv"))
-        assertEquals("fb-v1-form unverändert im Frame-Nachbau",
+        assertArrayEquals("fb-v1-form unverändert im Frame-Nachbau",
             CryptoEngine.utf8("fb-v1|${frame.get("session_id").asString}|" +
                 "${frame.get("chat_id").asString}|${frame.get("agent_id").asString}"),
             CryptoEngine.utf8("fb-v1|$sid|$chatId|agent1"))
