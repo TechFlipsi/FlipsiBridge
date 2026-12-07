@@ -3495,7 +3495,18 @@ object RelayClient {
     private fun handleCryptoHelloAck(json: JsonObject) {
         val sessionId = stringOf(json, "session_id") ?: return
         val agentId = stringOf(json, "agent_id") ?: return
-        val peer = pendingCryptoPeers.remove(sessionId) ?: return
+        // SE6/N4: Bestätigung nur zuordnen, wenn die Agenten-Kennung des
+        // Frames zur Kennung des Peers passt (Guard JVM-testbar in
+        // HelloAckRouting.isOwnHelloAck). Fremde Kennung bei unserer
+        // Session-ID (Alt-Relay, Querrouter, Spoof) = verworfener Frame:
+        // NICHT in cryptoSessions einhängen — der pending Peer bleibt für
+        // die echte Bestätigung desselben Handshakes bestehen.
+        val peer = pendingCryptoPeers[sessionId] ?: return
+        if (!isOwnHelloAck(agentId, peer.agentId)) {
+            Log.w(TAG, "PH-3: hello_ack mit fremder Agenten-Kennung — verworfen (fail-closed)")
+            return
+        }
+        pendingCryptoPeers.remove(sessionId)
         try {
             peer.consumeAck(json)
             cryptoSessions[agentId] = peer
