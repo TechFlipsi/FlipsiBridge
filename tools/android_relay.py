@@ -9027,6 +9027,19 @@ async def _handle_crypto_hello(request: web.Request, state: _RelayState) -> web.
     if not agent_id or not (8 <= len(session_id) <= 128):
         return web.json_response(
             {"error": "agent_id and session_id (8-128 chars) required"}, status=400)
+    # P1 b (Anruf ohne vorherige Nachricht): neue App-Versionen schicken im
+    # Hello die aktuelle Kennung der Unterhaltung (`chat_id`, Klartext) —
+    # der Agent lernt daraus den Wire-chat_id UND kann damit sofort einen
+    # Anruf fanouten, ohne auf eine erste Handy-Nachricht zu warten.
+    # Der Agenten-Frame war bislang auf feste Felder beschränkt; hier wird
+    # die Kennung ausdrücklich durchgereicht. Ungültiger Form (8–128,
+    # UTF-8) fail-closed 400 (Parität zum device_id-Form-Gate) — keine
+    # Schrott-Kennung in die Session-Wahrheit.
+    raw_chat_id = body.get("chat_id")
+    chat_id = _enc_frame_valid_chat_id(raw_chat_id)
+    if raw_chat_id is not None and chat_id is None:
+        return web.json_response(
+            {"error": "chat_id must be 8-128 chars"}, status=400)
 
     config = _load_relay_config()
     if agent_id not in _agent_tokens(config):
@@ -9079,6 +9092,7 @@ async def _handle_crypto_hello(request: web.Request, state: _RelayState) -> web.
         "agent_id": agent_id,
         "device_id": device_id,
         **pubs,
+        **({"chat_id": chat_id} if chat_id else {}),
         "ts": int(time.time() * 1000),
     }
     # PH-4-T2: Handshake-Verband signiert (Instanz-Identität + Offline-

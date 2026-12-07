@@ -471,6 +471,11 @@ CALL_SIGNAL_FRAMES = frozenset({          # Phone→Agent: Rückkanal je Session
     "call_ringing.enc", "call_accepted.enc", "call_declined.enc",
     "call_missed.enc", "call_ended.enc", "call_request.enc"})
 _CALL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+# P1 c: Kennung der Unterhaltung aus dem Klartext-Handshake — 8–128 Zeichen,
+# nur sichere Zeichen (Buchstaben, Ziffern, Punkt, Unterstrich, Strich).
+# App-Form 'chat-<12hex>', Relay-Form 'flipsi-phone-<8hex>' — beides drin.
+_CHAT_ID_HANDSHAKE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{7,127}$")
+_PHONE_CHAT_ID_CAP = 32                    # Merk-Datei je Gerät (Disk-RAM-Schutz)
 _CALL_KIND = "voice"                      # v1: Sprachanruf (§3.4)
 _CALL_REASON_MAX_CHARS = 600              # Klingel-Grund (Vollbild-Text)
 _CALL_SAY_MAX_CHARS = 8000                # Durchsage-Cap (Parität Chat-Text-Schiene)
@@ -1261,6 +1266,13 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self.phone_pin_file: str = _cfg(extra, "FLIPSI_PHONE_PIN_FILE") or os.path.join(
             os.path.dirname(os.path.abspath(self.identity_file)) or ".",
             "phone-pin.json")
+        # P1 c: letzte bekannte Wire-chat_id je Gerät — überlebt Agenten-
+        # Neustarts (Legacy-App ohne chat_id im Hello: der Anruf-Pfad braucht
+        # die Kennung, bevor das Handy irgendeinen Frame sendet).
+        self.phone_chat_id_file: str = (
+            _cfg(extra, "FLIPSI_PHONE_CHAT_ID_FILE") or os.path.join(
+                os.path.dirname(os.path.abspath(self.identity_file)) or ".",
+                "phone-chat-ids.json"))
         # --- Zusatz-Order 02.11.2026 („EIN Code für alles", PIPELINE-BUGS): ---
         # FLIPSI_PAIRING_PSK ist TOD. Der zweite Code existierte NUR hier
         # (App-Seite hat nie einen PSK übergeben — genau diese Asymmetrie
@@ -2816,6 +2828,16 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._backfill_last[rate_key] = now
         while len(self._backfill_last) > 8:
             self._backfill_last.pop(next(iter(self._backfill_last)))
+        # P1 c: die Verlaufs-Anfrage lehrt die Kennung — Legacy-App, die im
+        # Hello noch keine chat_id mitbringt, sendet sie hier; gültige Kennung
+        # bindet die Geräte-Session (Anruf-Pfad ohne vorherige Nachricht) und
+        # wird auf der Platte gemerkt. Ungültig → verwerfen (Form-Gate).
+        learned_chat_id = self._valid_chat_id_form(chat_id)
+        if learned_chat_id and getattr(target, "chat_id", None) != learned_chat_id:
+            target.chat_id = learned_chat_id
+            self._chat_id_store_write(
+                str(getattr(target, "device_key", "") or learned_chat_id),
+                learned_chat_id)
         self._schedule(self._send_backfill_response(
             target, chat_id, gateway_chat, limit))
 
@@ -3197,6 +3219,78 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         while self._bg_tasks:
             await self._bg_tasks.pop(0)
 
+    @staticmethod
+    def _valid_chat_id_form(value) -> Optional[str]:
+        """P1 c: Form-Gate für die Kennung der Unterhaltung in Klartext-
+        Nachrichten (Hello, Verlaufs-Anfrage): 8–128 Zeichen, nur sichere
+        Zeichen. Rückgabe = gestrippte Kennung oder None (verwerfen)."""
+        if not isinstance(value, str):
+            return None
+        chat_id = value.strip()
+        if not _CHAT_ID_HANDSHAKE_RE.fullmatch(chat_id):
+            return None
+        return chat_id
+
+    def _chat_id_store_read(self) -> dict:
+        """P1 c: Merk-Datei {"chat_ids": {device_key: chat_id}} lesen.
+        FileNotFoundError = {} (erste Sichtung); OSError/ValueError = {}
+        fail-soft (Warnung — die Kennung vererbt dann nur im Speicher)."""
+        try:
+            with open(self.phone_chat_id_file, "r", encoding="utf-8") as fh:
+                loaded = json.load(fh)
+            raw = (loaded or {}).get("chat_ids") if isinstance(loaded, dict) else None
+            if isinstance(raw, dict):
+                return {str(k): str(v) for k, v in raw.items()
+                        if self._valid_chat_id_form(v)}
+            return {}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            logger.warning(
+                "FlipsiBridge: chat_id-Merk-Datei unlesbar (%s) — Rückfall "
+                "auf Vererbung im Speicher", os.path.basename(self.phone_chat_id_file))
+            return {}
+
+    def _chat_id_store_write(self, device_key: str, chat_id: str) -> None:
+        """P1 c: letzte Kennung je Gerät auf der Platte merken — ATOMAR
+        (Parität phone-pin.json SEC-W2 W2-3: Temp-Datei 0600 + os.replace;
+        der Alt-Bestand bleibt bei jedem Fehler unangetastet). Fail-soft:
+        eine Schreib-Verweigerung darf die laufende Verbindung nicht töten."""
+        try:
+            device_key = str(device_key or "").strip()
+            if not device_key or not self._valid_chat_id_form(chat_id):
+                return
+            entries = self._chat_id_store_read()
+            entries[device_key] = chat_id
+            while len(entries) > _PHONE_CHAT_ID_CAP:
+                entries.pop(next(iter(entries)))
+            payload = json.dumps(
+                {"v": 1, "chat_ids": entries}, indent=2, sort_keys=True) + "\n"
+            directory = (os.path.dirname(os.path.abspath(self.phone_chat_id_file))
+                         or ".")
+            os.makedirs(directory, exist_ok=True)
+            fd, tmp_path = tempfile.mkstemp(
+                prefix=".phone-chat-ids-", dir=directory)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    try:
+                        os.fchmod(fh.fileno(), 0o600)
+                    except AttributeError:
+                        pass  # mkstemp legt die Datei ohnehin 0600 an
+                    fh.write(payload)
+                os.replace(tmp_path, self.phone_chat_id_file)
+            except BaseException:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+                raise
+        except OSError:
+            logger.warning(
+                "FlipsiBridge: chat_id-Merk-Datei nicht schreibbar (%s) — "
+                "Kennung überlebt den Neustart nur ungesichert",
+                os.path.basename(self.phone_chat_id_file))
+
     def _handle_crypto_hello(self, envelope: dict) -> None:
         """PH-3-T2: Handshake — Session-Key-Ableitung, hello_ack senden.
         Neue Session ersetzt eine alte (Session-Rotate = frischer X3DH)."""
@@ -3273,7 +3367,25 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         session.device_key = device_key
         session.device_id = str(envelope.get("device_id") or "")
         session.device_ik = _ik_pub_b3
-        session.chat_id = getattr(session, "chat_id", None) or old_chat_id
+        # P1 c: Kennung der Unterhaltung direkt aus dem Handshake (neue App-
+        # Versionen schicken `chat_id` im Hello; der Relay reicht sie durch).
+        # Gültige Kennung → bindet die Session und wird je Gerät auf der
+        # Platte gemerkt (Rückfall nach Neustart). Ungültig → verwerfen +
+        # Warnung; Rückfall-Kette: Vererbung (alte Session desselben Geräts)
+        # → Merk-Datei (Letzter Stand vor dem Neustart). Alte App-Versionen
+        # (kein chat_id-Feld) laufen unverändert über die Rückfall-Kette.
+        hello_chat_id = self._valid_chat_id_form(envelope.get("chat_id"))
+        if hello_chat_id:
+            session.chat_id = hello_chat_id
+            self._chat_id_store_write(device_key, hello_chat_id)
+        else:
+            if envelope.get("chat_id") is not None:
+                logger.warning(
+                    "FlipsiBridge: chat_id im crypto.hello unzulässig "
+                    "(8–128 Zeichen, sichere Zeichen) — verworfen (device %s)",
+                    _log_id(device_key, 24))
+            session.chat_id = (getattr(session, "chat_id", None) or old_chat_id
+                               or self._chat_id_store_read().get(device_key))
         self._session_reset_pending = False
         # FIX-WELLE-2 B1: Phone-Identity-Key dieser Session merken — Basis
         # für die STABILE Gateway-chat_id ('flipsi-phone-<ik8>') und für die
@@ -3617,7 +3729,13 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # B3: Wire-chat_id des Geräts je Session merken (Fan-out-Kontext —
         # AAD der Antwort bindet die RELAY-chat_id des adressierten Geräts).
         if chat_id:
-            sess.chat_id = chat_id
+            if getattr(sess, "chat_id", None) != chat_id:
+                sess.chat_id = chat_id
+                # P1 c: neuer Stand der Kennung → je Gerät auf der Platte
+                # merken (Rückfall nach Neustart; nur bei Änderung = keine
+                # Datei-I/O je Nachricht).
+                self._chat_id_store_write(
+                    str(getattr(sess, "device_key", "") or chat_id), chat_id)
         # Komposer Welle 12: optionale Felder aus der inneren Map stashen
         # (modell/denken). Klartext nur im Prozess, nie in Logs.
         # (B3-Nebenbefund: der Stash hielt chat_id ohne Parameter/Binding —
