@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import functools
 import hashlib
 import hmac
 import json
@@ -5978,6 +5979,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             "accepted", "declined", "ended", "missed") else "missed"
         fallback_sent = False
         tts_chunks = 0
+        tts_error: Optional[str] = None
         if status == "accepted":
             # Jäger-Fix: Antwort-Warteschlange VOR der Durchsage registrieren —
             # Sprache, die bereits während des Chunk-Versands eintrifft, findet
@@ -5991,7 +5993,23 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             for chunk in self._call_split_chunks(say or ""):
                 seq = self._call_reserve_tts_seq(call_id)
                 if seq is None:
-                    break  # Session/Zustand starb unter dem Call — ehrlich melden
+                    # Issue 9 Punkt 2: NIEMALS still abbrechen — der Melder
+                    # sah 'accepted' mit tts_chunks: 0 und wusste nicht, dass
+                    # die Durchsage gar nicht rausging. Zustand nennen und
+                    # im Werkzeug-Ergebnis als tts_error melden.
+                    with self._calls_lock:
+                        zustand = str(
+                            (self._calls.get(call_id) or {}).get("state")
+                            or "entfernt")
+                    tts_error = (
+                        "Durchsage nicht gesendet: Anruf ist nicht im Zustand "
+                        f"'accepted' (Zustand: {zustand})")
+                    logger.error(
+                        "FlipsiBridge: Anruf %s — TTS-Durchsage abgebrochen: "
+                        "%s (%d von %d Chunks gesendet)",
+                        _log_id(call_id, 24), tts_error, tts_chunks,
+                        len(self._call_split_chunks(say or "")))
+                    break  # Session/Zustand starb unter dem Call
                 msg_id = uuid.uuid4().hex[:16]
                 reply_frames = self._call_fanout_frames(
                     "chat.reply.enc",
@@ -6041,16 +6059,20 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                         # App-Sprache läuft unverändert normal durch (b).
                         return {"ok": True, "status": "accepted", "call_id": call_id,
                                 "fallback_sent": False, "tts_chunks": tts_chunks,
+                                **({"tts_error": tts_error} if tts_error else {}),
                                 "chat_id": gw_chat_id}
                     if answer is None:
                         # Auflegen hat geweckt — kein Treffer, Call zu.
                         return {"ok": True, "status": "ended", "call_id": call_id,
                                 "fallback_sent": False, "tts_chunks": tts_chunks,
+                                **({"tts_error": tts_error} if tts_error else {}),
                                 "chat_id": gw_chat_id}
                     # Vertrag a: die App-Sprache ist die Antwort des Werkzeugs.
                     return {"ok": True, "status": "answered", "answer": answer,
                             "call_id": call_id, "fallback_sent": False,
-                            "tts_chunks": tts_chunks, "chat_id": gw_chat_id}
+                            "tts_chunks": tts_chunks,
+                            **({"tts_error": tts_error} if tts_error else {}),
+                            "chat_id": gw_chat_id}
             if (say and self.call_auto_end and status == "accepted"):
                 end_result = await self.call_end(call_id=call_id)
                 if end_result.get("ok"):
@@ -6062,6 +6084,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             fallback_sent = bool(fallback.success)
         return {"ok": True, "status": status, "call_id": call_id,
                 "fallback_sent": fallback_sent, "tts_chunks": tts_chunks,
+                **({"tts_error": tts_error} if tts_error else {}),
                 "chat_id": gw_chat_id}
 
     async def call_end(self, call_id: Optional[str] = None,
@@ -6638,6 +6661,46 @@ def _flipsi_call_tool_dispatch(method: str, kwargs: dict) -> str:
     return json.dumps(result)
 
 
+# Issue 9 Punkt 2 (Meldereingang issuecomment-7455675051): Der Hermes-Registry-
+# dispatch ruft angemeldete Werkzeug-Funktionen als handler(args_bündel_positional,
+# **kontext_kwargs) (tools/registry.py, Registry.dispatch ~Zeile 950); ältere/
+# andere Fassungen rufen handler(**args). Die keyword-signierten Werkzeug-Funk-
+# tionen banden das GESAMTE Bündel still in den ersten Parameter 'reason' —
+# 'say' und 'expect_answer' blieben auf ihren Defaults: keine Durchsage
+# (tts_chunks: 0), keine Antwort-Wartezeit, trotzdem klingelte der Anruf und
+# das Werkzeug meldete 'accepted'. Stummer Fehler im schlimmsten Modus.
+# Die Hülle verteilt das Bündel auf die Signatur und verträgt BEIDE Kontrakte;
+# Kontext-Kwargs (task_id, session_id, …) und unbekannte Felder fallen weg.
+_FLIPSI_CALL_TOOL_PARAMS = {
+    "flipsi_call_user": ("reason", "say", "chat_id",
+                         "wait_seconds", "expect_answer"),
+    "flipsi_call_end": ("call_id", "chat_id"),
+}
+
+
+def _flipsi_call_tool_handler(fn):
+    """Hülle um ein Call-Werkzeug: dict-Bündel (Positional) ODER keyword-Aufruf
+    werden gleichmäßig auf die Funktions-Signatur verteilt (beide Kontrakte)."""
+    params = _FLIPSI_CALL_TOOL_PARAMS[fn.__name__]
+
+    @functools.wraps(fn)
+    def _handler(*args, **kwargs):
+        payload: dict = {}
+        for pos_arg in args:
+            if pos_arg is None:
+                continue
+            if not isinstance(pos_arg, dict):
+                raise TypeError(
+                    f"{fn.__name__}: Aufrufkontrakt verletzt — erwartet wird "
+                    "ein args-Dict als Positional oder Keyword-Parameter "
+                    f"({', '.join(params)}); erhalten: "
+                    f"{type(pos_arg).__name__}")
+            payload.update(pos_arg)
+        payload.update({k: v for k, v in kwargs.items() if k in params})
+        return fn(**{k: payload[k] for k in params if k in payload})
+    return _handler
+
+
 def flipsi_call_user(reason: str, say: str = "", chat_id: str = "",
                      wait_seconds: int = 0, expect_answer: bool = False) -> str:
     """Anruf initiieren (generisch; Ergebnis = JSON). wait_seconds: Ring-/
@@ -6653,6 +6716,13 @@ def flipsi_call_end(call_id: str = "", chat_id: str = "") -> str:
     """Offenen Anruf terminieren (generisch; Ergebnis = JSON)."""
     return _flipsi_call_tool_dispatch("call_end", {
         "call_id": call_id or None, "chat_id": chat_id or None})
+
+
+# Der REGISTRIERTE Aufruf geht ab hier IMMER durch die Hülle (beide Kontrakte):
+# Registry-Dispatch mit dict-Bündel wie mit keyword-Aufruf landen in der
+# Signatur; inspect.signature folgt __wrapped__ (Signatur unverändert).
+flipsi_call_user = _flipsi_call_tool_handler(flipsi_call_user)
+flipsi_call_end = _flipsi_call_tool_handler(flipsi_call_end)
 
 
 def register(ctx) -> None:
