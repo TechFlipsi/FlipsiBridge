@@ -843,20 +843,25 @@ fun ChatScreen(
     val retryHealed by RelayClient.chatRetryHealed.collectAsState()
     LaunchedEffect(retryHealed) {
         for (healed in retryHealed) {
-            val ids = messages.filter { msg ->
-                msg.id in failedLocalIds &&
-                    !msg.fromAgent &&
-                    ChatSendQueueRules.heals(
-                        agents.firstOrNull { a -> a.id == msg.agentId }?.agentId.orEmpty(),
-                        ChatQuoteRules.wireText(msg.text, msg.quoted),
-                        msg.time,
-                        healed,
+            // S5-Korrektur: EINE Quittung heilt GENAU EINEN Eintrag — die
+            // Zuordnung liegt komplett in der Regel (ChatSendQueueRules.
+            // healExactlyOne, erster passender Eintrag in Nachrichten-
+            // reihenfolge; die Bubble trägt nur „HH:mm“, keine Millisekunden).
+            val candidates = messages
+                .filter { msg -> msg.id in failedLocalIds && !msg.fromAgent }
+                .map { msg ->
+                    ChatSendQueueRules.FailedBubble(
+                        localId = msg.id,
+                        agentId = agents.firstOrNull { a -> a.id == msg.agentId }?.agentId.orEmpty(),
+                        wireText = ChatQuoteRules.wireText(msg.text, msg.quoted),
+                        time = msg.time,
                     )
-            }
-            if (ids.isEmpty()) continue
-            failedLocalIds = failedLocalIds - ids.map { it.id }.toSet()
+                }
+            val healId = ChatSendQueueRules.healExactlyOne(candidates, healed)
+            if (healId == null) continue
+            failedLocalIds = failedLocalIds - healId
             healed.msgId?.takeIf(String::isNotBlank)?.let { mid ->
-                msgIdByLocalId = msgIdByLocalId + ids.associate { it.id to mid }
+                msgIdByLocalId = msgIdByLocalId + (healId to mid)
             }
             sendErrors = sendErrors - healed.agentId
         }

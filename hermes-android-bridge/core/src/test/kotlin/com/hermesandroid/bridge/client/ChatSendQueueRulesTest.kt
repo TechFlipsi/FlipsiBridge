@@ -2,6 +2,7 @@ package com.hermesandroid.bridge.client
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -153,5 +154,39 @@ class ChatSendQueueRulesTest {
         val key = ChatSendQueueRules.minuteKey(minuteStart)
         assertEquals(5, key.length)
         assertEquals(':', key[2])
+    }
+
+    @Test
+    fun eineQuittungHeiltGenauEinenGleichenEintrag() {
+        // Zwei identische eigene Nachrichten (gleicher Agent, gleicher Text,
+        // gleiche Minute, beide fehlgeschlagen, verschiedene lokale IDs).
+        val time = ChatSendQueueRules.minuteKey(minuteStart)
+        val bubbles = listOf(
+            ChatSendQueueRules.FailedBubble(11L, "agent1", "Hallo Welt", time),
+            ChatSendQueueRules.FailedBubble(12L, "agent1", "Hallo Welt", time),
+        )
+        val healed = ChatSendQueueRules.HealedSend(
+            "agent1", "Hallo Welt", sentAtMs = minuteStart, msgId = "msg-9",
+        )
+        // EINE Quittung heilt genau EINEN Eintrag: den ersten in Nachrichten-
+        // reihenfolge — nie beide (Parität recoverFailedSend, seq == sentAtMs,
+        // hebt auf der Platte genau EINEN Treffer). Ohne die Regel
+        // (healExactlyOne) wurden BEIDE geheilt — der alte ChatScreen-Pfad
+        // filterte mit heals() und nahm ALLE Treffer.
+        assertEquals(11L, ChatSendQueueRules.healExactlyOne(bubbles, healed))
+        // Zwei Quittungen heilen zwei Einträge: die nächste Quittung trifft
+        // den nächsten passenden Eintrag (11 ist nach der ersten geheilt).
+        assertEquals(12L, ChatSendQueueRules.healExactlyOne(bubbles, healed))
+        // Einziger Treffer bleibt trotzdem genau einer.
+        assertEquals(
+            11L,
+            ChatSendQueueRules.healExactlyOne(bubbles.subList(0, 1), healed),
+        )
+        // Kein passender Eintrag (Agent/Text/Minute fremd oder leer) → null.
+        assertNull(ChatSendQueueRules.healExactlyOne(bubbles, healed.copy(agentId = "agent2")))
+        assertNull(ChatSendQueueRules.healExactlyOne(emptyList(), healed))
+        // Reihenfolge wird EINGEHALTEN: späterer passender Eintrag in umge-
+        // kehrter Liste wird genau dann geheilt, wenn er der erste Treffer ist.
+        assertEquals(12L, ChatSendQueueRules.healExactlyOne(bubbles.reversed(), healed))
     }
 }

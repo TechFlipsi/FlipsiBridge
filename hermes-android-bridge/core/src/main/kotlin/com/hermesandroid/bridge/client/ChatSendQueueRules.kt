@@ -172,4 +172,31 @@ object ChatSendQueueRules {
             failedAgentId == healed.agentId &&
             failedText == healed.text &&
             failedTime == minuteKey(healed.sentAtMs)
+
+    /** Kandidat einer gescheiterten eigenen Bubble (Anzeige-Modell, rein). */
+    data class FailedBubble(
+        val localId: Long,
+        val agentId: String,
+        val wireText: String,
+        val time: String,
+    )
+
+    /**
+     * W33-S5 Korrektur (Gegen-Leser): EINE Quittung heilt GENAU EINEN Eintrag.
+     * [heals] kennt nur Agent + Text + Minute — zwei identische eigene Nach-
+     * richten (gleicher Text, gleiche Minute, beide fehlgeschlagen) passten
+     * auf dieselbe Quittung und der ChatScreen heilte BEIDE, während der Rest
+     * (recoverFailedSend, seq == sentAtMs) auf der Platte GENAU EINEN Treffer
+     * hebt. Die Bubble trägt KEINE Millisekunden (nur „HH:mm“, primitiver
+     * Saver) — daher exakte Zeit nicht zuordenbar: der ERSTE passende Ein-
+     * trag in Nachrichtenreihenfolge (die Disk-Reihenfolge paritätisch,
+     * älteste zuerst) ist der zu heilende; die nächste Quittung trifft den
+     * nächsten. Liefert die lokale ID (null = nichts passt — nicht heilen).
+     */
+    fun healExactlyOne(
+        candidatesInOrder: List<FailedBubble>,
+        healed: HealedSend,
+    ): Long? = candidatesInOrder
+        .firstOrNull { c -> heals(c.agentId, c.wireText, c.time, healed) }
+        ?.localId
 }
