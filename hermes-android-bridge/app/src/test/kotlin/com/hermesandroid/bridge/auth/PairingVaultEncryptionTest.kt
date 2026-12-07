@@ -30,32 +30,32 @@ class PairingVaultMigrationTest {
     @Test
     fun `alt-stand klartext ohne praefix wird als legacy erkannt`() {
         assertEquals(
-            PairingVaultMigration.KIND_LEGACY_PLAIN,
-            PairingVaultMigration.kindAsName("XK7Q2M9V4RZT"),
+            PairingVaultMigration.Kind.LEGACY_PLAIN,
+            PairingVaultMigration.kind("XK7Q2M9V4RZT"),
         )
         assertEquals(
-            PairingVaultMigration.KIND_LEGACY_PLAIN,
-            PairingVaultMigration.kindAsName("  ABC123  "),
+            PairingVaultMigration.Kind.LEGACY_PLAIN,
+            PairingVaultMigration.kind("  ABC123  "),
         )
     }
 
     @Test
     fun `enc1 praefix wird als verschluesselt erkannt`() {
         assertEquals(
-            PairingVaultMigration.KIND_ENCRYPTED,
-            PairingVaultMigration.kindAsName("enc1:aXZjxk9xYZ=="),
+            PairingVaultMigration.Kind.ENCRYPTED,
+            PairingVaultMigration.kind("enc1:aXZjxk9xYZ=="),
         )
         assertEquals(
-            PairingVaultMigration.KIND_ENCRYPTED,
-            PairingVaultMigration.kindAsName("enc1:"),
+            PairingVaultMigration.Kind.ENCRYPTED,
+            PairingVaultMigration.kind("enc1:"),
         )
     }
 
     @Test
     fun `leer oder null zählt als blank`() {
-        assertEquals(PairingVaultMigration.KIND_BLANK, PairingVaultMigration.kindAsName(null))
-        assertEquals(PairingVaultMigration.KIND_BLANK, PairingVaultMigration.kindAsName(""))
-        assertEquals(PairingVaultMigration.KIND_BLANK, PairingVaultMigration.kindAsName("   \n"))
+        assertEquals(PairingVaultMigration.Kind.BLANK, PairingVaultMigration.kind(null))
+        assertEquals(PairingVaultMigration.Kind.BLANK, PairingVaultMigration.kind(""))
+        assertEquals(PairingVaultMigration.Kind.BLANK, PairingVaultMigration.kind("   \n"))
     }
 
     @Test
@@ -108,7 +108,7 @@ class PairingVaultEncryptionTest {
     }
 
     @Test
-    fun `spiegel nach dem init lesbar (keystore-fallback, robol. ohne keystore)`() {
+    fun `spiegel nach dem init lesbar (keystore-fallback, robol ohne keystore)`() {
         PairingManager.init(context)
         val code = PairingManager.getCode()
         assertEquals(12, code.length)
