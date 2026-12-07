@@ -175,8 +175,11 @@ class ChatSendQueueRulesTest {
         // filterte mit heals() und nahm ALLE Treffer.
         assertEquals(11L, ChatSendQueueRules.healExactlyOne(bubbles, healed))
         // Zwei Quittungen heilen zwei Einträge: die nächste Quittung trifft
-        // den nächsten passenden Eintrag (11 ist nach der ersten geheilt).
-        assertEquals(12L, ChatSendQueueRules.healExactlyOne(bubbles, healed))
+        // den nächsten ÜBRIGEN passenden Eintrag — der Zustandsvorschub ist
+        // aufruferseitig (healId aus failedLocalIds entfernt, ChatScreen):
+        // die Funktion selbst ist zustandslos rein, die unveränderte Liste
+        // liefert 11 korrekt erneut (erster Treffer).
+        assertEquals(12L, ChatSendQueueRules.healExactlyOne(bubbles.drop(1), healed))
         // Einziger Treffer bleibt trotzdem genau einer.
         assertEquals(
             11L,
