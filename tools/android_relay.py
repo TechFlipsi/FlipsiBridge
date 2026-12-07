@@ -2492,6 +2492,20 @@ def _sha256_file(path: str) -> str:
     return digest.hexdigest()
 
 
+def _sha256_stream(fh) -> str:
+    """W33 (Schritt 4): SHA-256 über ein BEREITS geöffnetes Handle.
+
+    apk_latest rechnet die Prüfsumme im Hilfsfaden — über dasselbe Handle,
+    aus dem auch die Größe (fstat) und der Body kommen. So passen
+    Prüfsumme, Content-Length und Inhalt zwangsläufig zusammen (vorher:
+    drei getrennte Lesungen, dazwischen konnte das APK ersetzt werden)."""
+    digest = hashlib.sha256()
+    fh.seek(0)
+    for chunk in iter(lambda: fh.read(256 * 1024), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
 _APK_VERSION_PATTERN = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 
@@ -4237,19 +4251,27 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
         # v0.10.8: SHA-256 des APK als Header mitschicken — die App verifiziert
         # gegen DIESEN Server-Kontrollierten Wert (nie caller-supplied).
         # v0.11.0: Chunk-Lauf statt Ganzlesen in RAM.
-        apk_sha = _sha256_file(path)
-        stream = web.StreamResponse(
-            status=200,
-            headers={
-                "Cache-Control": "no-store",
-                "Content-Type": "application/vnd.android.package-archive",
-                "Content-Disposition": f'attachment; filename="{candidates[0]}"',
-                "Content-Length": str(os.path.getsize(path)),
-                "X-APK-SHA256": apk_sha,
-            },
-        )
-        await stream.prepare(request)
+        # W33 (Schritt 4): Prüfsumme im HILFSFADEN (run_in_executor) statt
+        # synchron auf der Ereignisschleife — ein großes APK hat bis dato alle
+        # WebSocket-Agenten + Phone blockiert. Größe (fstat) und Inhalt aus
+        # DEMSELBEN geöffneten Dateihandle wie die Prüfsumme — vorher kamen
+        # Größe (getsize) und Body aus getrennten Lesungen.
+        loop = asyncio.get_running_loop()
         with open(path, "rb") as fh:
+            content_length = os.fstat(fh.fileno()).st_size
+            apk_sha = await loop.run_in_executor(None, _sha256_stream, fh)
+            stream = web.StreamResponse(
+                status=200,
+                headers={
+                    "Cache-Control": "no-store",
+                    "Content-Type": "application/vnd.android.package-archive",
+                    "Content-Disposition": f'attachment; filename="{candidates[0]}"',
+                    "Content-Length": str(content_length),
+                    "X-APK-SHA256": apk_sha,
+                },
+            )
+            await stream.prepare(request)
+            fh.seek(0)
             while True:
                 chunk = fh.read(64 * 1024)
                 if not chunk:
