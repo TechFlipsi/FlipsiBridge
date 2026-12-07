@@ -4758,7 +4758,9 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
             # (Registry-Gesetz statt Fremd-Kick; W17-Vertrag 1:1 je Slot).
             logger.info("Replacing previous connection of device %s",
                         _mask_id(device_key))
-            await _fail_inflight(state, reason="device connection replaced")
+            # W33-N5: nur DIESES Gerät — andere Slots' offene Vorgänge bleiben.
+            await _fail_inflight(state, reason="device connection replaced",
+                                 device_id=device_key)
             try:
                 await previous.ws.close(
                     code=aiohttp.WSCloseCode.GOING_AWAY, message=b"replaced")
@@ -5259,20 +5261,43 @@ async def _cleanup_phone(
         logger.debug("Geräte-Slot freigegeben (%s) — Grund: %s", log_target, reason)
 
 
-async def _fail_inflight(state: _RelayState, reason: str) -> None:
-    """Fail requests that were assigned to a phone connection that is gone."""
-    # Fail all pending futures
+async def _fail_inflight(state: _RelayState, reason: str,
+                         device_id: Optional[str] = None) -> None:
+    """Fail requests that were assigned to a phone connection that is gone.
+
+    W33-N5: Mit device_id werden NUR die offenen Vorgänge DIESES Geräts
+    abgebrochen — offene Vorgänge anderer, weiterhin verbundener Geräte
+    bleiben unberührt. Der Ersatz-Handshake („device connection replaced“)
+    ruft je Slot gefiltert auf; ohne device_id (Rotation/Shutdown) bleibt
+    das bisherige Gesamtverhalten: alles abbrechen.
+    """
+    # Fail all pending futures — je Gerät gefiltert (W33-N5) oder alles.
     async with state.pending_lock:
-        pending = dict(state.pending)
-        state.pending.clear()
+        if device_id is None:
+            pending = dict(state.pending)
+            state.pending.clear()
+        else:
+            pending = {
+                rid: fut for rid, fut in state.pending.items()
+                if getattr(fut, "device_id", None) == device_id
+            }
+            for rid in pending:
+                state.pending.pop(rid, None)
 
     for rid, fut in pending.items():
         if not fut.done():
             fut.set_exception(ConnectionError(f"Phone disconnected ({reason})"))
 
     async with state.streams_lock:
-        stream_queues = list(state.streams.values())
-        state.streams.clear()
+        if device_id is None:
+            stream_queues = list(state.streams.values())
+            state.streams.clear()
+        else:
+            stream_queues = []
+            for rid, queue in list(state.streams.items()):
+                if getattr(queue, "device_id", None) == device_id:
+                    state.streams.pop(rid, None)
+                    stream_queues.append(queue)
     for queue in stream_queues:
         while not queue.empty():
             try:
@@ -9730,10 +9755,14 @@ async def _handle_http(
         # langsamen HTTP-Konsumenten warten (put_nowait + bewusster Abbruch
         # bei Überlauf, siehe _on_phone_binary).
         stream_queue = asyncio.Queue(maxsize=256)
+        # W33-N5: Merker je Gerät — Ersatz-Handshake bricht nur DIESEN
+        # offenen Vorgang ab, nicht die anderer Geräte.
+        stream_queue.device_id = device_for_cmd
         async with state.streams_lock:
             state.streams[request_id] = stream_queue
     else:
         future = state.loop.create_future()
+        future.device_id = device_for_cmd
         async with state.pending_lock:
             state.pending[request_id] = future
 
