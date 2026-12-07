@@ -99,6 +99,30 @@ object ChatSendQueueRules {
     fun due(state: State, nowMs: Long): List<Item> =
         state.items.filter { it.nextAttemptMs <= nowMs }
 
+    /**
+     * W33-L26 (B, Gegen-Leser) — Anspruch (claim): fällige Einträge werden
+     * VOR dem Versand ATOMAR beansprucht (der Aufrufer hält sein Gate, z. B.
+     * RelayClient.chatSendQueueGate). Bis der Versuch endet ([onAttempt]:
+     * Erfolg = raus, Fehlversuch = neue Wartezeit), liefert [due] den ein-
+     * gesperrten Eintrag NICHT erneut — onOpen und hello_ack können dieselbe
+     * Nachricht nicht mehr doppelt senden. Fail-soft: der Anspruch schwindet
+     * nach CLAIM_HELD_MS — ein VERLORENER Versuch (Abbruch des Sende-Korou-
+     * tine bei Verbindungsverlust, ausbleibende Quittung) wird wieder fällig,
+     * statt die Sendung für immer einzusperren. Rückgabe: die zu sendenden
+     * Einträge (Reihenfolge FIFO) + der neue Stand.
+     */
+    const val CLAIM_HELD_MS = 120_000L
+
+    fun claimDue(state: State, nowMs: Long): Pair<List<Item>, State> {
+        val ready = state.items.filter { it.nextAttemptMs <= nowMs }
+        if (ready.isEmpty()) return emptyList() to state
+        val held = state.items.map {
+            if (it.nextAttemptMs <= nowMs) it.copy(nextAttemptMs = nowMs + CLAIM_HELD_MS)
+            else it
+        }
+        return ready to State(held, state.deliveredTotal, state.droppedTotal)
+    }
+
     fun backoffMs(attempt: Int): Long {
         val shift = (attempt - 1).coerceIn(0, 2)
         return (RETRY_BASE_MS shl shift).coerceAtMost(RETRY_CAP_MS)
@@ -208,4 +232,5 @@ object ChatSendQueueRules {
     ): Long? = candidatesInOrder
         .firstOrNull { c -> heals(c.agentId, c.wireText, c.time, healed) }
         ?.localId
+
 }

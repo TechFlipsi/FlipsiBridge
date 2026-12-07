@@ -200,4 +200,41 @@ class ChatSendQueueRulesTest {
         // kehrter Liste wird genau dann geheilt, wenn er der erste Treffer ist.
         assertEquals(12L, ChatSendQueueRules.healExactlyOne(bubbles.reversed(), healed))
     }
+
+    // ── W33-L26 (B, Gegen-Leser): Anspruch ─────────────────────────────────
+    // Ohne Fix rot: claimDue existiert ohne die Korrektur gar nicht.
+
+    @Test
+    fun anspruchVerhindertDoppelversuch() {
+        val now = 1_000_000L
+        var s = ChatSendQueueRules.enqueue(
+            ChatSendQueueRules.enqueue(ChatSendQueueRules.empty(), item(1L)), item(2L))
+        // Anspruch (onOpen-Flush): beide fälligen Einträge ATOMAR beansprucht.
+        val (claimed, after) = ChatSendQueueRules.claimDue(s, now)
+        assertEquals(listOf(1L, 2L), claimed.map { it.id })
+        assertTrue(after.items.all { it.nextAttemptMs == now + ChatSendQueueRules.CLAIM_HELD_MS })
+        s = after
+        // Zweiter Anspruch (hello_ack-Flush, NEBENLÄUFIG, gleiche Zeit):
+        // nichts mehr fällig — ein Doppel-Versand ist nicht mehr ausdrückbar.
+        val (second, s2) = ChatSendQueueRules.claimDue(s, now)
+        assertTrue(second.isEmpty())
+        assertEquals(2, s2.items.size)
+        assertTrue(ChatSendQueueRules.due(s2, now).isEmpty())
+        // onAttempt beendet den Anspruch: Erfolg → raus, GEZÄHLT.
+        val ok = ChatSendQueueRules.onAttempt(s2, 2L, ok = true, nowMs = now)
+        assertEquals(listOf(1L), ok.items.map { it.id })
+        assertEquals(1, ok.deliveredTotal)
+        // Fehlversuch → Anspruch durch NEUE Wartezeit beendet (Backoff 30 s).
+        val fail = ChatSendQueueRules.onAttempt(ok, 1L, ok = false, nowMs = now)
+        assertEquals(now + 30_000L, fail.items.single().nextAttemptMs)
+        assertTrue(ChatSendQueueRules.due(fail, now + 29_999L).isEmpty())
+        // Fail-soft: der Anspruch schwindet nach CLAIM_HELD_MS — ein
+        // verlorener Versuch (keine Quittung) wird wieder fällig.
+        val single = ChatSendQueueRules.enqueue(ChatSendQueueRules.empty(), item(9L))
+        val (firstClaim, held) = ChatSendQueueRules.claimDue(single, now)
+        assertEquals(listOf(9L), firstClaim.map { it.id })
+        assertTrue(ChatSendQueueRules.due(held, now + ChatSendQueueRules.CLAIM_HELD_MS - 1L).isEmpty())
+        val (again, _) = ChatSendQueueRules.claimDue(held, now + ChatSendQueueRules.CLAIM_HELD_MS)
+        assertEquals(listOf(9L), again.map { it.id })
+    }
 }

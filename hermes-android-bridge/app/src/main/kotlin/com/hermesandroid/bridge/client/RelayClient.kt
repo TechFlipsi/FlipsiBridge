@@ -6083,11 +6083,22 @@ object RelayClient {
     private fun flushChatSendQueue() {
         val activeScope = scope ?: return
         if (!isConnected) return
+        // W33-L26 (B, Gegen-Leser): fällige Einträge werden ATOMAR beansprucht
+        // (claim unter dem Gate), BEVOR sie gesendet werden. onOpen-Flush und
+        // hello_ack-Flush laufen nebenläufig — ohne Anspruch war die Sendung
+        // bis zum Abschluss des POSTs weiterhin fällig und der zweite Flush
+        // schickte sie DOPPELT. onAttempt beendet den Anspruch (Erfolg: raus,
+        // Fehlversuch: neue Wartezeit); ein verlorener Versuch schwindet
+        // fail-soft nach CLAIM_HELD_MS.
         val due = synchronized(chatSendQueueGate) {
-            ChatSendQueueRules.due(chatSendQueueState, System.currentTimeMillis())
+            val (claimed, next) = ChatSendQueueRules.claimDue(
+                chatSendQueueState, System.currentTimeMillis(),
+            )
+            chatSendQueueState = next
+            claimed
         }
         if (due.isEmpty()) return
-        Log.i(TAG, "SE3: Neu-Senden abholen (${due.size} fällige Sendung(en))")
+        Log.i(TAG, "SE3: Neu-Senden abholen (${due.size} fällige Sendung(en), beansprucht)")
         for (item in due) {
             activeScope.launch {
                 if (!isConnected) return@launch
