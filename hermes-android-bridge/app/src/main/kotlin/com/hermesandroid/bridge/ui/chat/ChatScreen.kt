@@ -2269,6 +2269,11 @@ fun ChatScreen(
                     alias = callAlias,
                     onAccept = { RelayClient.acceptCall() },
                     onDecline = { RelayClient.declineCall() },
+                    // W33-L23 A: Boden-Nachlass des Scaffold (Tab-Leiste) an
+                    // das Overlay weitergeben — wie bei den Bodies (die
+                    // laufen weiter unter der Leiste durch, NUR das
+                    // Overlay hebt sich).
+                    bodenFreiraum = padding.calculateBottomPadding(),
                 )
             }
             // ── AUSGEHENDER Anruf — dieselbe Overlay-Ebene (reagiert in
@@ -2283,6 +2288,8 @@ fun ChatScreen(
                     session = cs,
                     alias = callAlias,
                     onCancel = { RelayClient.cancelOutgoingCall() },
+                    // W33-L23 A: derselbe Boden-Nachlass wie beim Klingel-Overlay.
+                    bodenFreiraum = padding.calculateBottomPadding(),
                 )
             }
         }  // Box (Call-Overlay-Ebene)

@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hermesandroid.bridge.R
@@ -82,6 +83,9 @@ fun CallOutgoingOverlay(
     session: CallSession,
     alias: String,
     onCancel: () -> Unit,
+    // W33-L23 A: dieselbe Form wie CallRingingOverlay (Vollbild-Box) —
+    // derselbe Boden-Freiraum, gleiche Begründung (Tab-Leiste im Querformat).
+    bodenFreiraum: Dp = 0.dp,
 ) {
     // A11y-Label einmal hoisten (stringResource lebt nicht im semantics-Lambda).
     val outgoingA11y = stringResource(R.string.call_outgoing_a11y, alias)
@@ -90,6 +94,9 @@ fun CallOutgoingOverlay(
             .fillMaxSize()
             .background(FlipsiColors.Void.copy(alpha = 0.96f))
             .systemBarsPadding()
+            // W33-L23 A: Boden-Freiraum des Scaffold (Tab-Leiste) — gleiches
+            // Muster wie CallRingingOverlay.
+            .padding(bottom = bodenFreiraum)
             .semantics { contentDescription = outgoingA11y },
         contentAlignment = Alignment.Center,
     ) {
@@ -157,6 +164,14 @@ fun CallRingingOverlay(
     alias: String,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
+    // W33-L23 A (Befund Querlage 1280×720): das Overlay steckte in der
+    // Route-2-Column (nur Oberer Nachlass) und reichte bis zum Fensterrand —
+    // der darunter liegende Scaffold-Boden (Tab-Leiste, 80 dp) verdeckte
+    // die Tasten. [bodenFreiraum] = derselbe Boden-Nachlass der Bodies
+    // (padding.calculateBottomPadding); der Aufrufer (ChatScreen) gibt ihn
+    // wie bei AgentListBody/ConversationBody weiter — NUR das Overlay,
+    // die Bodies laufen weiter unter der Leiste durch.
+    bodenFreiraum: Dp = 0.dp,
 ) {
     // A11y-Label einmal hoisten (stringResource lebt nicht im semantics-Lambda).
     val ringingA11y = stringResource(R.string.call_ringing_a11y, alias)
@@ -165,6 +180,10 @@ fun CallRingingOverlay(
             .fillMaxSize()
             .background(FlipsiColors.Void.copy(alpha = 0.96f))
             .systemBarsPadding()
+            // W33-L23 A: Boden-Freiraum des Scaffold (Tab-Leiste) — NACH dem
+            // Systemleisten-Versatz, VOR semantics (Hintergrund bleibt
+            // vollflächig, nur der Inhalt hebt sich über die Leiste).
+            .padding(bottom = bodenFreiraum)
             .semantics { contentDescription = ringingA11y },
         contentAlignment = Alignment.Center,
     ) {
