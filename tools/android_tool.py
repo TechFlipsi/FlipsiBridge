@@ -931,6 +931,12 @@ def android_file_put(local_b64_or_text: str, remote_path: str, overwrite: bool =
     """
     if not isinstance(remote_path, str) or not remote_path.strip():
         return json.dumps({"error": "remote_path required"})
+    # W33-Prüfer-Fund: gleiche Regel wie android_file_get/_delete — keine
+    # absoluten Pfade, keine ".."-Glieder, schon vor dem Senden abweisen
+    # (die App wehrt solche Pfade in DeviceFiles ebenfalls ab).
+    rel = remote_path.strip()
+    if rel.startswith("/") or ".." in rel.split("/"):
+        return json.dumps({"error": "path must be relative, no '..' allowed"})
     if not isinstance(local_b64_or_text, str) or not local_b64_or_text:
         return json.dumps({"error": "content required"})
     import base64 as b64mod
