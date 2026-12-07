@@ -6034,21 +6034,33 @@ object RelayClient {
 
     /**
      * W33-S5 (S3): Heilung nach bestätigter Neu-Zustellung — EIN Punkt, zwei
-     * Wirkungen: (1) LIVE-Quittung über [chatRetryHealed] an den ChatScreen
-     * (er nimmt '✕ Fehlgeschlagen' für die passende Bubble zurück); (2) die
-     * Platte: ChatHistoryStore.recoverFailedSend hebt die 'failed'-Zeile der
-     * ERSTEN Zustellung auf Gesendet und bindet die msg_id der Neu-Sendung —
-     * der Restore lügt nicht weiter und spätere delivered/read-Frames können
-     * an DIESE msg_id andocken. persist=false des Neu-Versands schafft KEINE
-     * Doppel-Zeile (b4f4179). Fail-soft: ohne App-Kontext nur die Quittung.
+     * Wirkungen. (1) ZUERST die Platte: ChatHistoryStore.recoverFailedSend
+     * hebt die 'failed'-Zeile der ERSTEN Zustellung auf Gesendet und bindet
+     * die msg_id der Neu-Sendung — der Restore lügt nicht weiter und spätere
+     * delivered/read-Frames können an DIESE msg_id andocken. (2) ERST DANACH
+     * die LIVE-Quittung über [chatRetryHealed] an den ChatScreen (er nimmt
+     * '✕ Fehlgeschlagen' für die passende Bubble zurück). Reihenfolge als
+     * Pflicht (Gegen-Leser-Fund): wer die Quittung voraus sendet, zeigt der
+     * Oberfläche „geheilt“, obwohl das Platte-Schreiben noch werfen kann —
+     * nach Neustart kehrt das ✕ zurück. Schreib-Fehler → KEINE Quittung +
+     * Protokollzeile; Rückgabe 0 (kein Bestand) gilt als in Ordnung. Ohne
+     * App-Kontext kann die Platte gar nichts heilen → auch keine Quittung.
+     * persist=false des Neu-Versands schafft KEINE Doppel-Zeile (b4f4179).
      */
     private fun healFailedSend(agentId: String, text: String, sentAtMs: Long, msgId: String?) {
-        emitChatRetryHealed(ChatSendQueueRules.HealedSend(agentId, text, sentAtMs, msgId))
         val ctx = appContext ?: return
-        runCatching {
+        val healedRows = runCatching {
             ChatHistoryStore.recoverFailedSend(
                 ChatHistoryStore.root(ctx), agentId, text, sentAtMs, msgId,
             )
+        }.getOrElse {
+            Log.w(TAG, "W33-S5: Platte-Heilung geworfen ($it) — keine Quittung, Anzeige bleibt ✕")
+            return
+        }
+        // Rückgabe 0 = kein 'failed'-Bestand auf der Platte (fail-soft) —
+        // gilt als in Ordnung; >= 1 = Zeile geheilt. NUR DANN die Quittung.
+        if (healedRows >= 0) {
+            emitChatRetryHealed(ChatSendQueueRules.HealedSend(agentId, text, sentAtMs, msgId))
         }
     }
 
