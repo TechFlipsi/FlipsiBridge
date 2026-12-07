@@ -43,7 +43,9 @@ class ChatSendQueueRulesTest {
         assertEquals(ChatSendQueueRules.QUEUE_CAP, s.items.size)
         assertEquals(1, s.droppedTotal)
         assertFalse(s.items.any { it.id == 1L })
-        assertEquals(ChatSendQueueRules.QUEUE_CAP + 1.toLong(), s.items.first().id)
+        // Vorne steht jetzt der zweitälteste Eintrag, hinten der neue (Gegen-Leser-Fund).
+        assertEquals(2L, s.items.first().id)
+        assertEquals(ChatSendQueueRules.QUEUE_CAP + 1L, s.items.last().id)
     }
 
     @Test
