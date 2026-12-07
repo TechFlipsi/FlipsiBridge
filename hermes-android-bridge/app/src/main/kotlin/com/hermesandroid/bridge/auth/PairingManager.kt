@@ -45,6 +45,13 @@ import java.util.UUID
  * bleibt der Klartext-Fallback sichtbar (Log) statt stiller Regenerate-
  * Falle. Bedrohungsmodell des Vaults bleibt der System-Cleaner, bei Root
  * ist ohnehin alles offen.
+ *
+ * SE16 (07.12.2026, Befund SE16): der Vault-Spiegel schrieb denselben Code
+ * WEITERHIN im Klartext (nur die Prefs waren gehärtet) — der Spiegel
+ * liegt ab jetzt ebenfalls verschlüsselt (Präfix enc1:, Umzug alter
+ * Klartext-Werte beim ersten Lesen, Ausfall-Verband wie SE2: bleibt der
+ * Schlüsselspeicher tot, bleibt der Spiegel lesbar + sichtbarer Log).
+ * Reine Vorab-Entscheidung: [PairingVaultMigration] (JVM-getestet).
  */
 object PairingManager {
 
@@ -290,16 +297,51 @@ object PairingManager {
         return runCatching {
             val f = vaultFile() ?: return@runCatching null
             if (!f.exists()) return@runCatching null
-            val content = f.readText().trim()
-            if (content.isNotBlank()) content else null
+            val raw = f.readText().trim()
+            when (PairingVaultMigration.kind(raw)) {
+                PairingVaultMigration.Kind.BLANK -> null
+                PairingVaultMigration.Kind.ENCRYPTED -> {
+                    // SE16: verschlüsselter Spiegel; nicht entschlüsselbar
+                    // (Schlüsselspeicher-Ausfall/Korruption) → fail-closed wie
+                    // PairingCodeCipher, die Prefs-Kette trägt dann den Fallback.
+                    val code = PairingCodeCipher.decrypt(raw.removePrefix(PairingVaultMigration.ENCRYPTED_PREFIX))
+                    if (code.isNullOrBlank()) {
+                        Log.w(TAG, "Vault-Spiegel nicht entschlüsselbar — Prefs-Fallback läuft")
+                        null
+                    } else code
+                }
+                PairingVaultMigration.Kind.LEGACY_PLAIN -> {
+                    // SE16-Umzug BEIM ERSTEN LESEN, ohne Verlust: Klartext
+                    // verschlüsseln und neu schreiben. Schlägt die Verschie-
+                    // rung ab, bleibt der Klartext bewusst STEHEN (lesbar,
+                    // sichtbarer Log) statt stille Todes-Falle (SE2-Verband).
+                    val encoded = PairingCodeCipher.encrypt(raw)
+                    if (!encoded.isNullOrBlank()) {
+                        f.delete()
+                        f.writeText(PairingVaultMigration.ENCRYPTED_PREFIX + encoded)
+                        Log.i(TAG, "Klartext-Vault-Spiegel verschlüsselt umgezogen (pairing_code.v1)")
+                    } else {
+                        Log.w(TAG, "Keystore-Ausfall — Klartext-Vault-Spiegel bleibt (lesbar; Umzug beim nächsten Lesen erneut versucht)")
+                    }
+                    raw
+                }
+            }
         }.getOrNull()
     }
 
     private fun writeVault(code: String) {
         runCatching {
             val f = vaultFile() ?: return
+            // SE16: der Spiegel lag im Klartext (Befund — SE2 wirkte nur auf
+            // die Prefs). Jetzt AES/GCM wie oben; schlägt der Schlüsselspeicher
+            // ab, bleibt der Code LESBAR im Spiegel (Klartext, sichtbarer
+            // Log-Hinweis) statt still weg zu sterben (Wiederherstellungsweg).
+            val content = PairingCodeCipher.encrypt(code)?.let { PairingVaultMigration.ENCRYPTED_PREFIX + it }
+                ?: code.also {
+                    Log.w(TAG, "Keystore-Ausfall — Vault-Spiegel UNVERSCHLÜSSELT geschrieben (lesbarer Fallback)")
+                }
             f.delete()
-            f.writeText(code)
+            f.writeText(content)
         }.onFailure { Log.w(TAG, "Vault-Write fehlgeschlagen: ${it.message}") }
     }
 
@@ -472,5 +514,50 @@ object PairingManager {
         val b = expected.toByteArray(Charsets.UTF_8)
         val padLen = maxOf(a.size, b.size, 256)
         return MessageDigest.isEqual(a.copyOf(padLen), b.copyOf(padLen)) && a.size == b.size
+    }
+}
+
+/**
+ * SE16 (07.12.2026): Der Vault-Spiegel (`app_vault/pairing_code.v1`) schrieb
+ * den Kopplungscode noch im KLARTEXT — die SE2-Verschlüsselung (06e67a5)
+ * wirkte nur auf die Prefs, der Befund. Ab jetzt liegt der Spiegel ver-
+ * schlüsselt ab ([ENCRYPTED_PREFIX] + Base64(iv||ct) vom PairingCodeCipher);
+ * alter Klartext wird BEIM ERSTEN LESEN ohne Verlust umgezogen (siehe
+ * PairingManager.readVaultIfPossible). Die Vorab-Entscheidung (markiert
+ * verschlüsselt vs. Alt-Klartext) ist die REINE Funktion unten — ohne
+ * Android-Deps, damit die Migrationsmatrix JVM-seitig rot/grün beweisbar
+ * ist (Vorlage: PairingCodeMigration aus SE2).
+ */
+object PairingVaultMigration {
+
+    /** Präfix des verschlüsselten Spiegels; Alt-Klartext enthält es nie (Alphabet A-Z/2-9). */
+    const val ENCRYPTED_PREFIX = "enc1:"
+
+    /** Was im Roh-Inhalt des Spiegels steckt. */
+    enum class Kind {
+        /** Leer (Whitespace) → kein Rückgriff möglich. */
+        BLANK,
+
+        /** Markiert verschlüsselt (enc1:-Präfix) → entschlüsseln. */
+        ENCRYPTED,
+
+        /** Alt-Stand Klartext (kein Präfix) → beim Lesen umziehen. */
+        LEGACY_PLAIN,
+    }
+
+    fun kind(rawContent: String?): Kind {
+        val raw = rawContent?.trim().orEmpty()
+        return when {
+            raw.isEmpty() -> Kind.BLANK
+            raw.startsWith(ENCRYPTED_PREFIX) -> Kind.ENCRYPTED
+            else -> Kind.LEGACY_PLAIN
+        }
+    }
+
+    /** Same-Verband als String (für Logs/Tests ohne Enum-Import). */
+    fun kindAsName(rawContent: String?): String = when (kind(rawContent)) {
+        Kind.BLANK -> "BLANK"
+        Kind.ENCRYPTED -> "ENCRYPTED"
+        Kind.LEGACY_PLAIN -> "LEGACY_PLAIN"
     }
 }
