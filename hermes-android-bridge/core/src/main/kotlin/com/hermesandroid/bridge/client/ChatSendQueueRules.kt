@@ -123,6 +123,16 @@ object ChatSendQueueRules {
         return ready to State(held, state.deliveredTotal, state.droppedTotal)
     }
 
+    /**
+     * W33-L26 (B, Gegen-Leser) — nächster fälliger ZEITPUNKT nach nowMs
+     * (Wecker-Setzer) oder null, wenn nichts wartet (leer oder alles jetzt
+     * fällig). Der Aufrufer plant genau diesen Zeitpunkt als verzögerten
+     * Neu-Send-Aufruf; ohne ihn starb der 30 s/60 s-Backoff am fehlenden
+     * Timer (Sendung hing bis zum nächsten Reconnect).
+     */
+    fun nextWakeMs(state: State, nowMs: Long): Long? =
+        state.items.minOfOrNull { it.nextAttemptMs }?.takeIf { it > nowMs }
+
     fun backoffMs(attempt: Int): Long {
         val shift = (attempt - 1).coerceIn(0, 2)
         return (RETRY_BASE_MS shl shift).coerceAtMost(RETRY_CAP_MS)

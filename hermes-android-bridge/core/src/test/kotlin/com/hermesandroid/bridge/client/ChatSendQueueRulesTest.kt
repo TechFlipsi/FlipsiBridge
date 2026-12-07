@@ -201,8 +201,9 @@ class ChatSendQueueRulesTest {
         assertEquals(12L, ChatSendQueueRules.healExactlyOne(bubbles.reversed(), healed))
     }
 
-    // ── W33-L26 (B, Gegen-Leser): Anspruch ─────────────────────────────────
-    // Ohne Fix rot: claimDue existiert ohne die Korrektur gar nicht.
+    // ── W33-L26 (B, Gegen-Leser): Anspruch, Wecker, Spur-Deckel ──────────────
+    // Ohne Fix rot: claimDue/nextWakeMs/appendHealed existieren ohne die
+    // Korrektur gar nicht — die Tests fordern genau diese Regeln.
 
     @Test
     fun anspruchVerhindertDoppelversuch() {
@@ -236,5 +237,30 @@ class ChatSendQueueRulesTest {
         assertTrue(ChatSendQueueRules.due(held, now + ChatSendQueueRules.CLAIM_HELD_MS - 1L).isEmpty())
         val (again, _) = ChatSendQueueRules.claimDue(held, now + ChatSendQueueRules.CLAIM_HELD_MS)
         assertEquals(listOf(9L), again.map { it.id })
+    }
+
+    @Test
+    fun weckerNachFehlversuchEinerNeuSendung() {
+        val now = 1_000_000L
+        var s = ChatSendQueueRules.enqueue(ChatSendQueueRules.empty(), item(4L))
+        // Alles sofort fällig → KEIN Wecker (Abholen am Connect deckt ab).
+        assertNull(ChatSendQueueRules.nextWakeMs(s, now))
+        // Nach dem ersten Fehlversuch schlägt kein Connect mehr vor —
+        // der nächste fällige ZEITPUNKT ist der Backoff (30 s).
+        s = ChatSendQueueRules.onAttempt(s, 4L, ok = false, nowMs = now)
+        assertEquals(now + 30_000L, ChatSendQueueRules.nextWakeMs(s, now))
+        assertTrue(ChatSendQueueRules.nextWakeMs(s, now + 29_999L)!! > now + 29_999L)
+        assertEquals(now + 30_000L, ChatSendQueueRules.nextWakeMs(s, now + 29_999L))
+        // Nach dem zweiten Fehlversuch: 60 s-Backoff (Kurve 30→60).
+        s = ChatSendQueueRules.onAttempt(s, 4L, ok = false, nowMs = now + 30_000L)
+        assertEquals(now + 90_000L, ChatSendQueueRules.nextWakeMs(s, now + 30_000L))
+        // Mehrere Wartende: der FRÜHESTE fällige Zeitpunkt gewinnt (ein
+        // Wecker deckt alle — das Abholen nimmt alles Fällige).
+        val zwei = ChatSendQueueRules.enqueue(
+            ChatSendQueueRules.enqueue(ChatSendQueueRules.empty(), item(10L, next = now + 60_000L)),
+            item(11L, next = now + 30_000L))
+        assertEquals(now + 30_000L, ChatSendQueueRules.nextWakeMs(zwei, now))
+        // Leere Schlange → kein Wecker.
+        assertNull(ChatSendQueueRules.nextWakeMs(ChatSendQueueRules.empty(), now))
     }
 }

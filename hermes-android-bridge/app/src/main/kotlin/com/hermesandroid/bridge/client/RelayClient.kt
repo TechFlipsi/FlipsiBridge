@@ -1230,6 +1230,10 @@ object RelayClient {
     // ChatSendQueueRules — hier nur Ausführung: FIFO-Stand + id-Spender).
     private val chatSendQueueGate = Any()
     private var chatSendQueueState = ChatSendQueueRules.empty()
+    // W33-L26 (B): geplanter Wecker-Zeitpunkt der Neu-Send-Abholung
+    // (0 = keiner geplant) — verhindert den ZWEITEN Wecker für dieselbe
+    // (oder eine spätere) Zeit.
+    private var chatSendQueueWakeMs = 0L
     private val chatSendQueueIds = java.util.concurrent.atomic.AtomicLong(0L)
     private val syncEchoSeen = LinkedHashSet<String>()  // FIFO 256 (ChatSyncRules.SEEN_CAP)
 
@@ -6038,6 +6042,38 @@ object RelayClient {
             }
             chatSendQueueState = next
         }
+        // W33-L26 (B, Gegen-Leser): nach einem Fehlversuch MIT Backoff schlägt
+        // kein Connect-Knoten mehr vor — hier kommt der WECKER, der die
+        // Versuchsrhythmus-Zeit (30 s/60 s) auch bei stehender Verbin-dung
+        // fristgültig macht.
+        if (!giveUp && !ok) scheduleChatSendQueueWake()
+    }
+
+    /**
+     * W33-L26 (B, Gegen-Leser) — Neu-Send-Wecker: plant GENAU EINEN verzög-
+     * erten Aufruf von [flushChatSendQueue] auf den nächsten fälligen Zeit-
+     * punkt der Kern-Regel (ChatSendQueueRules.nextWakeMs). Ein zweiter
+     * Wecker für dieselbe (oder eine spätere) Zeit entsteht NICHT — der
+     * bestehende deckt ihn ab und [flushChatSendQueue] plant nach jedem
+     * Abholen neu. Leere/sofort-fällige Schlange → kein Wecker (null-Regel).
+     */
+    private fun scheduleChatSendQueueWake() {
+        val activeScope = scope ?: return
+        val wakeAt = synchronized(chatSendQueueGate) {
+            ChatSendQueueRules.nextWakeMs(chatSendQueueState, System.currentTimeMillis())
+                ?.takeIf { chatSendQueueWakeMs == 0L || chatSendQueueWakeMs > it }
+                ?.also { chatSendQueueWakeMs = it }
+                ?: return
+        }
+        activeScope.launch {
+            val rest = wakeAt - System.currentTimeMillis()
+            if (rest > 0) delay(rest)
+            synchronized(chatSendQueueGate) {
+                if (chatSendQueueWakeMs == wakeAt) chatSendQueueWakeMs = 0L
+            }
+            if (!isConnected) return@launch
+            flushChatSendQueue()
+        }
     }
 
     /**
@@ -6113,6 +6149,7 @@ object RelayClient {
                 )
             }
         }
+        scheduleChatSendQueueWake()
     }
 
     /** Chat-Sende-Ergebnis immer auf den Main-Thread posten (UI-Bindung). */
