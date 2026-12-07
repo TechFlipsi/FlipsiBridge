@@ -34,6 +34,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.hermesandroid.bridge.audio.MicrophoneRecordingFiles
 import com.hermesandroid.bridge.chat.ChatHistoryStore
+import com.hermesandroid.bridge.chat.CallHistoryPrefs
 import com.hermesandroid.bridge.files.DeviceFiles
 import com.hermesandroid.bridge.media.MediaAssembler
 import com.hermesandroid.bridge.media.MediaChunker
@@ -277,6 +278,12 @@ object RelayClient {
 
     private var webSocket: WebSocket? = null
     private var scope: CoroutineScope? = null
+
+    // W33-N3: Räumung beendeter Anrufe unabhängig von der WS-Verbindung —
+    // eigenes Anwendungs-Scoped-Scope (nicht der Verbindungs-Scope): stirbt
+    // die Verbindung, wird die ENDED-Räumung nicht mitgebrochen (sonst blieb
+    // die beendete Session im StateFlow stehen).
+    private val callCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
      * W4-FIX-JAG2 (C2): Frame-Queue mit Ordnungsgarantie. Vorher lief JE
@@ -4188,6 +4195,45 @@ object RelayClient {
             val ended = fired ?: return@launch
             Log.i(TAG, "ANRUF: Klingel-Fenster aus — verpasst (call_missed.enc, call ${callId.take(12)})")
             endCallLocalState(ended)
+            // W33-M9: Spur im Chat-Verlauf — war die Klingel-Benachrichtigung
+            // verboten (Android 13+ ohne POST_NOTIFICATIONS), sah der Besitzer
+            // NICHTS. Der ChatScreen-Pfad (LaunchedEffect) läuft da nie an —
+            // hier die Platten-Spur im Call-Schema (kind=call) nachziehen,
+            // respektiert den Schalter „Anruf-Verlauf aufzeichnen“
+            // ([CallRules.callRecordFor]); gezeigt = ChatScreen-Pfad bleibt
+            // allein zuständig (kein Doppel-Eintrag).
+            val record = CallRules.callRecordFor(
+                ended,
+                appContext?.let { CallHistoryPrefs.recordEnabled(it) } ?: false,
+                now,
+            )
+            val ringNotificationShown = appContext?.let { ctx ->
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            } == true
+            if (record != null && missedCallNeedsTrace(ringNotificationShown, record)) {
+                val ctx = appContext
+                if (ctx != null) {
+                    ChatHistoryStore.appendAsync(
+                        ChatHistoryStore.root(ctx),
+                        ChatHistoryStore.Entry(
+                            seq = now,
+                            agentId = ended.agentId,
+                            chatId = ended.chatId,
+                            fromAgent = false,
+                            text = "",
+                            time = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(now)),
+                            callInfo = ChatHistoryStore.CallInfo(
+                                direction = record.direction,
+                                missed = record.missed,
+                                durationSec = record.durationSec,
+                            ),
+                        ),
+                    )
+                    Log.i(TAG, "ANRUF: Verpasst-Spur im Chat-Verlauf abgelegt (call ${ended.callId.take(12)})")
+                }
+            }
             sendCallSignal(CallRules.FRAME_MISSED, ended.agentId, ended.chatId, ended.callId)
         }
     }
@@ -4221,6 +4267,16 @@ object RelayClient {
     fun acceptCall() {
         val session = _callSession.value ?: return
         val next = CallRules.accept(session, System.currentTimeMillis()) ?: return
+        // W33-M8: das Signal MUSS abgesendet sein, sonst gilt der Anruf NICHT
+        // als angenommen (Klingeln/Timer bleiben stehen, erneuter Versuch oder
+        // Klingel-Timeout räumt).
+        if (callActionCommit(
+                sendCallSignal(CallRules.FRAME_ACCEPTED, session.agentId, session.chatId, session.callId),
+            ) == CallActionResult.KEEP_OPEN
+        ) {
+            Log.w(TAG, "ANRUF: call_accepted.enc nicht gesendet — Annehmen NICHT umgesetzt (call ${session.callId.take(12)})")
+            return
+        }
         _callSession.value = next
         callAudioChunkSeq.set(0)
         stopCallRingNotification()
@@ -4234,18 +4290,33 @@ object RelayClient {
     fun declineCall() {
         val session = _callSession.value ?: return
         val next = CallRules.decline(session, System.currentTimeMillis()) ?: return
+        // W33-M8: Ablehnen gilt nur als erledigt, wenn das Signal raus ist.
+        if (callActionCommit(
+                sendCallSignal(CallRules.FRAME_DECLINED, session.agentId, session.chatId, session.callId),
+            ) == CallActionResult.KEEP_OPEN
+        ) {
+            Log.w(TAG, "ANRUF: call_declined.enc nicht gesendet — Ablehnen NICHT umgesetzt (call ${session.callId.take(12)})")
+            return
+        }
         Log.i(TAG, "ANRUF: Abgelehnt (call ${session.callId.take(12)})")
         endCallLocalState(next)
-        sendCallSignal(CallRules.FRAME_DECLINED, session.agentId, session.chatId, session.callId)
     }
 
     /** Auflegen (Status-Zeile): ACTIVE → ENDED + call_ended.enc. */
     fun hangUpCall() {
         val session = _callSession.value ?: return
         val next = CallRules.hangUp(session, System.currentTimeMillis()) ?: return
+        // W33-M8: Auflegen gilt nur als erledigt, wenn das Signal raus ist —
+        // sonst bleibt der Call weiter aktiv, nicht „scheintot“ beendet.
+        if (callActionCommit(
+                sendCallSignal(CallRules.FRAME_ENDED, session.agentId, session.chatId, session.callId),
+            ) == CallActionResult.KEEP_OPEN
+        ) {
+            Log.w(TAG, "ANRUF: call_ended.enc nicht gesendet — Auflegen NICHT umgesetzt (call ${session.callId.take(12)})")
+            return
+        }
         Log.i(TAG, "ANRUF: Aufgelegt (call ${session.callId.take(12)}, dauer=${CallRules.activeSeconds(session, System.currentTimeMillis())}s)")
         endCallLocalState(next)
-        sendCallSignal(CallRules.FRAME_ENDED, session.agentId, session.chatId, session.callId)
     }
 
     /** G11-Pill: Agent darf im Call den Screen steuern (bestehender interaction-Verband). */
@@ -4268,10 +4339,12 @@ object RelayClient {
         // J1-FIX: ENDED-Räumung — die beendete Session bleibt max. 10 s für die
         // „Anruf beendet“-Anzeige im Flow, danach gilt wieder null = kein Anruf
         // (kein StateFlow-Leak, Screengrab-Tap nach Call-Ende läuft ins Leere).
-        scope?.launch {
+        // W33-N3: auf dem anwendungslebzeitigen Scope statt der Verbindung —
+        // die Regel [clearEndedCall] räumt NUR beendete Sessions.
+        callCleanupScope.launch {
             kotlinx.coroutines.delay(ENDED_KEEP_MS)
             _callSession.update { cur ->
-                if (cur != null && cur.phase == CallRules.Phase.ENDED) null else cur
+                if (clearEndedCall(cur)) null else cur
             }
         }
         try {
@@ -5692,6 +5765,16 @@ object RelayClient {
             deliverChatResult(onResult, false, "Kein Relay-Server konfiguriert", null)
             return
         }
+        // W33-SE1/M7: OHNE aktive verschlüsselte Session wird NICHT still
+        // unverschlüsselt gesendet — warten und sichtbar hinweisen.
+        if (chatSendRoute(cryptoSessions[agentId]?.isActive() == true) ==
+            ChatSendRoute.WAIT_VISIBLE
+        ) {
+            if (persist) persistChatBubble(agentId, chatId = "", fromAgent = false, text,
+                sentAtMs, status = "failed")
+            deliverChatResult(onResult, false, chatSendWaitError(), null)
+            return
+        }
         activeScope.launch {
             // SIRS-02: chat_id des Sendens (E2E = Session-chat_id, Klartext
             // = leer — der Relay vergibt sie; sie wird je Eintrag mitge-
@@ -5744,30 +5827,12 @@ object RelayClient {
                         code to msgId
                     }
                 } else {
-                    val url = buildHttpUrl(base, "/chat")
-                    val payload = JsonObject().apply {
-                        addProperty("agent_id", agentId)
-                        addProperty("text", text)
-                        if (!model.isNullOrBlank()) addProperty("model", model)
-                        if (!effort.isNullOrBlank()) addProperty("effort", effort)
-                        // W25 (Anruf-Kennung): optionale Call-Felder (Klartext —
-                        // Alte Gegenstellen/Relay-WL ignorieren sie gefahrlos).
-                        if (!callId.isNullOrBlank()) addProperty(CallRules.CALL_ID_FIELD, callId)
-                        if (spoken) addProperty("spoken", true)
-                    }
-                    val request = Request.Builder()
-                        .url(url)
-                        .header("Authorization", "Bearer ${PairingManager.getCode()}")
-                        .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                        .build()
-                    client.newCall(request).execute().use { response ->
-                        val code = response.code
-                        // PH2-T10: msg_id aus dem Body (nur bei 2xx lesbar sinnvoll).
-                        val msgId = if (code in 200..299) {
-                            parseMsgIdFromBody(response.body?.string())
-                        } else null
-                        code to msgId
-                    }
+                    // W33-SE1/M7: fail-closed — ist die Session zwischen dem
+                    // Guard und dem Senden gestorben, fällt KEIN Klartext-
+                    // Rückfall durch; der sendChat-Guard meldet sichtbar.
+                    throw IllegalStateException(
+                        "SE1: keine verschlüsselte Verbindung — nicht gesendet",
+                    )
                 }
             }
             outcome.onSuccess { (code, msgId) ->
