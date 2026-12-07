@@ -38,15 +38,21 @@ import java.util.UUID
  *    generiert wird nur noch, wenn auch die Vault-Datei weg ist — und das
  *    NIE still: sichtbare Notification + lastCodeEvent für die UI.
  *
- * Kein Keystore-Wrapping: das hätte bei Keystore-Korruption erneut die
- * still-Regenerate-Falle eröffnet. Bedrohungsmodell des Vaults ist der
- * System-Cleaner, nicht Root (bei Root ist ohnehin alles offen).
+ * SE2 (07.12.2026): der Code liegt ZUSÄTZLICH AES/GCM-verschlüsselt in den
+ * Prefs (Schlüssel im AndroidKeyStore, siehe PairingCodeCipher); der
+ * Klartext-Eintrag wird beim ERSTEN Lesen umgezogen und gelöscht. Bewusst
+ * KEIN hartschaltiger "Tresor oder Tod": schlägt der Schlüsselspeicher ab,
+ * bleibt der Klartext-Fallback sichtbar (Log) statt stiller Regenerate-
+ * Falle. Bedrohungsmodell des Vaults bleibt der System-Cleaner, bei Root
+ * ist ohnehin alles offen.
  */
 object PairingManager {
 
     private const val TAG = "PairingManager"
     private const val PREFS_NAME = "hermes_bridge_prefs"
     private const val KEY_PAIRING_CODE = "pairing_code"
+    /** SE2: verschlüsselte Ablage (AndroidKeyStore-Schlüssel) — ersetzt den Klartext. */
+    private const val KEY_PAIRING_CODE_ENC = "pairing_code_enc"
     private const val KEY_CODE_EVENT = "last_code_event"
     private const val KEY_CODE_EVENT_AT = "last_code_event_at_ms"
     private const val VAULT_DIR = "vault"
@@ -104,25 +110,51 @@ object PairingManager {
 
     /**
      * Stellt das Feld des Codes sicher. Reihenfolge:
-     * 1. Prefs gefüllt → gut, Vault nachziehen.
-     * 2. Prefs leer, Vault gefüllt → WIEDERHERSTELLEN (sichtbares Event).
-     * 3. Beide leer → NEU GENERIEREN (sichtbares Event, nie mehr still).
+     * 1. Klartext-Pref (Alt-Stand) → SE2-UMZUG: verschlüsseln, enc-Eintrag
+     *    schreiben, Klartext-Eintrag LÖSCHEN (die reine Entscheidung dazu
+     *    liefert [PairingCodeMigration.decide], JVM-getestet).
+     * 2. enc-Pref → entschlüsseln (AndroidKeyStore-Schlüssel).
+     * 3. Beide leer, Vault gefüllt → WIEDERHERSTELLEN (sichtbares Event).
+     * 4. Alles leer → NEU GENERIEREN (sichtbares Event, nie mehr still).
      */
     private fun ensureCodeExists() {
-        val stored = prefs?.getString(KEY_PAIRING_CODE, "") ?: ""
-        if (stored.isNotBlank()) {
-            if (readVaultIfPossible().isNullOrBlank()) {
-                writeVault(stored)
+        val plain = prefs?.getString(KEY_PAIRING_CODE, "") ?: ""
+        val enc = prefs?.getString(KEY_PAIRING_CODE_ENC, "") ?: ""
+        when (PairingCodeMigration.decide(plain, enc)) {
+            PairingCodeMigration.Decision.MIGRATE,
+            PairingCodeMigration.Decision.RE_MIGRATE, -> {
+                if (readVaultIfPossible().isNullOrBlank()) writeVault(plain)
+                migratePlainToEncrypted(plain)
+                return
             }
-            cachedCode = stored
-            return
+            PairingCodeMigration.Decision.USE_ENCRYPTED -> {
+                val code = PairingCodeCipher.decrypt(enc)
+                if (!code.isNullOrBlank()) {
+                    if (readVaultIfPossible().isNullOrBlank()) writeVault(code)
+                    cachedCode = code
+                    return
+                }
+                // Entschlüsselung fehlgeschlagen (Keystore-Ausfall): die
+                // Wiederherstellung läuft WEITER über den Vault (sichtbarer
+                // Log; hier kein stiller Regenerate-Neustart erzwingen).
+                Log.w(TAG, "enc-Pref nicht entschlüsselbar — Vault-Fallback läuft")
+            }
+            PairingCodeMigration.Decision.NEITHER -> {
+                // fall-through: Vault/Regenerate-Kette unten.
+            }
         }
         val vaultCode = readVaultIfPossible()
         if (!vaultCode.isNullOrBlank()) {
-            prefs?.edit()?.putString(KEY_PAIRING_CODE, vaultCode)
-                ?.putLong(KEY_CODE_EVENT_AT, System.currentTimeMillis())
-                ?.apply()
-            cachedCode = vaultCode
+            if (storeEncrypted(vaultCode)) {
+                prefs?.edit()?.putLong(KEY_CODE_EVENT_AT, System.currentTimeMillis())?.apply()
+                cachedCode = vaultCode
+            } else {
+                // Verschlüsselung unmöglich → letzter Fallback (Bewusst-Entscheidung,
+                // siehe PairingCodeCipher): Klartext-Pref bleibt/restauriert, sonst
+                // stirbt die Kopplung still (Vorfall-Kette W-S).
+                prefs?.edit()?.putString(KEY_PAIRING_CODE, vaultCode)?.apply()
+                cachedCode = vaultCode
+            }
             lastEvent = CodeEvent.RESTORED
             prefs?.edit()?.putString(KEY_CODE_EVENT, CodeEvent.RESTORED.name)?.apply()
             Log.i(TAG, "Pairing code restored from vault (prefs were wiped)")
@@ -133,7 +165,7 @@ object PairingManager {
             return
         }
         val code = generateRandomCode()
-        prefs?.edit()?.putString(KEY_PAIRING_CODE, code)?.apply()
+        storeEncryptedOrFallbackPlain(code)
         writeVault(code)
         cachedCode = code
         lastEvent = CodeEvent.REGENERATED
@@ -145,8 +177,46 @@ object PairingManager {
         )
     }
 
+    /**
+     * SE2-Umzug (erster Lesen): Klartext-Pref → enc-Pref, danach Klartext
+     * LÖSCHEN. Schlägt die Verschlüsselung ab, bleibt der Klartext bewusst
+     * stehen (Log) — Besser sichtbar-unsicher als still tot (siehe Header).
+     */
+    private fun migratePlainToEncrypted(plain: String) {
+        cachedCode = plain
+        if (storeEncrypted(plain)) {
+            Log.i(TAG, "Pairing code verschlüsselt umgezogen (Klartext-Pref gelöscht)")
+        } else {
+            Log.w(TAG, "Pairing code konnte NICHT verschlüsselt werden — Klartext-Pref bleibt (Keystore-Ausfall)")
+        }
+    }
+
+    /** enc-Eintrag schreiben + Klartext-Eintrag räumen; true = verschlüsselt gelagert. */
+    private fun storeEncrypted(code: String): Boolean {
+        val encoded = PairingCodeCipher.encrypt(code)
+        if (encoded.isNullOrBlank()) return false
+        prefs?.edit()?.putString(KEY_PAIRING_CODE_ENC, encoded)
+            ?.remove(KEY_PAIRING_CODE)?.apply()
+        return true
+    }
+
+    /** Neuer Code: enc-Ablage; wenn unmöglich, letzter Klartext-Fallback (Log). */
+    private fun storeEncryptedOrFallbackPlain(code: String) {
+        if (!storeEncrypted(code)) {
+            prefs?.edit()?.putString(KEY_PAIRING_CODE, code)?.apply()
+            Log.w(TAG, "Keystore-Ausfall — Kopplungscode UNVERSCHLÜSSELT in den Prefs (Fallback)")
+        }
+    }
+
     fun getCode(): String {
         cachedCode?.let { return it }
+        // SE2: enc-Verband zuerst; Klartext-Pref nur als Fallback (Alt-Stand/
+        // Keystore-Ausfall), der Umzug läuft je Init über ensureCodeExists.
+        val enc = prefs?.getString(KEY_PAIRING_CODE_ENC, "") ?: ""
+        PairingCodeCipher.decrypt(enc)?.let {
+            cachedCode = it
+            return it
+        }
         val code = prefs?.getString(KEY_PAIRING_CODE, "") ?: ""
         cachedCode = code
         return code
@@ -160,7 +230,7 @@ object PairingManager {
     @Synchronized
     fun regenerateCode(): String {
         val code = generateRandomCode()
-        prefs?.edit()?.putString(KEY_PAIRING_CODE, code)?.apply()
+        storeEncryptedOrFallbackPlain(code)
         writeVault(code)
         cachedCode = code
         persistEvent(CodeEvent.REGENERATED)
@@ -190,7 +260,7 @@ object PairingManager {
     fun adoptActiveCode(code: String, source: String) {
         val adopted = code.trim()
         if (adopted.isBlank()) return
-        prefs?.edit()?.putString(KEY_PAIRING_CODE, adopted)?.apply()
+        storeEncryptedOrFallbackPlain(adopted)
         writeVault(adopted)
         cachedCode = adopted
         Log.i(TAG, "Code adoptiert (Quelle: $source) — SSOT folgt dem aktiven Profil")
