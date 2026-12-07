@@ -55,12 +55,25 @@ object CrashReportState {
     fun probe(context: Context, hintTemplate: String, noneReportText: String) {
         this.noneReportText = noneReportText
         if (!CrashReportStore.hasReport(context)) return
+        val rawReport = CrashReportStore.readReport(context) ?: ""
+        // W33-L15: der Hinweis erscheint je Bericht GENAU EINMAL — die
+        // Kennung des Berichts wird mit dem Merker „zuletzt gezeigt“
+        // verglichen; ein neuer Absturz (andere Kennung) zeigt ihn wieder.
+        val reportId = CrashReportRules.reportId(rawReport)
         val date = CrashReportStore.dateLabel(context)
-        if (date != null) {
+        if (CrashReportRules.shouldShowHint(
+                hasReport = true,
+                reportId = reportId,
+                shownReportId = CrashReportStore.shownReportId(context),
+            ) &&
+            date != null
+        ) {
             hint = String.format(hintTemplate, date)
+            // Merker erst ablegen, wenn der Hinweis wirklich gezeigt wird.
+            CrashReportStore.markReportShown(context, reportId)
         }
         reportText = CrashReportRules.redact(
-            CrashReportStore.readReport(context) ?: "",
+            rawReport,
             // Zeig-Pfad: alte Berichte (abgelegt, BEVOR die Adresse als Muster
             // bekannt war) beim Zeigen NACHschwärzen — die Quelle ist dieselbe
             // wie beim Erzeugen (RelayClient: Prefs/Vault).

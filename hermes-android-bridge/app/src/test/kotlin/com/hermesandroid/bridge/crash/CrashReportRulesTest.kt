@@ -2,6 +2,7 @@ package com.hermesandroid.bridge.crash
 
 import java.io.File
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,6 +109,29 @@ class CrashReportRulesTest {
         assertTrue(red.contains("Boom"))
         assertTrue(red.contains("BridgeApplication.kt:31"))
         assertFalse(red.contains("<Pfad>"))
+    }
+
+    @Test
+    fun `Start-Hinweis erscheint je Bericht genau einmal und nie fuer leeren Bericht`() {
+        val idA = CrashReportRules.reportId("Bericht A")
+        val idB = CrashReportRules.reportId("Bericht B")
+        assertTrue(idA != null && idB != null && idA != idB)
+        // Kennung: erste 16 Zeichen der SHA-256 als Hex.
+        assertTrue(Regex("^[0-9a-f]{16}$").matches(idA!!))
+
+        // Ohne Bericht → nie.
+        assertFalse(CrashReportRules.shouldShowHint(false, idA, null))
+        // Neuer Bericht, noch nie gezeigt → ja.
+        assertTrue(CrashReportRules.shouldShowHint(true, idA, null))
+        // Gleicher Bericht nochmals → nein.
+        assertFalse(CrashReportRules.shouldShowHint(true, idA, idA))
+        // Neuerer (anderer) Bericht nach gezeigtem alten → ja.
+        assertTrue(CrashReportRules.shouldShowHint(true, idB, idA))
+        // Leerer Bericht gilt nie als neu (keine Kennung).
+        assertNull(CrashReportRules.reportId(null))
+        assertNull(CrashReportRules.reportId(""))
+        assertNull(CrashReportRules.reportId("   "))
+        assertFalse(CrashReportRules.shouldShowHint(true, null, null))
     }
 
     @Test

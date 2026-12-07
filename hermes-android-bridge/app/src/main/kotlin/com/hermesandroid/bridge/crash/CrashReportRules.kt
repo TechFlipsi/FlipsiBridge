@@ -1,6 +1,7 @@
 package com.hermesandroid.bridge.crash
 
 import java.io.File
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -94,6 +95,29 @@ object CrashReportRules {
     } catch (_: Throwable) {
         "<Bericht geschwärzt>"
     }
+
+    /**
+     * W33-L15: Kennung eines Berichts — Kurzform der Prüfsumme über den
+     * Berichtstext (erste 16 Zeichen der SHA-256, Hex). Ein leerer Bericht
+     * hat KEINE Kennung (null) und gilt darum nie als neu. Rein, ohne SDK.
+     */
+    fun reportId(reportText: String?): String? = try {
+        if (reportText.isNullOrBlank()) null
+        else MessageDigest.getInstance("SHA-256")
+            .digest(reportText.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(16)
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * W33-L15: reine Regel für den Start-Hinweis — zeigen nur, wenn ein
+     * Bericht vorliegt UND seine Kennung berechenbar ist UND von der
+     * zuletzt gezeigten Kennung abweicht (null = noch nie gezeigt).
+     */
+    fun shouldShowHint(hasReport: Boolean, reportId: String?, shownReportId: String?): Boolean =
+        hasReport && reportId != null && reportId != shownReportId
 
     /**
      * Ablage (Punkt 2): eine einzige Datei im privaten App-Datenbereich —

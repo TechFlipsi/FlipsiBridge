@@ -27,6 +27,13 @@ object CrashReportStore {
 
     private const val FILE_NAME = "absturzbericht.txt"
 
+    /**
+     * W33-L15: Merker-Datei — Kennung des Berichts, dessen Start-Hinweis
+     * bereits gezeigt wurde; gleiche Ablageart wie der Bericht selbst
+     * (eine Datei im privaten App-Datenbereich, atomar überzogen).
+     */
+    private const val SHOWN_MARKER_NAME = "absturzbericht_gezeigt.txt"
+
     @Volatile
     private var appVersion: String = "?"
 
@@ -86,6 +93,32 @@ object CrashReportStore {
         if (file.isFile) CrashReportRules.formatTime(file.lastModified()) else null
     } catch (_: Throwable) {
         null
+    }
+
+    /**
+     * W33-L15: Kennung des Berichts, dessen Start-Hinweis bereits gezeigt
+     * wurde (aus der Merker-Datei) — null = noch nie gezeigt.
+     */
+    fun shownReportId(context: Context): String? = try {
+        File(context.filesDir, SHOWN_MARKER_NAME)
+            .takeIf { it.isFile }
+            ?.readText()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * W33-L15: Merker ablegen, sobald der Start-Hinweis zu einem Bericht
+     * gezeigt wurde — kein Scheitern kann den Ablauf stören.
+     */
+    fun markReportShown(context: Context, reportId: String?) {
+        if (reportId.isNullOrBlank()) return
+        try {
+            CrashReportRules.saveReportFile(File(context.filesDir, SHOWN_MARKER_NAME), reportId)
+        } catch (_: Throwable) {
+        }
     }
 
     /**
