@@ -9,6 +9,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import com.hermesandroid.bridge.R
+import com.hermesandroid.bridge.core.SpeechBausteinEintrag
+import com.hermesandroid.bridge.core.SpeechBausteinWarteschlange
+import com.hermesandroid.bridge.core.SPEECH_WARTE_TIMEOUT_MS
 import com.hermesandroid.bridge.i18n.VoiceLanguage
 import java.io.File
 import java.util.Locale
@@ -116,6 +119,22 @@ object ChatSpeechSpeaker {
     private val stateFlow = MutableStateFlow<ChatSpeechState>(ChatSpeechState.Idle)
     val state: StateFlow<ChatSpeechState> get() = stateFlow
 
+    /**
+     * W33 L20 (Kind 1, Befund: erster Sprachbaustein nach dem App-Start geht
+     * verloren): Bausteine, die während „Initializing" eingeliefert werden,
+     * werden hier GEHALTEN statt an die ungebundene Engine geschickt
+     * (engine.speak vor der Bindung → „not bound to TTS engine", ERROR
+     * ungeprüft, Text verloren). Gesprochen wird bei „Ready" (nachgesprochen
+     * über [warteBausteineSprechen]); bei „Failed", nach ~8 s
+     * ([SPEECH_WARTE_TIMEOUT_MS]-Timer) oder bei Vollheit (Cap [SpeechBausteinWarteschlange])
+     * verworfen.
+     */
+    private val warte = SpeechBausteinWarteschlange()
+
+    /** W33 L20: true, solange der 8-s-Verwerf-Timer der Warteschlange läuft. */
+    @Volatile
+    private var warteTimerGeplant = false
+
     /** Bubble-IDs, die gerade/nächst vorgelesen werden (Speaking-Chips). */
     private val speakingFlow = MutableStateFlow<Set<Long>>(emptySet())
     val speakingIds: StateFlow<Set<Long>> get() = speakingFlow
@@ -175,6 +194,19 @@ object ChatSpeechSpeaker {
                         TextToSpeech.LANG_MISSING_DATA, TextToSpeech.LANG_NOT_SUPPORTED ->
                             ChatSpeechState.Failed(fehltextSprachdaten(context, ziel))
                         else -> ChatSpeechState.Ready
+                    }
+                    // W33 L20 (Kind 1): bei „Ready" die während der Initiali-
+                    // sierung gehaltenen Bausteine NACHSPRECHEN (Anruf-Route →
+                    // Sprache → speak, Reihenfolge wie enqueue) — der erste
+                    // Baustein nach dem App-Start geht so nicht mehr verloren.
+                    // Warte-Timer verfällt (Zustand ist nicht mehr Initializing).
+                    if (stateFlow.value is ChatSpeechState.Ready) {
+                        val nachMotor = handle ?: tts
+                        if (nachMotor != null) warteBausteineSprechen(nachMotor)
+                    } else {
+                        // „Failed" (Sprachdaten fehlen / Engine fehl): halten
+                        // wäre falsch — alle wartenden Bausteine ehrlich verwerfen.
+                        warte.leeren()
                     }
                 } else {
                     stateFlow.value =
@@ -250,13 +282,32 @@ object ChatSpeechSpeaker {
         if (text.isBlank()) return
         ensure(context)
         val engine = tts ?: return
-        if (stateFlow.value is ChatSpeechState.Failed) return
+        if (stateFlow.value is ChatSpeechState.Failed) {
+            // W33 L20: Engine endgültig fehl → Warteschlange leer (sicherheitshalber).
+            warte.leeren()
+            return
+        }
         // W16 B2 (Fixliste 31): EIN Audio-Pfad je App — Bubble-Wiedergabe
         // räumen, bevor das Vorlesen ansetzt (keine zwei parallelen Spuren).
         ChatVoicePlayback.stop()
-        // Reihenfolge bewusst: erst Engine prüfen, dann sprechen — ein
-        // enqueue während Initializing verwirft der Engine intern sauber
-        // (speak vor OnInit liefert ERROR an den Listener → Chip nie falsch).
+        // W33 L20 (Kind 1, Befund: erster Sprachbaustein nach dem App-Start
+        // geht verloren): ein enqueue während „Initializing" WARTET, statt
+        // engine.speak vor der Bindung zu rufen („not bound to TTS engine",
+        // ERROR ungeprüft, Text verloren). Der Zustand meldet sich über das
+        // Init-Ruf → nachgesprochen (warteBausteineSprechen); veraltet >
+        // 8 s oder Cap-Überlauf verwirft die [warte]-Schlange selbst.
+        if (stateFlow.value is ChatSpeechState.Initializing) {
+            warte.anbieten(
+                SpeechBausteinEintrag(
+                    messageId = messageId,
+                    text = text,
+                    speakInCall = speakInCall,
+                    eingeliefertMs = System.currentTimeMillis(),
+                ),
+            )
+            warteVerwerfTimerPlanen()
+            return
+        }
         if (speakInCall) applyInCallUsage(engine)  // W25: fail-soft
         // W33-L17 (Vorlesen sprach am Emulator Englisch statt Italienisch):
         // die Sprache wird JEDES Mal unmittelbar vor dem Sprechen gesetzt —
@@ -288,6 +339,47 @@ object ChatSpeechSpeaker {
                 it,
             )
         }
+    }
+
+    /**
+     * W33 L20 (Kind 1): die während „Initializing" gehaltenen Bausteine
+     * nachsprechen („Ready" ist da) — Reihenfolge je Baustein wie [enqueue]:
+     * Anruf-Route ([speakInCall], fail-soft) → Sprache ([vorleseSpracheSetzen])
+     * → speak mit QUEUE_ADD und der Bubble-ID als Utterance-ID. Aeltere als
+     * ~8 s ([SPEECH_WARTE_TIMEOUT_MS]) verwirft [SpeechBausteinWarteschlange.abholen]
+     * ehrlich (Befund: nach ~8 s verwerfen).
+     */
+    private fun warteBausteineSprechen(engine: TextToSpeech) {
+        warte.abholen(System.currentTimeMillis()).forEach { baustein ->
+            if (baustein.speakInCall) applyInCallUsage(engine)
+            vorleseSpracheSetzen(engine)
+            runCatching {
+                engine.speak(
+                    baustein.text,
+                    TextToSpeech.QUEUE_ADD,
+                    null,
+                    baustein.messageId.toString(),
+                )
+            }
+        }
+    }
+
+    /**
+     * W33 L20 (Kind 1): 8-s-Verwerf-Timer der Warteschlange — kommt „Ready"
+     * binnen ~8 s nicht, werden alle gehaltenen Bausteine verworfen (kein
+     * ewig wartender Kandidat). Einmal geplant reicht: der Zustand
+     * entscheidet beim Feuern (Initializing → leeren, sonst verfällt).
+     */
+    private fun warteVerwerfTimerPlanen() {
+        if (warteTimerGeplant) return
+        warteTimerGeplant = true
+        mainHandler.postDelayed(
+            {
+                warteTimerGeplant = false
+                if (stateFlow.value is ChatSpeechState.Initializing) warte.leeren()
+            },
+            SPEECH_WARTE_TIMEOUT_MS,
+        )
     }
 
     /**
@@ -406,6 +498,9 @@ object ChatSpeechSpeaker {
      */
     fun stopAll() {
         runCatching { tts?.stop() }
+        // W33 L20: haltende Bausteine („Initializing") werden NICHT später
+        // nachgesprochen, wenn der Inhalt je Bubble ohnehin gestoppt wurde.
+        warte.leeren()
         speakingFlow.value = emptySet()
     }
 
@@ -419,6 +514,9 @@ object ChatSpeechSpeaker {
             tts = null
             stateFlow.value = ChatSpeechState.Idle
             speakingFlow.value = emptySet()
+            // W33 L20: haltende Bausteine + Verwerf-Timer-Zustand räumen.
+            warte.leeren()
+            warteTimerGeplant = false
             engineInCallUsage = false  // W25: Neustart = frische Medien-Route
         }
         // W16 B2: wartende Synthese-Callbacks ehrlich beenden (kein Hängen).
