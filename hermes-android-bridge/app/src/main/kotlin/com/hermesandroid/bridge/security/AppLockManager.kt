@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -482,7 +483,15 @@ class AppLockManager internal constructor(
 
     private fun storedHash(): ByteArray? =
         prefs.getString(KEY_HASH_SEALED, null)?.let { crypted ->
-            runCatching { crypto.unseal(Base64.getDecoder().decode(crypted)) }.getOrNull()
+            runCatching { crypto.unseal(Base64.getDecoder().decode(crypted)) }
+                // F2-3 (w33): Entschlüsselungsfehler VERSCHLUCKEN statt protokollieren
+                // verdeckt Ursachen (Keystore-Schlüssel invalide/rotiert, Korruption).
+                // Nur protokollieren: keine Meldung/keine Sensibilisierung am
+                // Nutzer-Ablauf — Verhalten bleibt exakt (null → Sperre neu setzen).
+                .onFailure {
+                    Log.w("AppLockManager", "Gespeicherter PIN-Hash nicht entschlüsselbar: ${it.message}")
+                }
+                .getOrNull()
         }
 
     private fun storedSalt(): ByteArray? =
