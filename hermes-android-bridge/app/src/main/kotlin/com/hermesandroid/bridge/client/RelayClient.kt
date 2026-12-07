@@ -15,7 +15,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.compose.runtime.Immutable  // W24 Lane D: Anzeige-Datenstabilität (AgentEntry)
+import androidx.compose.runtime.Immutable  // Anzeige-Datenstabilität (AgentEntry)
 import com.hermesandroid.bridge.BridgeApplication
 import com.hermesandroid.bridge.BuildConfig
 import com.hermesandroid.bridge.MainActivity
@@ -48,12 +48,12 @@ import com.hermesandroid.bridge.service.BridgeAccessibilityService
 import com.hermesandroid.bridge.service.BridgeConnectionService
 import com.hermesandroid.bridge.ui.settings.DeviceRules  // APP-ANSCHLUSS: DeviceEntry des B7-Geräte-UI
 import com.hermesandroid.bridge.ui.dashboard.DashboardRules  // F1: CronJobItem des B7/F1-cron.status-Verbands
-import com.hermesandroid.bridge.ui.cron.CronScreenRules  // W23-11-App: PRO-AGENT-Faltung (cronJobsByAgent)
-// W26-App-Regeln (CronPauseResumeRules/CronAddRules/AgentInfoRules/
+import com.hermesandroid.bridge.ui.cron.CronScreenRules  // PRO-AGENT-Faltung (cronJobsByAgent)
+// Regeln (CronPauseResumeRules/CronAddRules/AgentInfoRules/
 // AgentInviteRules) leben im SELBEN client-Paket — keine Import-Zeile nötig
 // (Parität CronRemoveRules).
-import com.hermesandroid.bridge.ui.chat.ChatSpeechSpeaker  // W21 ANRUF P5: Call-Modus-TTS (§3.3)
-import com.hermesandroid.bridge.ui.call.CallAudioRoute  // W25: Gesprächs-Tonroute (TTS-Usage)
+import com.hermesandroid.bridge.ui.chat.ChatSpeechSpeaker  // Call-Modus-TTS (§3.3)
+import com.hermesandroid.bridge.ui.call.CallAudioRoute  // Gesprächs-Tonroute (TTS-Usage)
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,7 +129,7 @@ object RelayClient {
     /** Auth-Fehlversuche, bevor die Versuche stoppen (Relay blockt bei 5). */
     private const val MAX_AUTH_FAILURES = 3
 
-    // ── W17 (F1 + F2): Status-Texte der Kopplungs-Abweisung ──────────────────
+    // ── Status-Texte der Kopplungs-Abweisung ────────────────────────────────
     // RelayClient-Statusmeldungen sind bewusst Deutsch-Literale (bestehendes
     // Muster); die SNACK-/Dialog-Texte der UI laufen zusätzlich über
     // stringResource (3-fach symmetrisch in strings.xml).
@@ -138,7 +138,7 @@ object RelayClient {
     private const val PASSWORD_GATE_MESSAGE =
         "Kopplungspasswort nötig — Passwort in der Brücke eingeben (Einstellungen › Server)."
 
-    // ── W31-R5 (D2-F1-Rand): ehrliche Töne der neuen Vertrags-Kürzel ─────────
+    // ── Ehrliche Töne der neuen Vertrags-Kürzel ─────────────────────────────
     // bad-token = echter Auth-Fail (toter Code am Handshake, Streak-Zähler);
     // device-revoked / device-cap = Verwaltungs-Ablehnung (Versuche stoppen,
     // NIE Streak-Bump). Snack-Parität der UI ×3 Locales unter snack_handshake_*.
@@ -154,14 +154,14 @@ object RelayClient {
     // (BridgeConnectionService) ist IMPORTANCE_LOW + setOngoing und darf
     // als einzige laufende Notification bei Chat-Empfang nicht mitmischen.
     private const val CHAT_NOTIFY_CHANNEL = "fb_chat"
-    // ── W23-11-App (TEIL 3): Notif-Kanal der Fertigmeldungen (Bestand-Muster
+    // ── Notif-Kanal der Fertigmeldungen (Bestand-Muster
     // — KEIN neuer Service, die FGS-Bestands-Schicht (NotificationManager)
     // bleibt); „Agenten-Arbeit“ folgt dem Bestand-Channel-Weg (deutscher
     // Kanal-Name wie der Chat-Kanal — Channel-Namen sind nach dem ersten
     // Create eingefroren, daher bewusst Literal statt Ressource).
     private const val AGENT_WORK_NOTIFY_CHANNEL = "fb_agent_work"
     /** Basis der Notification-IDs (plus ts % 100k — Bestand-Muster).
-     *  Jäger-Fix (W23-Fix2): 7_000_000 = DISJUNKTER ID-Raum — der alte
+     *  7_000_000 = DISJUNKTER ID-Raum — der alte
      *  7000er-Basis-Raum [7000..106999] überlappte den Chat-Raum
      *  [9000..108999] (Kollision bei ts-Differenz ≈ 2 s mod 100 s → Notifs
      *  über-schrieben sich still). 7M-Basis kollidiert nie mit
@@ -173,7 +173,7 @@ object RelayClient {
     /** PH-FIX-BACKEND-B: Backoff je hello_ack-Retry (failures × Basis, 1 s / 2 s). */
     private const val HELLO_ACK_RETRY_BACKOFF_MS = 1_000L
 
-    // ── W21 ANRUF (P4-P6, Anruf-Konzept): Ring-Benachrichtigung ──
+    // ── Ring-Benachrichtigung ──
     // Klingel = eigener HIGH-Kanal MIT Vibrations-Muster (CallRules.RING_-
     // VIBRATION_PATTERN). Bewusst KANAL-Vibration statt Vibrator-API: die
     // Manifest-Erlaubnis android.permission.VIBRATE existiert NICHT (keine
@@ -199,14 +199,14 @@ object RelayClient {
     private const val KEY_REVIVAL_ENABLED = "termux_revival_enabled"
 
     private val gson = Gson()
-    // W4-FIX-JAG2 (Drill-Hatch): lazy statt eager — der Trust-Schalter liest
+    // Lazy statt eager: der Trust-Schalter liest
     // Settings.Global beim ERSTEN Connect (BridgeApplication.instance + die
     // Drill-Einstellung sind dann gesetzt; beim Object-Init war beides null).
-    // W17-WURZELFIX-4 (17.11. 13:5x, Emulator-Repro): lazy IST zu träge —
+    // Lazy IST zu träge —
     // der Wert frisst sich beim ersten Connect fest. War da kein Device-Zert
     // (Migration/Erst-Start!), bleibt der Baublock OHNE mTLS-Socket für die
     // ganze Prozess-Lebensdauer: Zert kam zu spät (Renewal) → /ws verify=NONE
-    // → Map-421. Neu: fresh-build je Zugriff (billig, Connect-Rhythmus ~50 s).
+    // → Map-421. Deshalb: fresh-build je Zugriff (billig, Connect-Rhythmus ~50 s).
     private val client: OkHttpClient get() = MtlsSupport.decorate(
         OkHttpClient.Builder()
             // PH-FIX-CHAT-A (F6, 30-s-Keepalive): WS-Ping-Frames (opcode 0x9)
@@ -279,7 +279,7 @@ object RelayClient {
     private var webSocket: WebSocket? = null
     private var scope: CoroutineScope? = null
 
-    // W33-N3: Räumung beendeter Anrufe unabhängig von der WS-Verbindung —
+    // Räumung beendeter Anrufe unabhängig von der WS-Verbindung —
     // eigenes Anwendungs-Scoped-Scope (nicht der Verbindungs-Scope): stirbt
     // die Verbindung, wird die ENDED-Räumung nicht mitgebrochen (sonst blieb
     // die beendete Session im StateFlow stehen).
@@ -302,7 +302,7 @@ object RelayClient {
     private var appContext: Context? = null
     private val reconnectPolicy = ReconnectPolicy(maxRetries = MAX_RETRIES, maxBackoffMs = MAX_BACKOFF_MS)
 
-    // ── W23 Lane U5 (Punkt W23-5): Retry-Backoff sichtbar machen ────────
+    // ── Retry-Backoff sichtbar machen ──────────────────────────────────
     /**
      * Rest-Sekunden bis zum NÄCHSTEN Verbindungsversuch (Backoff-Fenster)
      * — null = kein laufendes Backoff-Fenster (versucht gerade, verbunden,
@@ -396,7 +396,7 @@ object RelayClient {
      * ({agent_id, display_name, online} je Agent). Fehlt das agents-Feld,
      * bleibt die Liste leer → ChatScreen zeigt seinen Demo-Fallback.
      *
-     * W24 (Lane D): @Immutable je ANZEIGE-Datenklasse (T7-F7-Verband — NUR
+     * @Immutable je ANZEIGE-Datenklasse (NUR
      * die reine Anzeige-Form, NICHT blind am Event-Kern): Composition-Skips
      * je unveränderter Agenten-Zeile statt je relay.state-Frame Reihen-neu.
      */
@@ -442,7 +442,7 @@ object RelayClient {
     )
 
     /**
-     * W16 (Fixliste 14): Live-Arbeits-Kontext je Agent — Session-Quelle
+     * Live-Arbeits-Kontext je Agent — Session-Quelle
      * (platform: bridge/discord/telegram/cron/…), das aktive Modell und
      * laufende Sub-Agenten. ALLE Felder optional: fehlt eines, lässt die
      * Dashboard-Zeile es weg (kein Platzhalter-Geraffel, Besitzer-Vorgabe).
@@ -457,7 +457,7 @@ object RelayClient {
         val subAgents: List<AgentSubAgent> = emptyList(),
     )
 
-    /** W16 (Fixliste 14): EIN Sub-Agent am Dashboard-Slot (eingerückte Zeile). */
+    /** EIN Sub-Agent am Dashboard-Slot (eingerückte Zeile). */
     data class AgentSubAgent(
         val name: String,
         val status: String? = null,
@@ -467,7 +467,7 @@ object RelayClient {
     // ── MEDIA-T1: Medien-/Datei-Versand im Chat (chunked, E2E-only) ───────
 
     /**
-     * WELLE-13 P8 (Koordinator): lokale Auflösung eines empfangenen Mediums.
+     * Lokale Auflösung eines empfangenen Mediums.
      * Die bytes kommen bereits vollständig aufs Handy (chat.media.enc-
      * Reassembly → filesDir/chat_media — saveInboundMedia), der Name-Teil
      * ist aber am Meta-Frame nicht trivial herleitbar → Verband: Scan nach
@@ -486,7 +486,7 @@ object RelayClient {
     }
 
     /**
-     * WELLE-13 P8 (Koordinator): persistiert ein EIGENES Medium (bytes liegen
+     * Persistiert ein EIGENES Medium (bytes liegen
      * in-memory vom Rec-Picker/Recorder) app-privat ab — vorher hatte die
      * eigene Bubble localPath="" und Play schlug still fehl. Dateien landen
      * wie eingehende Medien unter filesDir/chat_media (hinter dem AppLock-Gate).
@@ -551,7 +551,7 @@ object RelayClient {
     /** Obergrenze der Status-Map (Status ist transient, kein Archiv). */
     private const val MAX_CHAT_STATUS = 500
 
-    /** W16 (Fixliste 14): max. Sub-Agenten-Zeilen je Agent-Slot (Meta ist kein Archiv). */
+    /** max. Sub-Agenten-Zeilen je Agent-Slot (Meta ist kein Archiv). */
     private const val MAX_SESSION_META_SUB_AGENTS = 8
 
     /** Agenten-Liste (relay.state) — letzte Meldung des Relays. */
@@ -573,7 +573,7 @@ object RelayClient {
     val devices: StateFlow<List<DeviceRules.DeviceEntry>> = _devices.asStateFlow()
 
     /**
-     * W26d (R5, UX-Report): der ENV-Stand der Auto-Räumungs-Frist je
+     * Der ENV-Stand der Auto-Räumungs-Frist je
      * relay.state-Frame-Kopf (`device_idle_days`; Backend default 14,
      * clamp [0,365], 0 = Feature AUS — tools/android_relay.py
      * _registry_max_idle_days): null = Stand UNBEKANNT (alter Relay ohne
@@ -616,7 +616,7 @@ object RelayClient {
     val pairingFrame: StateFlow<PairingFrameRules.PairingFrame?> = _pairingFrame.asStateFlow()
 
     /**
-     * W23-9 (VERTRAGS-KORREKTUR): Umbenennen-Lauf — [deviceAliasTarget] hält das
+     * Umbenennen-Lauf — [deviceAliasTarget] hält das
      * GESENDETE request_id-Handle (PRIMARY-Ziel des pairing.device_alias-
      * Frames) solange die Antwort aussteht; [deviceAliasAck] die zugeordnete
      * pairing.device_alias_ok-Antwort (UI/SettingsHome liest beide, Snack je
@@ -630,7 +630,7 @@ object RelayClient {
     val deviceAliasAck: StateFlow<DeviceAliasRules.AliasAck?> = _deviceAliasAck.asStateFlow()
 
     /**
-     * W23-9: pairing.device_alias zum Relay — VERTRAG (KORREKTUR,
+     * pairing.device_alias zum Relay — VERTRAG (
      * DeviceAliasRules-KDoc): das eindeutige request_id-Handle der
      * relay.state-Zeile ist die PRIMARY-Zielkennung (die Maske "<masked:N>"
      * allein ist am Relay NICHT eindeutig auflösbar), die Maske wandert nur
@@ -661,12 +661,12 @@ object RelayClient {
         return ok
     }
 
-    /** W23-9: UI-Räumung des Warten-Zustands (Timeout-Pfad, Kein-Loop-Verband). */
+    /** UI-Räumung des Warten-Zustands (Timeout-Pfad, Kein-Loop-Verband). */
     fun clearDeviceAliasWait() {
         _deviceAliasTarget.value = null
     }
 
-    // ── W23-11-App (TEIL 2): cron.remove-Rückkanal (Cronjobs löschen) ─────────
+    // ── cron.remove-Rückkanal (Cronjobs löschen) ────────────────────────────
 
     /**
      * Warten-Zustand je Lauf (cron_id-Merkel) — die CronScreen-Zeile liest
@@ -685,14 +685,14 @@ object RelayClient {
     /**
      * cron.remove zum Adapter — VERTRAG (CronRemoveRules-KDoc): {type,
      * cron_id, agent_id?} exakt; [agentId] = die Agent-Adresse der Zeilen-
-     * Gruppe (W26c: der Relay routet je GENANNTEM Agenten, fail-closed NACK
+     * Gruppe (der Relay routet je GENANNTEM Agenten, fail-closed NACK
      * bei unverortbarer Adresse; ohne Adresse = Alt-App-Fallback am Relay
      * mit LOUD-Log). Antwort cron.remove_ok (+ tolerierte cron.remove_ack-
      * Schreibvariante) → handleCronRemoveAckFrame; der frische cron.status
      * nach dem Remove (Adapter-Lane, Brief TEIL 2) ist das Sicht-Signal.
      * Unvollständig (keine Verbriefung) oder kein WS-Kanal = NICHT gesendet
      * (fail-soft — die UI snackt ehrlich JE GRUND, KEIN Crash, kein Loop:
-     * W29 F6 → [CronStatusRules.SendOutcome]).
+     * Der Grund kommt je Lauf aus [CronStatusRules.SendOutcome]).
      */
     fun sendCronRemove(cronId: String, agentId: String?): CronStatusRules.SendOutcome {
         val frame = CronRemoveRules.removeFrame(cronId, agentId) ?: run {
@@ -700,8 +700,8 @@ object RelayClient {
             return CronStatusRules.SendOutcome.REFUSED_STATE
         }
         val target = frame.get("cron_id").asString
-        // Vor jedem Senden das alte Ack räumen (ein Echo je Lauf — W23-9-
-        // Verbandsmuster, die Auswertung bleibt je Lauf eindeutig).
+        // Vor jedem Senden das alte Ack räumen (ein Echo je Lauf —
+        // die Auswertung bleibt je Lauf eindeutig).
         _cronRemoveAck.value = null
         _cronRemovePending.value = CronRemoveRules.withPending(_cronRemovePending.value, target)
         val ok = sendRawFrame(frame)
@@ -749,7 +749,7 @@ object RelayClient {
     }
 
     /**
-     * W26c (Jäger-Blocker 2): cron.remove_ok.enc-Spiegel — je aktiver E2E-
+     * cron.remove_ok.enc-Spiegel — je aktiver E2E-
      * Session baut der Adapter das ACK NUR verschlüsselt (Körper NUR im ct;
      * der Relay fächert opak). Payload entschlüsseln (Kettensync PFLICHT,
      * sonst Desync, Klon des cron.status.enc-Verbands) und DIESELBE klare
@@ -770,14 +770,14 @@ object RelayClient {
     }
 
     /**
-     * ── W26-App: cron.pause/cron.resume-Rückkanal (Cronjobs pausieren) ───────
+     * ── cron.pause/cron.resume-Rückkanal (Cronjobs pausieren) ────────────────
      * Parität remove (CronRemoveRules-Muster): Warten-Merker je cron_id über
      * BEIDE Richtungen (PAUSE/RESUME teilen das Zeilen-Knopf-Deckel-Merker —
      * eine Zeile kann nie pause- UND resume-Lauf zugleich tragen; die
-     * RICHTUNG lebt je Merkern, W26c), je Lauf EIN Ack (op trägt die
+     * RICHTUNG lebt je Merkern), je Lauf EIN Ack (op trägt die
      * Richtung), der frische cron.status räumt je ZIEL-Status (Pause ⟶
      * paused, Resume ⟶ nicht-paused — die kopierte remove-Semantik „Job weg“
-     * zeigte sonst Falsch-Warten je echtem Erfolg; W26c), je Deckel räumt
+     * zeigte sonst Falsch-Warten je echtem Erfolg), je Deckel räumt
      * die UI — KEIN Loop.
      */
     private val _cronTogglePending =
@@ -795,7 +795,7 @@ object RelayClient {
      * (toleriert *_ack) → handleCronToggleAckFrame; der frische cron.status
      * ist das Sicht-Signal. Ohne Verbriefung oder ohne WS-Kanal = NICHT
      * gesendet (fail-soft — die UI snackt ehrlich JE GRUND, KEIN Crash, kein
-     * Loop: W29 F6 → [CronStatusRules.SendOutcome]).
+     * Loop: Der Grund kommt je Lauf aus [CronStatusRules.SendOutcome]).
      */
     fun sendCronTogglePause(cronId: String, agentId: String?): CronStatusRules.SendOutcome =
         sendCronToggle(CronPauseResumeRules.Op.PAUSE, cronId, agentId)
@@ -810,7 +810,7 @@ object RelayClient {
             return CronStatusRules.SendOutcome.REFUSED_STATE
         }
         val target = frame.get("cron_id").asString
-        // Vor jedem Senden das alte Ack räumen (ein Echo je Lauf — W23-9-Muster).
+        // Vor jedem Senden das alte Ack räumen (ein Echo je Lauf).
         _cronToggleAck.value = null
         _cronTogglePending.value = CronPauseResumeRules.withPending(
             _cronTogglePending.value, target, op)
@@ -858,7 +858,7 @@ object RelayClient {
     }
 
     /**
-     * W26c (Jäger-Blocker 2): cron.pause_ok.enc / cron.resume_ok.enc-Spiegel —
+     * cron.pause_ok.enc / cron.resume_ok.enc-Spiegel —
      * je aktiver E2E-Session baut der Adapter das ACK NUR verschlüsselt
      * (Parität cron.remove_ok.enc). Payload entschlüsseln (Kettensync
      * PFLICHT, sonst Desync) und DIESELBE klare Wirkung wie cron.*_ok.
@@ -877,7 +877,7 @@ object RelayClient {
     }
 
     /**
-     * ── W26-App: cron.add-Rückkanal (Cronjob anlegen) ─────────────────────────
+     * ── cron.add-Rückkanal (Cronjob anlegen) ─────────────────────────────────
      * Ein Dialog je Moment (modal) → ein boolscher Warten-Merker; je Lauf EIN
      * Ack (ok/error + Verbriefung-Echo); Fresh-Feed zieht die Liste, KEIN Retry.
      */
@@ -890,10 +890,10 @@ object RelayClient {
     /**
      * cron.add zum Adapter — VERTRAG (CronAddRules-KDoc): {type:"cron.add",
      * v:1, agent_id, job:{name,schedule,prompt?,deliver?}} exakt ([agentId] =
-     * die im Dialog GEWÄHLTE Agent-Adresse — W26c je GENANNTEM Agenten
+     * die im Dialog GEWÄHLTE Agent-Adresse — je GENANNTEM Agenten
      * geroutet; die Backend-Caps sind in [CronAddRules.addFrame] bereits je
      * Deckel geprüft — null = NICHT gesendet, fail-soft). Antwort cron.add_ok
-     * → handleCronAddAckFrame. W29 F6: je Verweigerung der ehrliche Grund
+     * → handleCronAddAckFrame. Je Verweigerung der ehrliche Grund
      * ([CronStatusRules.SendOutcome]) statt ein stiller bool-Sumpf.
      */
     fun sendCronAdd(spec: CronAddRules.JobSpec, agentId: String?): CronStatusRules.SendOutcome {
@@ -939,7 +939,7 @@ object RelayClient {
     }
 
     /**
-     * W26c (Jäger-Blocker 2): cron.add_ok.enc-Spiegel — je aktiver E2E-
+     * cron.add_ok.enc-Spiegel — je aktiver E2E-
      * Session baut der Adapter das ACK NUR verschlüsselt (Parität
      * cron.remove_ok.enc). Payload entschlüsseln (Kettensync PFLICHT, sonst
      * Desync) und DIESELBE klare Wirkung wie cron.add_ok.
@@ -958,7 +958,7 @@ object RelayClient {
     }
 
     /**
-     * ── W26-App: agent.invite-Verband (Admin-Gerät) ───────────────────────────
+     * ── agent.invite-Verband (Admin-Gerät) ───────────────────────────────────
      * Ein Verwaltungs-Lauf je Moment (CREATE/LIST/REVOKE — das Dialog-Umfeld
      * ist modal); je Lauf EIN Ack je Op ([_inviteAck], op trägt den Weg); je
      * Erfolg: CREATE → Code-Anzeige ([_inviteCreate]), LIST/erfolgreicher
@@ -973,7 +973,7 @@ object RelayClient {
     val inviteCreate: StateFlow<AgentInviteRules.CreateResult?> = _inviteCreate.asStateFlow()
 
     /**
-     * W26d (F3): END-Zustand des zuletzt angezeigten Codes — je TTL-Ablauf
+     * END-Zustand des zuletzt angezeigten Codes — je TTL-Ablauf
      * (LAPSED, je [clearLapsedInviteCode]) oder Widerruf DES Codes (REVOKED,
      * je Handle-Kongruenz [AgentInviteRules.revokeMatchesCode]) trägt der
      * tote Code seine Kennung: die Karte zeigt „abgelaufen“/„widerrufen“
@@ -983,7 +983,7 @@ object RelayClient {
     val inviteCodeEnd: StateFlow<AgentInviteRules.InviteCodeEnd?> = _inviteCodeEnd.asStateFlow()
 
     /**
-     * W26d (F3): TTL-Räumung des Code-Verbands je Uhr (die Karte ruft je
+     * TTL-Räumung des Code-Verbands je Uhr (die Karte ruft je
      * 30-s-Takt) — der Code-Verband räumt + der tote Code meldet LAPSED.
      * Idempotent (kein Code = nichts zu räumen).
      */
@@ -998,7 +998,7 @@ object RelayClient {
     private val _invites = MutableStateFlow<List<AgentInviteRules.InviteEntry>>(emptyList())
     val invites: StateFlow<List<AgentInviteRules.InviteEntry>> = _invites.asStateFlow()
 
-    // ── W26-App: invite-Antworten je Weg — UI-Verdauung liest je Lauf EIN Ergebnis.
+    // ── invite-Antworten je Weg — UI-Verdauung liest je Lauf EIN Ergebnis.
     private val _inviteResult = MutableStateFlow<InviteResult?>(null)
     val inviteResult: StateFlow<InviteResult?> = _inviteResult.asStateFlow()
 
@@ -1075,7 +1075,7 @@ object RelayClient {
                 val ack = AgentInviteRules.parseCreate(json) ?: return
                 // Kein Code trotz Erfolg (Alter Relay) = ehrlich ohne Code-Anzeige.
                 _inviteCreate.value = if (ack.ok) ack.result else null
-                // W26d (F3): ein NEUER Code = kein End-Zustand (die Karte zeigt
+                // Ein NEUER Code = kein End-Zustand (die Karte zeigt
                 // den Code lebendig, die TTL-Uhr übernimmt je Ablauf).
                 if (ack.ok) _inviteCodeEnd.value = null
                 _inviteResult.value = InviteResult(
@@ -1098,7 +1098,7 @@ object RelayClient {
                     ok = ack.ok,
                     error = ack.error,
                 )
-                // W26d (F3): widerruft das ACK DEN angezeigten Code (Handle-
+                // Widerruft das ACK DEN angezeigten Code (Handle-
                 // Kongruenz — nie ein falsch-positives Räumen), räumt die
                 // Box: der tote Code meldet REVOKED, die Karte zeigt das
                 // Status-Wort statt eines ewig lebendigen Codes.
@@ -1120,7 +1120,7 @@ object RelayClient {
     }
 
     /**
-     * ── W21 ANRUF (P4-P6 + G11/G12): die EINE Call-Session ───────────────────
+     * ── Die EINE Call-Session ─────────────────────────────────────────────────
      * Genau ein Anruf je Gerät (CallRules.inviteDecision weist Zweitrufe mit
      * call_declined.enc ab); null = kein Anruf. Die UI bindet: ankommender
      * Anruf = Vollbild-Karte (ChatScreen-Call-Mount), laufender Anruf =
@@ -1143,7 +1143,7 @@ object RelayClient {
      * backfillEpochs: je Agent ein Zähler je gelandetem chat.backfill.enc —
      * ChatScreen liest die Platte (mergeBackfill fertig) und prepends.
      * statusSnapshot: ids-only Snapshot (msg_id→Status) — MONOTON gemerged
-     * (ChatStatusRank.fuse, W20-Haken-Kette fällt nie zurück).
+     * (ChatStatusRank.fuse — die Fusion fällt nie zurück).
      */
     private val _backfillSyncing = MutableStateFlow<Set<String>>(emptySet())
     val backfillSyncing: StateFlow<Set<String>> = _backfillSyncing.asStateFlow()
@@ -1154,11 +1154,11 @@ object RelayClient {
     private val _statusSnapshot = MutableStateFlow<Map<String, String>>(emptyMap())
     val statusSnapshot: StateFlow<Map<String, String>> = _statusSnapshot.asStateFlow()
 
-    // ── W24 (Lane D, Chat-Rotation): Chat-Bookkeeping je OBJEKT-Ebene ────────
+    // ── Chat-Bookkeeping je OBJEKT-Ebene ─────────────────────────────────────
     // idBySeq / historyPrependCounts / backfillEpochsConsumed lebten als plain
     // remember am ChatScreen — die Rotation warf sie weg: das Re-Backfill lief
     // je Drehen nochmal an (Epochen-Konsum-Merker fort; der Platten-Dedupe
-    // fing die DUBLETTEN, die IO-Welle nicht), die globalen Sprünge verloren
+    // fing die DUBLETTEN, die IO-Verarbeitung nicht), die globalen Sprünge verloren
     // die seq-Kaskade der laufenden Session und die Blickpunkt-Kompensation
     // ihren Zähler. Die Maps leben jetzt an derselben Stelle wie ihre Quell-
     // Flows (backfillEpochs/chatEvents) — die Rotation überlebt sie je
@@ -1173,7 +1173,7 @@ object RelayClient {
         _chatIdsBySeq.update { it + extra }
     }
 
-    // W33-S5 (S3): Heilungs-Quittungen bestätigter Neu-Sendungen — der
+    // Heilungs-Quittungen bestätigter Neu-Sendungen — der
     // ChatScreen hängt den '✕ Fehlgeschlagen'-Chip ab, wenn Agent+Draht-Text+
     // Anzeige-Minute zur Bubble des ersten Versuchs passen (Regel: ChatSend-
     // QueueRules.heals). Liste statt Einzel-Flow: idempotent je Rotation.
@@ -1214,10 +1214,10 @@ object RelayClient {
     /** B5/B6-Gate: je-Connect-Merker + Echo-FIFO (Frame-Coroutinen teilen sich). */
     private val frameGate = Any()
     private val backfillRequested = HashSet<String>()   // einmal je Connect × Agent
-    // W33-SE6 (S2): Agents mit während der Session unzustellbar verworfener
+    // Agents mit während der Session unzustellbar verworfener
     // Antwort — ermächtigt EIN Verlauf-Nachfordern trotz Bestand (Re-Arm).
     private val backfillGaps = HashSet<String>()
-    // W33-SE6 (S3): Send-Warteschlange mit begrenztem Neu-Senden (Regel in
+    // Send-Warteschlange mit begrenztem Neu-Senden (Regel in
     // ChatSendQueueRules — hier nur Ausführung: FIFO-Stand + id-Spender).
     private val chatSendQueueGate = Any()
     private var chatSendQueueState = ChatSendQueueRules.empty()
@@ -1230,7 +1230,7 @@ object RelayClient {
     val agentWorking: StateFlow<Map<String, AgentActivity>> = _agentWorking.asStateFlow()
 
     /**
-     * W16 (Fixliste 14): Session-Quelle + aktives Modell + Sub-Agenten je
+     * Session-Quelle + aktives Modell + Sub-Agenten je
      * agent_id — letzer bekannter chat.activity-`session_meta`-Wert bzw.
      * eigenständiges chat.session_meta(-enc)-Frame. Räumen am selben
      * Verbindungs-Punkt wie [agentWorking]: ohne Verbindung ist die
@@ -1240,7 +1240,7 @@ object RelayClient {
     val agentMeta: StateFlow<Map<String, AgentSessionMeta>> = _agentMeta.asStateFlow()
 
     /**
-     * W16 (Fixliste 35): Modell-Katalog je agent_id — NUR die vom
+     * Modell-Katalog je agent_id — NUR die vom
      * Gateway/Adapter gelieferte Liste (agent.models / agent.models.enc).
      * REPLACE-Semantik je Frame; null = „models“-Feld fehlt → Bestand bleibt
      * (fail-soft), leere Liste = Adapter sagt explizit „keine Modelle“.
@@ -1250,7 +1250,7 @@ object RelayClient {
     val agentModels: StateFlow<Map<String, List<String>>> = _agentModels.asStateFlow()
 
     /**
-     * W19 (17.11.26, Befund): agent.models(-enc) liest ab jetzt AUCH
+     * agent.models(-enc) liest AUCH
      * 'current' (das aktuell vom Gateway laufende Modell) je agent_id —
      * REPLACE je Frame; fehlernder/verletzter Key = Bestand bleibt
      * (fail-soft, Parität [AgentModelsPayload]). Räumen am selben
@@ -1263,7 +1263,7 @@ object RelayClient {
     val agentModelCurrent: StateFlow<Map<String, String>> = _agentModelCurrent.asStateFlow()
 
     /**
-     * W19 (17.11.26): Denk-Stufe des Gateways je agent_id (agent.models
+     * Denk-Stufe des Gateways je agent_id (agent.models
      * 'effort', fail-soft REPLACE wie [agentModelCurrent]). Verbraucher:
      * Aktiv-Zeile im Modell-Sheet + Slider-Suggestion ohne App-Pref.
      */
@@ -1271,7 +1271,7 @@ object RelayClient {
     val agentModelEffort: StateFlow<Map<String, String>> = _agentModelEffort.asStateFlow()
 
     /**
-     * W18-Kette: Haupt-Arbeitsstatus je agent_id — agent.status-Frames des
+     * Haupt-Arbeitsstatus je agent_id — agent.status-Frames des
      * Relays (parallel-gebaut: agent_id/working/started_at/label(≤64)/
      * sub{?id,name}/end). Letzter Frame gewinnt (chat.activity-Parität).
      * label = Server-Maschinenwort (z. B. „Sucht im Web“) — die UI stellt es
@@ -1284,7 +1284,7 @@ object RelayClient {
         _agentStatus.asStateFlow()
 
     /**
-     * W18-Kette: laufende Sub-Agenten je agent_id (agent.status mit
+     * Laufende Sub-Agenten je agent_id (agent.status mit
      * sub != null): sub.end != true = Upsert, end == true = entfernen
      * (SIRS-Design — Slot verschwindet bei Ende). Key = sub.id (: sub.name).
      * Räumen am selben Verbindungs-Punkt wie [agentStatus] (Parität
@@ -1311,7 +1311,7 @@ object RelayClient {
         _cronJobs.asStateFlow()
 
     /**
-     * W23-11-App (TEIL 1 — PRO-AGENT-Verband): cron.status(-enc) trägt den
+     * PRO-AGENT-Verband: cron.status(-enc) trägt den
      * Stand je AGENT (agent_id am Frame; Frame-Verband siehe CronScreenRules).
      * je Frame = REPLACE des Stands DIESES Agents; die Legacy-Union
      * ([cronJobs], Dashboard-Karte) bleibt die Abflachung (CronScreenRules.
@@ -1325,8 +1325,8 @@ object RelayClient {
         _cronJobsByAgent.asStateFlow()
 
     /**
-     * W29-App (SUB-F): jobs_truncated-Merker je Agent (Backend-Vertrag W29 —
-     * CronStatusRules-KDoc, adapter.py §W29-Header): ein gekappter
+     * jobs_truncated-Merker je Agent (Backend-Vertrag —
+     * CronStatusRules-KDoc): ein gekappter
      * cron.status-Frame markiert den Agenten, ein Frame OHNE Flag räumt
      * seinen Merker (REPLACE je Frame — CronStatusRules
      * .replaceAgentTruncated). CronScreen zeigt am Gruppen-Kopf den ehrlichen
@@ -1339,7 +1339,7 @@ object RelayClient {
         _cronTruncatedAgents.asStateFlow()
 
     /**
-     * W26-App (agent.info-Verband, w26-brief-adapter.md TEIL 3): die
+     * agent.info-Verband: die
      * Adapter-Caps je Agent ({agent_id, display_name, adapter_caps[]}, je
      * Connect/Reconnect/Handshake — Parität cron.status-Feuerstellen). Die UI
      * zeigt Verwaltungs-Elemente (Cron-Pause/Resume/Anlegen, „verwaltet: Cron“)
@@ -1360,7 +1360,7 @@ object RelayClient {
     private val _mediaUploads = MutableStateFlow<Map<String, MediaUploadState>>(emptyMap())
     val mediaUploads: StateFlow<Map<String, MediaUploadState>> = _mediaUploads.asStateFlow()
 
-    // ── PH-3 Welle 2: E2E-Verschlüsselung (fb-v1, Double Ratchet) ──────────
+    // ── E2E-Verschlüsselung (fb-v1, Double Ratchet) ─────────────────────────
 
     /**
      * PH-3: aktive E2E-Sitzung je Agent — Anzeige in Einstellungen →
@@ -1387,7 +1387,7 @@ object RelayClient {
     val e2eBanner: StateFlow<String?> = _e2eBanner.asStateFlow()
 
     /**
-     * W18-1a: verdecktes FP-Abgleich-Ergebnis je agent_id — der chat.fp_check
+     * Verdecktes FP-Abgleich-Ergebnis je agent_id — der chat.fp_check
      * (=enc)-Kontrollframe wird hier VERARBEITET (FP-Status), aber NIE als
      * Chat-Bubble persistiert/angezeigt (kein chatEvents-Eintrag, kein
      * Disk-Store, keine Notification). UI bindet die dismissbare Statuszeile
@@ -1408,17 +1408,17 @@ object RelayClient {
     }
 
     /**
-     * W13-P2: sichtbarer Prekey-Fehler (null = keiner) — der Onboarding-
+     * Sichtbarer Prekey-Fehler (null = keiner) — der Onboarding-
      * Fingerprint-Schritt zeigt diese Zeile STATT der stillen Warte-Box,
      * wenn das Relay dem Agenten nach allen Retries keinen spk_pub liefert.
      */
     private val _prekeyError = MutableStateFlow<String?>(null)
     val prekeyError: StateFlow<String?> = _prekeyError.asStateFlow()
 
-    // ── W17 (F1 + F2): Kopplungs-Handshake-Signale für die UI ────────────────
+    // ── Kopplungs-Handshake-Signale für die UI ───────────────────────────────
 
     /**
-     * W17-F2: Passwort-Tor des Servers — true, sobald der Kopplungs-Handshake
+     * Passwort-Tor des Servers — true, sobald der Kopplungs-Handshake
      * mit 403 password-required/password-invalid abgewiesen wurde. Die App
      * zeigt daraufhin ihr Passwort-Prompt; die Auto-Verbindungsversuche sind
      * bis zur Passwort-Eingabe gestoppt (sonst brennen Versuche im IP-Rate-
@@ -1433,7 +1433,7 @@ object RelayClient {
     }
 
     /**
-     * W17-F1: code-in-use-Beobachtungs-Zähler (Snack-Auslöser in der UI; Start
+     * Code-in-use-Beobachtungs-Zähler (Snack-Auslöser in der UI; Start
      * 0). Jede 403-code-in-use-Antwort (+ WS-Close 4403, Race-Slot) erhöht ihn:
      * die UI reagiert je Anstieg mit EINEM Snack — KEIN Auth-Fehlversuch (der
      * Code war korrekt), die Reconnect-Kette läuft zurückgesetzt weiter.
@@ -1458,7 +1458,7 @@ object RelayClient {
     private val helloAckFailures = ConcurrentHashMap<String, Int>()
 
     /**
-     * W13-P2: agentId → key_get-Versuche mit leerem spk_pub (max.
+     * agentId → key_get-Versuche mit leerem spk_pub (max.
      * AgentPrekeyPolicy.MAX_ATTEMPTS gesamt, danach sichtbare Fehlerzeile).
      * Zurückgesetzt je geliefertem Prekey + je frischem Connect-Zyklus.
      */
@@ -1490,7 +1490,7 @@ object RelayClient {
     fun isAuthBroken(): Boolean = authBroken
 
     /**
-     * JÄGER-J10 (P2): true = Besitzer hat BEWUSST getrennt (disconnect()) — der
+     * true = Besitzer hat BEWUSST getrennt (disconnect()) — der
      * ReconnectAlarmReceiver darf dann KEINEN FGS-Zombie hochholen.
      */
     fun isUserDisconnected(): Boolean = userDisconnected
@@ -1547,7 +1547,7 @@ object RelayClient {
     }
 
     /**
-     * JÄGER-J10 (P2, JAEGE-RFULL-20261102): geplanten Reconnect-Weckruf
+     * Geplanten Reconnect-Weckruf
      * (requestCode 1) canceln. disconnect() räumte bisher NUR die AuthProbe
      * (requestCode 2) — ein vor dem Trennen geplanter 5-min/429-Alarm überlebte
      * das bewusste Trennen. reconnectNow() ist korrekt No-op, aber der Receiver
@@ -1623,10 +1623,10 @@ object RelayClient {
         clearAuthFailureStreak()
         shouldReconnect = true
         reconnectPolicy.reset()
-        // W23 Lane U5: frischer Connect-Zyklus — kein alter Backoff-Countdown
+        // Frischer Connect-Zyklus — kein alter Backoff-Countdown
         // darf das Banner weiterflackern lassen.
         clearRetryCountdown()
-        // PH-3 Welle 2: frische E2E-Sessions je WS-Connect (Session-Rotation je
+        // Frische E2E-Sessions je WS-Connect (Session-Rotation je
         // Verbindung, Spec §2.5 — Session-Keys leben nur im RAM).
         cryptoSessions.clear()
         pendingCryptoPeers.clear()
@@ -1634,11 +1634,11 @@ object RelayClient {
         // oben wird ohnehin genullt — ein Reconnect ist die User-Heilung).
         helloAckFailures.clear()
         _e2eBanner.value = null
-        // W13-P2: frisches Prekey-Retry-Budget + Fehlerzeile je Connect-Zyklus
+        // Frisches Prekey-Retry-Budget + Fehlerzeile je Connect-Zyklus
         // (ein Reconnect ist die User-Heilung, siehe Bug-1-Härtung).
         prekeyFailures.clear()
         _prekeyError.value = null
-        // W17-F2: frischer Connect-Zyklus räumt den Passwort-Tor-Merker MIT —
+        // Frischer Connect-Zyklus räumt den Passwort-Tor-Merker MIT —
         // ein bewusstes Verbinden (mit gespeichertem/neu eingegebenem Pass-
         // wort) ist die User-Heilung, der Prompt soll nicht kleben.
         _pairingPasswordNeeded.value = false
@@ -1666,12 +1666,12 @@ object RelayClient {
         reconnectJob = null
         reconnectPending = false
         cancelAuthProbe()
-        // JÄGER-J10: auch den Reconnect-Weckruf (requestCode 1) canceln —
+        // Auch den Reconnect-Weckruf (requestCode 1) canceln —
         // sonst feuerte ein vor dem Trennen geplanter 5-min/429-Alarm nach
         // dem bewussten Trennen und holte den FGS zurück (Zombie-Notification).
         cancelReconnectAlarm()
         reconnectPolicy.reset()
-        // W23 Lane U5: bewusstes Trennen — kein Backoff-Countdown mehr zeigen.
+        // Bewusstes Trennen — kein Backoff-Countdown mehr zeigen.
         clearRetryCountdown()
         sessionStartedNs = 0L
         generation++
@@ -1688,31 +1688,31 @@ object RelayClient {
         // PH-FIX-CHAT-A (F5): bewusstes Trennen räumt die working-States
         // ebenso — ohne Verbindung kann kein Agent „arbeiten“.
         _agentWorking.value = emptyMap()
-        // W16 (Fixliste 14): Session-Quelle/Modell/Sub-Agenten ebenso —
+        // Session-Quelle/Modell/Sub-Agenten ebenso —
         // ohne Verbindung ist die Meta gelogen (Parität agentWorking).
         _agentMeta.value = emptyMap()
-        // W16 (Fixliste 35): Modell-Katalog ebenso (Parität agentMeta)
-        // + W19 (17.11.26): Gateway-Modell-/Denken-Stand ebenso.
+        // Modell-Katalog ebenso (Parität agentMeta)
+        // + Gateway-Modell-/Denken-Stand ebenso.
         _agentModels.value = emptyMap()
         _agentModelCurrent.value = emptyMap()
         _agentModelEffort.value = emptyMap()
-        // W18-Kette: agent.status-Hauptstatus + Sub-Slots ebenso — ohne
+        // agent.status-Hauptstatus + Sub-Slots ebenso — ohne
         // Verbindung lügt beides (Parität agentWorking-Verband).
         _agentStatus.value = emptyMap()
         _agentSubs.value = emptyMap()
         // F1 (cron.status-Verband): Cron-Jobs ebenso — ohne Verbindung lügt
         // der letzte Karten-Stand weiter (Parität markAgentsOffline).
         _cronJobs.value = emptyList()
-        // W23-11-App (TEIL 1): der PRO-AGENT-Stand gehört zum selben Verband.
+        // Der PRO-AGENT-Stand gehört zum selben Verband.
         _cronJobsByAgent.value = emptyMap()
-        // W29-App (SUB-F): der Kappen-Merker gehört zum selben Verband —
+        // Der Kappen-Merker gehört zum selben Verband —
         // ohne Verbindung ist „gekappt“ gelogen (Parität der Räumung).
         _cronTruncatedAgents.value = emptySet()
-        // W26-App: der agent.info-Cap-Stand gehört zum selben Verband.
+        // Der agent.info-Cap-Stand gehört zum selben Verband.
         _agentCaps.value = emptyMap()
-        // W23-11-App (TEIL 2): Warten-Merker des Lösch-Kanals ebenso.
+        // Warten-Merker des Lösch-Kanals ebenso.
         _cronRemovePending.value = emptySet()
-        // W26-App: Toggle-/Anlegen-/Einladungs-Warten ebenso — ohne Verbindung
+        // Toggle-/Anlegen-/Einladungs-Warten ebenso — ohne Verbindung
         // würde der Deckel weiter merken (ehrliche Warten-Räumung je 3 Punkte).
         _cronTogglePending.value = emptyMap()
         _cronAddPending.value = false
@@ -1723,10 +1723,10 @@ object RelayClient {
         markAgentsOffline()
         // APP-ANSCHLUSS: Geräte-Liste ebenso — ohne Verbindung „online“ gelogen.
         markDevicesOffline()
-        // W21 ANRUF (P6): bewusstes Trennen während eines Calls — sauber beenden
+        // Bewusstes Trennen während eines Calls — sauber beenden
         // (genau wie bei totem Socket; kein Signal, kein Klingeln-Überbleibsel).
         endCallOnConnectionLost()
-        // PH-3 Welle 2: Session-Keys verwerfen (RAM-only; frischer Handshake je
+        // Session-Keys verwerfen (RAM-only; frischer Handshake je
         // Verbindung — Spec §2.5 Rotation je Session).
         cryptoSessions.clear()
         pendingCryptoPeers.clear()
@@ -1847,7 +1847,7 @@ object RelayClient {
 
     private fun doConnect(serverUrl: String, pairingCode: String) {
         val myGeneration = ++generation
-        // W23 Lane U5: der Versuch LÄUFT — Countdown-Fenster räumen (null),
+        // Der Versuch LÄUFT — Countdown-Fenster räumen (null),
         // das Banner wechselt auf „Verbinde …“ ohne Restangabe.
         clearRetryCountdown()
         // Schnüffler-F1: Release-Logcat bleibt HOST-FREI (BuildConfig.DEBUG
@@ -1857,11 +1857,11 @@ object RelayClient {
         // Relay-Host NIEMALS — nur der App-Screen zeigt die konkrete Adresse.
         notifyStatus(false, "Verbinde mit Relay ...", Phase.CONNECTING)
 
-        // v0.12.0 (QA-T20): INVALID-URL darf die App NICHT abschießen —
+        // INVALID-URL darf die App NICHT abschießen —
         // OkHttp HttpUrl wirft bei defekter host/port-Form synchron
         // (IllegalArgumentException): Tippfehler im Feld = Statusmeldung +
         // ordentlicher Abbruch, kein Crash-Dialog.
-        // W17-F1/F2: Der Kopplungs-Handshake trägt Code (Bearer) + stabile
+        // Der Kopplungs-Handshake trägt Code (Bearer) + stabile
         // Gerätekennung (X-Device-Id — Server registriert sie bei der ersten
         // Annahme, desselben Geräts Reconnect geht damit IMMER durch) und —
         // nur wenn eins gesetzt ist — das Kopplungspasswort (X-Pairing-
@@ -1872,13 +1872,13 @@ object RelayClient {
             var builder = Request.Builder()
                 .url(buildWsUrl(serverUrl))
                 .header("Authorization", "Bearer $pairingCode")
-                // W17-F1: per-Install stabile Gerätekennung (Vault-Verband).
+                // Per-Install stabile Gerätekennung (Vault-Verband).
                 .header(
                     PairingHandshakePolicy.HEADER_DEVICE_ID,
                     PairingManager.deviceId(),
                 )
             if (PairingHandshakePolicy.passwordAllowed(storedPassword)) {
-                // W17-F2: exakt, ohne Normalisieren (kein trim — der Hash
+                // Exakt, ohne Normalisieren (kein trim — der Hash
                 // am Server rechnet über die ROTE Zeichenkette).
                 builder = builder.header(
                     PairingHandshakePolicy.HEADER_PASSWORD,
@@ -1933,7 +1933,7 @@ object RelayClient {
                 // session proves stable (see endSession), so a relay that
                 // accepts and instantly drops us can't retry forever.
                 sessionStartedNs = System.nanoTime()
-                // PH-3 Welle 2: Identity laden (Keystore-sealed) + PUBLIC Keys via
+                // Identity laden (Keystore-sealed) + PUBLIC Keys via
                 // /key_publish; E2E-Handshake startet mit dem relay.state (Agenten).
                 publishIdentity()
                 runCatching {
@@ -1943,7 +1943,7 @@ object RelayClient {
                     // übernimmt ScreenRecorder bei /screen_record selbst.
                 }.onFailure { logW("A11y-Foreground-Promotion übersprungen: ${it.message}") }
                 notifyStatus(true, "Verbunden mit Relay", Phase.CONNECTED)
-                // W17-F2: Kopplung durch — Passwort-Tor räumen (frische
+                // Kopplung durch — Passwort-Tor räumen (frische
                 // Session-Wahrheit; ein gespeichertes/richtiges Passwort
                 // hat den Handshake durchgelassen).
                 _pairingPasswordNeeded.value = false
@@ -1951,7 +1951,7 @@ object RelayClient {
                 // Verlauf-Request-Spielraum gilt je Connect EINMAL je Agent.
                 synchronized(frameGate) { backfillRequested.clear() }
                 _backfillSyncing.value = emptySet()
-                // W33-SE6 (S3): Verbindung wieder da — fällige Sendungen aus
+                // Verbindung wieder da — fällige Sendungen aus
                 // der Neu-Send-Warteschlange (begrenzt) nachsenden.
                 flushChatSendQueue()
             }
@@ -1974,7 +1974,7 @@ object RelayClient {
                 Log.i(TAG, "WebSocket closed: $code $reason")
                 isConnected = false
                 if (PairingHandshakePolicy.closeCodeMeansCodeInUse(code)) {
-                    // W17-F1 (Race-Slot): das Relay musste NACH dem Upgrade
+                    // Das Relay musste NACH dem Upgrade
                     // abweisen (Post-Precheck-Rennen) — gleiche Semantik wie
                     // der 403-Kanal: KEIN Auth-Fehlversuch, Snack-Auslöser,
                     // Reconnect-Backoff läuft normal weiter.
@@ -1987,31 +1987,31 @@ object RelayClient {
                 // verwaist (activity-Reset-Frames laufen ins TCP-Nirvana) —
                 // räumen, sonst countet der Kopf-Spinner ewig weiter.
                 _agentWorking.value = emptyMap()
-                // W16 (Fixliste 14): Meta ebenso (Parität agentWorking).
+                // Meta ebenso (Parität agentWorking).
                 _agentMeta.value = emptyMap()
-                // W16 (Fixliste 35): Modell-Katalog ebenso (Parität agentMeta)
-                // + W19 (17.11.26): Gateway-Modell-/Denken-Stand ebenso.
+                // Modell-Katalog ebenso (Parität agentMeta)
+                // + Gateway-Modell-/Denken-Stand ebenso.
                 _agentModels.value = emptyMap()
                 _agentModelCurrent.value = emptyMap()
                 _agentModelEffort.value = emptyMap()
-                // W18-Kette: agent.status + Sub-Slots ebenso (Parität agentWorking).
+                // agent.status + Sub-Slots ebenso (Parität agentWorking).
                 _agentStatus.value = emptyMap()
                 _agentSubs.value = emptyMap()
                 // F1 (cron.status-Verband): Cron-Jobs ebenso — ohne Verbindung
                 // lügt der letzte Karten-Stand weiter (Parität markAgentsOffline).
                 _cronJobs.value = emptyList()
-                // W23-11-App (TEIL 1): der PRO-AGENT-Stand gehört zum selben
+                // Der PRO-AGENT-Stand gehört zum selben
                 // Verband (Parität — Räumung an JEDEM der 3 Punkte).
                 _cronJobsByAgent.value = emptyMap()
-                // W29-App (SUB-F): der Kappen-Merker gehört zum selben
+                // Der Kappen-Merker gehört zum selben
                 // Verband (Parität — Räumung an JEDEM der 3 Punkte).
                 _cronTruncatedAgents.value = emptySet()
-                // W26-App: der agent.info-Cap-Stand gehört zum selben Verband
+                // Der agent.info-Cap-Stand gehört zum selben Verband
                 // (Parität — Räumung an JEDEM der 3 Punkte).
                 _agentCaps.value = emptyMap()
-                // W23-11-App (TEIL 2): Warten-Merker des Lösch-Kanals ebenso.
+                // Warten-Merker des Lösch-Kanals ebenso.
                 _cronRemovePending.value = emptySet()
-                // W26-App: Toggle-/Anlegen-/Einladungs-Warten ebenso (Parität).
+                // Toggle-/Anlegen-/Einladungs-Warten ebenso (Parität).
                 _cronTogglePending.value = emptyMap()
                 _cronAddPending.value = false
                 _invitePending.value = null
@@ -2022,7 +2022,7 @@ object RelayClient {
                 // APP-ANSCHLUSS: Geräte-Liste ebenso (Parität markAgentsOffline).
                 markDevicesOffline()
                 endSession()
-                // W21 ANRUF (P6): Verbindung weg während eines Calls — sauber
+                // Verbindung weg während eines Calls — sauber
                 // beenden (kein Senden an der toten WS möglich; Klingel-/Timer-
                 // Räumung läuft mit, der Adapter holt das End-Signal selbst).
                 endCallOnConnectionLost()
@@ -2033,9 +2033,9 @@ object RelayClient {
                 // v0.12.0 QA-Fix (SK-02/CHEF-02): Service-QUELLE drosseln —
                 // sonst bleibt der A11y-Service bis Reboot auf VOLLEM Set.
                 BridgeAccessibilityService.instance?.applyEventThrottle(false)
-                // ── W31-R5: Verwaltungs-Kicks am Race-Slot (4404/4405) ──
+                // ── Verwaltungs-Kicks am Race-Slot (4404/4405) ──
                 // Der 4403-Ton ist oben bedient (Alt-Verband unverändert). Die
-                // W30-W12-Familie trägt ihre Kurzel als Close-Code (Quelle
+                // Die Kicks tragen ihren Verwaltungs-Grund als Close-Code (Quelle
                 // _device_gate_close_tone); ein Kick ist KEINE Netz-Ecke:
                 // NIE Streak-Bump, Versuche STOPPEN — Neukopplung/Limit-Räumung
                 // ist die Handlung. Unbekannte Codes bleiben Netz-Ecke.
@@ -2075,12 +2075,12 @@ object RelayClient {
                 // Wizard-Fehlerhilfe (401/403 → Code falsch, 429 → Sperre,
                 // 0 → Timeout/Netz) — kein Text-Grep über Statusmeldungen.
                 lastFailureHttpCode = httpCode
-                // W4-01b (W3-03, App-Lane A): Pin-Verstoß als EIGENE FAILED-
-                // Ursache (Contract „Pin-Verstoß als FAILED-Ursache",
-                // WELLE4-APP-02) — ehrlicher Text in Statuszeile/Banner statt
+                // Pin-Verstoß als EIGENE FAILED-
+                // Ursache —
+                // ehrlicher Text in Statuszeile/Banner statt
                 // des generischen Exception-Rauschens; Logcat behält die
                 // volle Klasse (Sieb-Terme: CertificatePinner|OkHttp|RelayClient).
-                // W4-D-Koexistenz: der strukturerte HTTP-Code (Wizard-Taxonomie)
+                // Der strukturerte HTTP-Code (Wizard-Taxonomie)
                 // bleibt — bei 0 mit SSLPeerUnverifiedException zeigt der
                 // Wizard trotzdem die Pin-Ursache-Meldung im Statusbanner.
                 val pinFailure = PinSource.pinFailureText(t)
@@ -2096,31 +2096,31 @@ object RelayClient {
                 // PH-FIX-CHAT-A (F5): wie onClosed — verwaiste working-States
                 // räumen (kein Spinner-Ewigzähler auf toter Verbindung).
                 _agentWorking.value = emptyMap()
-                // W16 (Fixliste 14): Meta ebenso (Parität agentWorking).
+                // Meta ebenso (Parität agentWorking).
                 _agentMeta.value = emptyMap()
-                // W16 (Fixliste 35): Modell-Katalog ebenso (Parität agentMeta)
-                // + W19 (17.11.26): Gateway-Modell-/Denken-Stand ebenso.
+                // Modell-Katalog ebenso (Parität agentMeta)
+                // + Gateway-Modell-/Denken-Stand ebenso.
                 _agentModels.value = emptyMap()
                 _agentModelCurrent.value = emptyMap()
                 _agentModelEffort.value = emptyMap()
-                // W18-Kette: agent.status + Sub-Slots ebenso (Parität agentWorking).
+                // agent.status + Sub-Slots ebenso (Parität agentWorking).
                 _agentStatus.value = emptyMap()
                 _agentSubs.value = emptyMap()
                 // F1 (cron.status-Verband): Cron-Jobs ebenso — ohne Verbindung
                 // lügt der letzte Karten-Stand weiter (Parität markAgentsOffline).
                 _cronJobs.value = emptyList()
-                // W23-11-App (TEIL 1): der PRO-AGENT-Stand gehört zum selben
+                // Der PRO-AGENT-Stand gehört zum selben
                 // Verband (Parität — Räumung an JEDEM der 3 Punkte).
                 _cronJobsByAgent.value = emptyMap()
-                // W29-App (SUB-F): der Kappen-Merker gehört zum selben
+                // Der Kappen-Merker gehört zum selben
                 // Verband (Parität — Räumung an JEDEM der 3 Punkte).
                 _cronTruncatedAgents.value = emptySet()
-                // W26-App: der agent.info-Cap-Stand gehört zum selben Verband
+                // Der agent.info-Cap-Stand gehört zum selben Verband
                 // (Parität — Räumung an JEDEM der 3 Punkte).
                 _agentCaps.value = emptyMap()
-                // W23-11-App (TEIL 2): Warten-Merker des Lösch-Kanals ebenso.
+                // Warten-Merker des Lösch-Kanals ebenso.
                 _cronRemovePending.value = emptySet()
-                // W26-App: Toggle-/Anlegen-/Einladungs-Warten ebenso (Parität).
+                // Toggle-/Anlegen-/Einladungs-Warten ebenso (Parität).
                 _cronTogglePending.value = emptyMap()
                 _cronAddPending.value = false
                 _invitePending.value = null
@@ -2130,7 +2130,7 @@ object RelayClient {
                 // APP-ANSCHLUSS: Geräte-Liste ebenso (Parität markAgentsOffline).
                 markDevicesOffline()
                 endSession()
-                // W21 ANRUF (P6): Verbindung weg während eines Calls — sauber
+                // Verbindung weg während eines Calls — sauber
                 // beenden (kein Senden an der toten WS möglich; Klingel-/Timer-
                 // Räumung läuft mit, der Adapter holt das End-Signal selbst).
                 endCallOnConnectionLost()
@@ -2141,7 +2141,7 @@ object RelayClient {
                 BridgeAccessibilityService.instance?.applyEventThrottle(false)
                 notifyStatus(false, errorDetail, Phase.FAILED)
 
-                // ── W17 (F1 + F2): Maschinen-Code des Kopplungs-Handshakes ──
+                // ── Maschinen-Code des Kopplungs-Handshakes ──
                 // Das Relay trägt je abgewiesenem Handshake X-Bridge-Error
                 // (Header-Kanal, auch für aiohttp-Clients lesbar). Diese zwei
                 // Fälle sind KEINE Auth-Ausrutscher im hergebrachten Sinn:
@@ -2167,7 +2167,7 @@ object RelayClient {
                     _pairingPasswordNeeded.value = true
                     Log.w(TAG, "Passwort-Tor am Relay ($handshakeError) — Retry gestoppt, Prompt an UI")
                     shouldReconnect = false
-                    // W23 Lane U5: keine Versuche mehr geplant — Countdown darf
+                    // Keine Versuche mehr geplant — Countdown darf
                     // nicht als Fenster ohne nächsten Versuch weiterticken.
                     clearRetryCountdown()
                     generation++
@@ -2178,7 +2178,7 @@ object RelayClient {
                     return
                 }
 
-                // ── W31-R5 (D2-F1-Rand): die neuen Vertrags-Kürzel ehrlich ──
+                // ── Die neuen Vertrags-Kürzel ehrlich ──
                 // bad-token (403 am Kopplungs-Handshake, toter Code) ist ein
                 // ECHTER Auth-Fehlversuch — Streak bumpen (Gegenstück zum
                 // hergebrachten 401/403-Pfad darunter), Backoff-Kette fährt,
@@ -2206,11 +2206,11 @@ object RelayClient {
                     return
                 }
 
-                // ── W31-R5: Verwaltungs-Ablehnungen (Header-Kanal) ──
+                // ── Verwaltungs-Ablehnungen (Header-Kanal) ──
                 // device-revoked / device-cap = das Server-Management hat
                 // entschieden — NIE Streak-Bump (kein Auth-Ausrutscher), Versuche
                 // STOPPEN (Neukopplung/Limit-Räumung ist die Handlung, kein
-                // Warten; W23 Lane U5-Muster wie beim Passwort-Tor).
+                // Warten — wie beim Passwort-Tor).
                 if (PairingHandshakePolicy.isDeviceRevoked(handshakeError)) {
                     Log.w(TAG, "Handshake-Kurzel device-revoked — Verwaltungs-Ablehnung, Versuche gestoppt ([L4], keine Code-Werte)")
                     shouldReconnect = false
@@ -2242,7 +2242,7 @@ object RelayClient {
                     if (streak >= MAX_AUTH_FAILURES) {
                         setAuthBroken(true)
                         shouldReconnect = false
-                        // W23 Lane U5: Versuche gestoppt — Backoff-Countdown
+                        // Versuche gestoppt — Backoff-Countdown
                         // räumen (Neu-Kopplung ist die Handlung, kein Warten).
                         clearRetryCountdown()
                         generation++
@@ -2298,7 +2298,7 @@ object RelayClient {
             else -> reconnectPolicy.nextBackoffMs()
         }
         val attempt = reconnectPolicy.attempts
-        // W23 Lane U5: Fenster ab jetzt SICHTBAR — Rest-Sekunden je Tick in
+        // Fenster ab jetzt SICHTBAR — Rest-Sekunden je Tick in
         // [retryCountdownSec] (gilt für beide Varianten unten: Doze-Alarm
         // wie Coroutine-Warte; Doze-frorenes Display zeigt beim Aufwachen
         // den wahren Rest, da je Tick vom Ziel neu gerechnet).
@@ -2342,7 +2342,7 @@ object RelayClient {
     }
 
     /**
-     * W23 Lane U5: Sekunden-Ticker für das Backoff-Fenster. Ziel-basiert
+     * Sekunden-Ticker für das Backoff-Fenster. Ziel-basiert
      * (elapsedRealtime) — jeder Tick rechnet die Rest-Sekunde FRISCH vom Ziel
      * (kein selbst-tragender Zähler, der im Doze/Freeze nachjagt/lügt), bei
      * Rest 0 endet die Schleife; der Wert wird von [beginReconnectAttempt]
@@ -2363,7 +2363,7 @@ object RelayClient {
                 val remaining = RetryCountdown.remainingSeconds(target, SystemClock.elapsedRealtime())
                 _retryCountdownSec.value = remaining
                 if (remaining <= 0L) {
-                    // Jäger-Fix (W23-Fix2): Countdown am Fenster-Ende RÄUMEN —
+                    // Countdown am Fenster-Ende RÄUMEN —
                     // im Doze-Alarm-Pfad verzögert der Versuch beliebig; der
                     // Banner soll nicht minutenlang „0 s" stehen (Parität
                     // „der Banner lügt nie"). Der Versuch selbst startet via
@@ -2378,7 +2378,7 @@ object RelayClient {
     }
 
     /**
-     * W23 Lane U5: Countdown räumen — Versuch läuft (doConnect), Verbindung
+     * Countdown räumen — Versuch läuft (doConnect), Verbindung
      * steht (onOpen), bewusstes Trennen (disconnect), neuer Connect-Zyklus
      * oder gestoppte Versuche (Passwort-Tor/403-Stopp). null = UI zeigt
      * KEINEN Countdown (niemals ein auswendiges Fenster weiterzählen).
@@ -2600,20 +2600,20 @@ object RelayClient {
                 "chat.event" -> { handleChatEventFrame(json); return }
                 "chat.status" -> { handleChatStatusFrame(json); return }
                 "chat.activity" -> { handleChatActivityFrame(json); return }
-                // PH-3 Welle 2: E2E-Frames (Relay = opaker Router, ct wird nie geöffnet)
+                // E2E-Frames (Relay = opaker Router, ct wird nie geöffnet)
                 "chat.event.enc" -> { handleChatEventEnc(json); return }
                 "chat.read.enc" -> { handleChatReadEnc(json); return }
                 "chat.activity.enc" -> { handleChatActivityEnc(json); return }
-                // W16 (Fixliste 14): Session-Meta eigenständig — Sub-Agenten/
+                // Session-Meta eigenständig — Sub-Agenten/
                 // Plattform-Update MITTEN im Turn (Aktivitätswechsel ist zu
                 // grob dafür). Klartext = Legacy-Pfad, enc = E2E-Spiegel.
                 "chat.session_meta" -> { handleChatSessionMetaFrame(json); return }
                 "chat.session_meta.enc" -> { handleChatSessionMetaEnc(json); return }
-                // W16 (Fixliste 35): Modell-Katalog eigenständig (klar + enc) —
+                // Modell-Katalog eigenständig (klar + enc) —
                 // Quelle des Modell&Denken-Pickers (nur Gateway-gelieferte IDs).
                 "agent.models" -> { handleAgentModelsFrame(json); return }
                 "agent.models.enc" -> { handleAgentModelsEnc(json); return }
-                // W18-Kette: agent.status — Haupt-Arbeitsstatus + Sub-Agent-
+                // agent.status — Haupt-Arbeitsstatus + Sub-Agent-
                 // Slots (klar + enc-Spiegel; enc: Kettensync PFLICHT, Felder
                 // bleiben KLAR wie beim chat.activity.enc-Verband).
                 "agent.status" -> { handleAgentStatusFrame(json); return }
@@ -2622,12 +2622,12 @@ object RelayClient {
                 // „Geplante Aufgaben“; klar + enc, enc-Payload = {jobs: …} im ct).
                 "cron.status" -> { handleCronStatusFrame(json); return }
                 "cron.status.enc" -> { handleCronStatusEnc(json); return }
-                // W23-11-App (TEIL 2): cron.remove-Antwort (Adapter-Lane,
+                // cron.remove-Antwort (Adapter-Lane,
                 // Brief TEIL 2 — primär cron.remove_ok, toleriert
                 // cron.remove_ack) → Ack-Verband + Warten-Räumung, fail-soft.
                 "cron.remove_ok" -> { handleCronRemoveAckFrame(json); return }
                 "cron.remove_ack" -> { handleCronRemoveAckFrame(json); return }
-                // W26c (Jäger-Blocker 2): dieselbe ACK-Familie als .enc — je
+                // Dieselbe ACK-Familie als .enc — je
                 // aktiver E2E-Session baut der Adapter das ACK NUR
                 // verschlüsselt (Körper NUR im ct; der Relay fächert opak,
                 // er entschlüsselt NIE). Nach dem Decrypt = DIESELBE klare
@@ -2641,11 +2641,11 @@ object RelayClient {
                 "cron.pause_ok.enc" -> { handleCronToggleAckEnc(json); return }
                 "cron.resume_ok.enc" -> { handleCronToggleAckEnc(json); return }
                 "cron.add_ok.enc" -> { handleCronAddAckEnc(json); return }
-                // W26-App: agent.info je Adapter (Version-Cap-Verband der
+                // agent.info je Adapter (Version-Cap-Verband der
                 // Agenten-Zentrale; enc je E2E — Klartext-Pfad nur ohne E2E).
                 "agent.info" -> { handleAgentInfoFrame(json); return }
                 "agent.info.enc" -> { handleAgentInfoEnc(json); return }
-                // W26-App: agent.invite-Antworten (Admin-Gerät; je Weg EINE
+                // agent.invite-Antworten (Admin-Gerät; je Weg EINE
                 // Familie — create(_ok|created)/list(_ok|listed|Echo)/revoke(_ok|revoked)).
                 "agent.invite.create_ok" -> { handleInviteAckFrame(json); return }
                 "agent.invite.created" -> { handleInviteAckFrame(json); return }
@@ -2654,7 +2654,7 @@ object RelayClient {
                 "agent.invite.list" -> { handleInviteAckFrame(json); return }
                 "agent.invite.revoke_ok" -> { handleInviteAckFrame(json); return }
                 "agent.invite.revoked" -> { handleInviteAckFrame(json); return }
-                // W23-11-App (TEIL 3): Fertig-Frames der Agenten-Arbeit
+                // Fertig-Frames der Agenten-Arbeit
                 // (Adapter-Lane TEIL 3/4 — klar + defensiver enc-Spiegel,
                 // fail-soft je Frame; KEINE Doppel-Notif-Verband).
                 "agent.subagent_done" -> { handleAgentSubagentDoneFrame(json); return }
@@ -2664,7 +2664,7 @@ object RelayClient {
                 // MEDIA-T1: chunked Media (E2E-only) + Chunk-Acks (Progress).
                 "chat.media.enc" -> { handleChatMediaEnc(json); return }
                 "chat.media.chunk_ack" -> { handleMediaChunkAck(json); return }
-                // W18-1a: verdeckter FP-Abgleich-Kontrollframe — wird VERARBEITET
+                // Verdeckter FP-Abgleich-Kontrollframe — wird VERARBEITET
                 // (FP-Status: Banner bei Abweichung + Ergebnis-Zeile), aber NIE
                 // als Chat-Bubble persistiert/angezeigt (FpCheckRules-Doku).
                 "chat.fp_check" -> { handleChatFpCheckFrame(json); return }
@@ -2677,10 +2677,10 @@ object RelayClient {
                 // B5: Anmelde-Tor — pairing.request → StateFlow (UI/B7 bindet),
                 // Senden über sendPairingApprove/sendPairingDeny (sendRawFrame).
                 "pairing.request" -> { handlePairingRequestFrame(json); return }
-                // W23-9: Alias-Umbenennen-Antwort des Koordinator-Relays
+                // Alias-Umbenennen-Antwort des Koordinator-Relays
                 // (pairing.device_alias_ok → Ack-Verband, SettingsHome bindet).
                 "pairing.device_alias_ok" -> { handleDeviceAliasAckFrame(json); return }
-                // W21 ANRUF (P4): Call-Signaling Agent→Phone — opak Pass-Through
+                // Call-Signaling Agent→Phone — opak Pass-Through
                 // des Relays (Inhalt NUR im ct; Klar = chat_id/call_id/agent_id/
                 // session/hdr). Empfang fail-closed je E2E-Session (Kettensync).
                 "call_invite.enc" -> { handleCallInviteEnc(json); return }
@@ -2772,7 +2772,7 @@ object RelayClient {
     /**
      * PH2-MERGE: relay.state-Hallo-Frame → [agents]-Flow. Fehlt das agents-
      * Feld oder ist es kein Array, bleibt die Liste leer (ehrlicher Leerzustand
-     * der UI, kein Crash — kein Demo-Fallback mehr, HIG-W19). Fehlen je Eintrag
+     * der UI, kein Crash — kein Demo-Fallback mehr). Fehlen je Eintrag
      * Felder, wird der Eintrag übersprungen bzw. mit sinnvollen Defaults
      * gefüllt (display_name = agent_id).
      */
@@ -2794,7 +2794,7 @@ object RelayClient {
             val online = runCatching {
                 obj.get("online")?.takeIf { it.isJsonPrimitive }?.asBoolean
             }.getOrNull() ?: false
-            // PH-3 F7 (Jäger): session_active = WAHRHEIT des Relay-Session-
+            // session_active = WAHRHEIT des Relay-Session-
             // Brokers (je Agent). relay.state kommt bei JEDEM Phone-(Re)Connect —
             // hier holt die App ein verschlucktes crypto.session_reset nach:
             // sagt der Relay session_active=false, während lokal noch eine
@@ -2802,7 +2802,7 @@ object RelayClient {
             // verloren (kein Spool für Eigenframes). Session verwerfen +
             // rot-Banner statt weiter auf toten Keys zu vertrauen. Fehlt das
             // Feld (älterer Relay), bleibt das Verhalten unverändert (null).
-            // ROADMAP-MULTIGERAETE Kap. 3.2 (Z.319-321): die LOKALE Session
+            // Roadmap Kap. 3.2: die LOKALE Session
             // wird gegen das GERÄTE-EIGENE Feld abgeglichen (session_active_own
             // — je WS eigene Wahrheit), NICHT gegen die Global-Spielfelder-
             // Wahrheit: vorher startete jedes Zweitgerät ohne eigene Session
@@ -2824,7 +2824,7 @@ object RelayClient {
                         "inaktiv — verschlucktes crypto.session_reset nachgeholt",
                 )
                 cryptoSessions.remove(agentId)
-                // W18-B (Besitzer-Fund, Volltest 17.11.): AUTOMATISCHER Neuaufbau —
+                // AUTOMATISCHER Neuaufbau —
                 // der WebSocket steht, nur die Session ist serverseitig weg
                 // (Relay-Restart). Derselbe Verband wie beim benignen
                 // crypto.session_reset (SIRS-01): sofort frischer crypto.hello-
@@ -2858,14 +2858,14 @@ object RelayClient {
         // APP-ANSCHLUSS-Verdrahtung: devices[] daneben mitlesen (B7-Geräte-
         // Karte bindet den [devices]-Flow; Felder oben im Frame-Verband).
         parseRelayStateDevices(json)
-        // W26d (R5): die ENV-Frist der Auto-Räumung kommt je Hallo/Presence-
+        // Die ENV-Frist der Auto-Räumung kommt je Hallo/Presence-
         // Frame mit (Frame-Kopf `device_idle_days`, additiver Vertrag; fehlt
         // das Feld = alter Relay → null, die UI zeigt den Bestand).
         val idleDays = runCatching {
             json.get("device_idle_days")?.takeIf { it.isJsonPrimitive }?.asLong
         }.getOrNull()
         _deviceIdleDays.value = idleDays?.takeIf { it in 0L..365L }
-        // PH-3 Welle 2: E2E-Handshake je onlineem Agenten (crypto.hello über
+        // E2E-Handshake je onlineem Agenten (crypto.hello über
         // POST /crypto_hello; Identity-Publish läuft parallel beim onOpen).
         maybeStartHandshakes()
     }
@@ -2920,7 +2920,7 @@ object RelayClient {
         val agentId = runCatching {
             json.get("agent_id")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
         }.getOrNull().orEmpty()
-        // PH-3 F1 (Jäger P1): Downgrade-SYMMETRIE — ist für diesen Agenten
+        // Downgrade-SYMMETRIE — ist für diesen Agenten
         // eine aktive E2E-Session bekannt, wird KLARTEXT chat.event verworfen
         // (der Agent sendet chat.event.enc; Klartext = Downgrade-Versuch).
         // Rot-Banner statt stiller Anzeige, Warnung im Log.
@@ -2949,7 +2949,7 @@ object RelayClient {
         val elapsedMs = runCatching {
             json.get("elapsed_ms")?.takeIf { it.isJsonPrimitive }?.asLong
         }.getOrNull()
-        // W18-1a: FP-Ergebnis als LEGACY-Klartext-Antwort ('Fingerprint-Abgleich:'
+        // FP-Ergebnis als LEGACY-Klartext-Antwort ('Fingerprint-Abgleich:'
         // Präfix) — dieser Draht läuft auf den VERDECKTEN Kontrollframe-Weg
         // (Banner/Ergebnis-Zeile), KEINE Chat-Bubble.
         if (FpCheckRules.isFpResultText(body)) {
@@ -2991,12 +2991,12 @@ object RelayClient {
             json.get("status")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
         }.getOrNull().orEmpty()
         if (msgId.isEmpty() || status !in setOf("queued", "delivered", "read")) return
-        // PH-3 F4 (Jäger P2): Rang-Dedup — SPIEGEL des Relay-_set_chat_status:
+        // Rang-Dedup — SPIEGEL des Relay-_set_chat_status:
         // existiert ein Eintrag mit Rang ≥ dem eingehenden, wird der Frame
         // verworfen (kein Chip-Downgrade: last-write-wins könnte einen 'read'-
         // Chip auf 'delivered' zurückkleben, wenn Frames die Reihenfolge
         // tauschen — Spool/Reconnect macht das real möglich).
-        // SEC-W1 W1C-4: Rang-Prüfung + Schreiben atomar in EINEM CAS-Schritt
+        // Rang-Prüfung + Schreiben atomar in EINEM CAS-Schritt
         // (update{}) — der externe Check war ein TOCTOU-Fenster, parallele
         // Frame-Coroutinen konnten den Chip-Status still überschreiben.
         val root = appContext?.let { ChatHistoryStore.root(it) }
@@ -3058,7 +3058,7 @@ object RelayClient {
         val activity = AgentActivity(agentId, chatId, working, startedAt)
         // SEC-W1 W1C-4: atomares update{} statt Read-Modify-Write.
         _agentWorking.update { it + (agentId to activity) }
-        // W16 (Fixliste 14): session_meta am Activity-Frame (KLARE Felder —
+        // session_meta am Activity-Frame (KLARE Felder —
         // im enc-Mirror liest der Phone-Handler das Klartext-Top-Level
         // gleich mit; der verschlüsselte Payload ist reiner Kettensync).
         applySessionMeta(agentId, parseSessionMeta(json.get("session_meta")))
@@ -3066,7 +3066,7 @@ object RelayClient {
     }
 
     /**
-     * W16 (Fixliste 14): `session_meta`-Objekt streng lesen — nur
+     * `session_meta`-Objekt streng lesen — nur
      * wohlgeformte Felder übernehmen: platform/model sind kurze nicht-leere
      * Strings, Sub-Agenten brauchen einen Namen; Name-freie Einträge fliegen
      * (fehlende Daten = Zeile weglassen, nie Platzhalter). Ohne EINEN
@@ -3102,7 +3102,7 @@ object RelayClient {
     }
 
     /**
-     * W16: geparste session_meta veröffentlichen (atomar). REPLACE-Semantik:
+     * Geparste session_meta veröffentlichen (atomar). REPLACE-Semantik:
      * das Frame trägt immer die VOLLSTÄNDIG gewollte Meta — ein Teil-Update
      * (nur Sub-Agenten) schreibt die anderen Felder bewusst mit.
      */
@@ -3112,7 +3112,7 @@ object RelayClient {
     }
 
     /**
-     * W16 (Fixliste 14): chat.session_meta → [agentMeta]-Flow. Der Adapter
+     * chat.session_meta → [agentMeta]-Flow. Der Adapter
      * hat keine session_meta am laufenden activity-Wechsel (z. B. Sub-Agent
      * spawnt mitten im Turn) — der Gateway-Hook schickt dieses Frame
      * eigenständig. Downgrade-Guard wie chat.event: bei aktiver E2E-Session
@@ -3134,7 +3134,7 @@ object RelayClient {
     }
 
     /**
-     * W16 (Fixliste 14): chat.session_meta.enc-Spiegel — Payload
+     * chat.session_meta.enc-Spiegel — Payload
      * entschlüsseln (Kettensync PFLICHT, sonst desync) und die
      * session_meta NUR aus dem Payload lesen (kein Klartext-Inhalt).
      */
@@ -3152,8 +3152,8 @@ object RelayClient {
     }
 
     /**
-     * W16 (Fixliste 35): agent.models (Klartext-Legacy) → [agentModels]-Flow.
-     * W19 (17.11.26): zusätzlich 'current' + 'effort' lesen →
+     * agent.models (Klartext-Legacy) → [agentModels]-Flow.
+     * Zusätzlich 'current' + 'effort' lesen →
      * [agentModelCurrent] / [agentModelEffort] ([AgentModelsPayload], fail-soft
      * je Key). Downgrade-Guard in chat.session_meta-Parität: bei aktiver
      * E2E-Session ist der Klartext-Frame verworfen (der Adapter sendet enc).
@@ -3174,9 +3174,9 @@ object RelayClient {
     }
 
     /**
-     * W16 (Fixliste 35): agent.models.enc — Payload entschlüsseln (Kettensync
+     * agent.models.enc — Payload entschlüsseln (Kettensync
      * PFLICHT, sonst desync) und die Auswirkung NUR aus dem verschlüsselten
-     * Payload lesen (kein Klartext-Fallback). W19 (17.11.26): derselbe Eintritt
+     * Payload lesen (kein Klartext-Fallback). Derselbe Eintritt
      * wie Klartext — Katalog + 'current' + 'effort' ([AgentModelsPayload]).
      */
     private fun handleAgentModelsEnc(json: JsonObject) {
@@ -3193,7 +3193,7 @@ object RelayClient {
     }
 
     /**
-     * W19 (17.11.26): geparste agent.models-Auswirkung veröffentlichen —
+     * Geparste agent.models-Auswirkung veröffentlichen —
      * atomar (update{}-CAS, W1C-4-StateFlow-Verband) und je Komponente
      * unabhängig fail-soft: null (Key fehlt/verletzt) = DIESES Feld bleibt
      * unangetastet; REPLACE je agent_id nur bei vorhandenem gültigem Wert
@@ -3210,7 +3210,7 @@ object RelayClient {
         frame.effort?.let { effort -> _agentModelEffort.update { it + (agentId to effort) } }
     }
 
-    // ── PH-3 Welle 2: E2E-Handshake + chat.*.enc-Empfang ───────────────────
+    // ── E2E-Handshake + chat.*.enc-Empfang ──────────────────────────────────
 
     /**
      * PH-3-T2: Identity laden (Keystore-sealed, fail-closed) + PUBLIC Keys
@@ -3276,7 +3276,7 @@ object RelayClient {
         activeScope.launch {
             try {
                 val base = serverUrl?.trim()?.trimEnd('/') ?: return@launch
-                // W13-P2: key_get unterscheidet jetzt die Eckfälle — Ok =
+                // key_get unterscheidet die Eckfälle — Ok =
                 // Handshake läuft weiter, MissingPrekey = Retry/Status statt
                 // stiller CryptoFrameException, null = HTTP-/Netz-Fehler (wie bisher).
                 val agentKeys = when (val keys = keyGet(base, agentId)) {
@@ -3319,7 +3319,7 @@ object RelayClient {
     }
 
     /**
-     * W13-P2: /key_get je Agent — Ok = Keys, MissingPrekey = HTTP 200 mit
+     * /key_get je Agent — Ok = Keys, MissingPrekey = HTTP 200 mit
      * leerem/fehlendem spk_pub (Relay kennt den Agent-Prekey nicht),
      * null = HTTP-/Netz-/Parse-Fehler (fail-closed, wie bisher).
      * Parse/Klassifikation steckt JVM-testbar in AgentPrekeyPolicy.
@@ -3343,7 +3343,7 @@ object RelayClient {
     }.getOrNull()
 
     /**
-     * W13-P2 (Jäger-Befund 12.11.26): key_get liefert 200 ohne spk_pub →
+     * key_get liefert 200 ohne spk_pub →
      * NIE mehr stiller Handshake-Tod im „Warte auf E2E-Handshake“-Kasten.
      * Max. [AgentPrekeyPolicy.MAX_ATTEMPTS] Versuche gesamt mit Abstand,
      * danach sichtbare deutsche Fehlerzeile im Onboarding-Status mit
@@ -3382,7 +3382,7 @@ object RelayClient {
         client.newCall(request).execute().use { it.code in 200..299 }
     }.getOrDefault(false)
 
-    // ── W17-F2: Kopplungs-Passwort-Routen (aufrufer wählt Thread — IO) ──────
+    // ── Kopplungs-Passwort-Routen (aufrufer wählt Thread — IO) ───────────────
 
     /**
      * Authentifizierter GET auf /password_status (aktiv/inaktiv) — KEINE
@@ -3474,7 +3474,7 @@ object RelayClient {
         json.get(field)?.takeIf { it.isJsonPrimitive }?.asBoolean
     }.getOrNull()
 
-    /** Vorher-sichtbare Session-Menge (W18-B: Gain-Erkennung fürs Banner-Clear). */
+    /** Vorher-sichtbare Session-Menge (Gain-Erkennung fürs Banner-Clear). */
     private var e2eSessionAgentsPreviouslyVisible: Set<String> = emptySet()
 
     /** E2eSessionInfo-Flow neu veröffentlichen (Session kam/weg + Banner-Livenness). */
@@ -3491,7 +3491,7 @@ object RelayClient {
             )
         }.associateBy { it.agentId }
         _e2eSessions.value = live
-        // W18-B (Banner-LIVENESS, Besitzer-Fund 17.11.): das rot-Banner hängt am
+        // Das rot-Banner hängt am
         // LIVEN Zustand, nicht an einem einmaligen Event-Flag — eine frisch
         // VERIFIZIERTE Session (hello_ack-Erfolg, Session kam hier zurück)
         // ist der Beweis, dass E2E wieder steht: Banner weg. Vorher blieb
@@ -3547,7 +3547,7 @@ object RelayClient {
             // B5 (Multi-Gerät): frisches Gerät ohne Verlauf fordert den Gateway-
             // Verlauf an (Gate: leerer Verlauf, einmal je Connect × Agent).
             maybeRequestBackfill(agentId)
-            // W33-SE6 (S3): Session steht — Sendungen, die auf die E2E-Session
+            // Session steht — Sendungen, die auf die E2E-Session
             // gewartet hatten, jetzt nachsenden (begrenzt, Regel ChatSendQueueRules).
             flushChatSendQueue()
             Log.i(TAG, "PH-3: E2E-Session ${sessionId.take(8)} aktiv (Agent ${agentId.take(24)})")
@@ -3595,14 +3595,14 @@ object RelayClient {
     private fun handleCryptoSessionReset(json: JsonObject) {
         val sessionId = stringOf(json, "session_id") ?: return
         val agentId = stringOf(json, "agent_id") ?: return
-        // W29-G1 (SUB-G, Reset-Broadcast-Befund): NUR die EIGENE Session
+        // NUR die EIGENE Session
         // räumen — die Map ist je AGENT keyed, ein Reset mit FREMDER
         // session_id (ein ANDERES Gerät desselben Agenten, gespoolter
         // Alt-Frame, Alt-Relay-Broadcast) räumte sonst die eigene LEBENDE
         // E2E-Session ab UND fegte ungelesene Nachrichten auf „Fehlge-
         // schlagen“. Eigen = aktive Session des Agenten ODER eigener
         // laufender Handshake (Regel JVM-testbar in SessionResetBehavior.
-        // isOwnSessionReset; der Relay liefert seit W29-G1 gezielt —
+        // isOwnSessionReset; der Relay liefert das gezielt —
         // das hier ist Defense-in-Depth).
         if (!isOwnSessionReset(
                 sessionId,
@@ -3623,11 +3623,11 @@ object RelayClient {
         // Agenten landet ohnehin im Verwurfs-Pfad (kein Peer) — der Spinner
         // darf nicht auf dem letzten working=true stehen bleiben.
         _agentWorking.update { it - agentId }
-        // FIX-WELLE-2 B8 (HERZ-Befund 8): Die tote Session kann für ihre
+        // Die tote Session kann für ihre
         // noch ungelesenen Nachrichten KEIN Read mehr liefern — Chips von
         // 'Zugestellt'/'Wartet' auf '✕ Fehlgeschlagen' fegen (stiller
         // Verwurf statt Endlos-Zustellt-Lüge).
-        // HAKEN-FIX (1): die Sweep-Diffs wandern auch in den Side-Car —
+        // Die Sweep-Diffs wandern auch in den Side-Car —
         // nach dem Neustart bleibt '✕ Fehlgeschlagen' ehrlich (Platte =
         // höchster bekannter Stand, inkl. der Sweep-Schranke); ein echtes
         // 'read' heilt später live UND auf der Platte (Parität shouldApply).
@@ -3647,7 +3647,7 @@ object RelayClient {
         }
         publishE2eSessions()
         if (decision.isSecurityEvent) {
-            // FIX-WELLE-2 B8: Grund ehrlich benennen — Takeover ist keine
+            // Grund ehrlich benennen — Takeover ist keine
             // Fingerprint-Abweichung (auch wenn der Banner-Pfad derselbe ist).
             val reasonText = if (stringOf(json, "reason") == REASON_CROSS_SESSION_TAKEOVER) {
                 "Session-Übernahme"
@@ -3686,7 +3686,7 @@ object RelayClient {
     private fun handleChatEventEnc(json: JsonObject, isRetry: Boolean = false) {
         val agentId = stringOf(json, "agent_id") ?: return
         val peer = cryptoSessions[agentId] ?: run {
-            // JÄGER-J5 (P2, JAEGE-RFULL-20261102): hello_ack und die erste
+            // hello_ack und die erste
             // chat.event.enc treffen fast gleichzeitig ein — JE Frame läuft
             // in einer eigenen IO-Coroutine OHNE Abarbeitungs-Garantie.
             // Lief dieser Handler vor handleCryptoHelloAck, war die Session
@@ -3715,7 +3715,7 @@ object RelayClient {
         val payload = try {
             peer.decryptFrame(json)
         } catch (e: Exception) {
-            // W33-SE6 (S2): NICHT mehr still verworfen — Grund im Log (ohne
+            // Nicht still verworfen — Grund im Log (ohne
             // Inhalt/Keys), ehrliche Verlaufshinweis-Zeile statt Stille und
             // EIN Verlauf-Nachfordern trotz Bestand (deliveredGap).
             val grund = e.message?.take(80) ?: e.javaClass.simpleName
@@ -3730,7 +3730,7 @@ object RelayClient {
         val chatId = stringOf(json, "chat_id") ?: return
         val ts = longOf(json, "ts") ?: System.currentTimeMillis()
         val elapsedMs = longOf(json, "elapsed_ms")
-        // W18-1a: FP-Ergebnis verdeckt — der enc-Antworttext mit dem
+        // FP-Ergebnis verdeckt — der enc-Antworttext mit dem
         // 'Fingerprint-Abgleich:'-Präfix ist KEINE Chat-Anzeige: er läuft
         // verdeckt (FP-Status) und erzeugt KEINE Chat-Bubble (siehe auch den
         // Legacy-Klartext-Zweig in handleChatEventFrame).
@@ -3738,7 +3738,7 @@ object RelayClient {
             handleChatFpCheckResult(agentId, chatId, ts, ok = null, text = text)
             return
         }
-        // ── W21 ANRUF (P5, Anruf-Konzept): Call-Modus-TTS-Chunks ────
+        // ── Call-Modus-TTS-Chunks ──
         // Der Adapter markiert Call-Antworten im ct mit call_chunk_seq (satz-
         // weise, §3.3 "früh raus") + call_id. Im AKTIVEN Anruf wird der Chunk
         // SOFORT GESPROCHEN (TTS-Verbund, QUEUE_ADD = satzweise Reihenfolge);
@@ -3761,7 +3761,7 @@ object RelayClient {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     runCatching {
                         ChatSpeechSpeaker.ensure(ctx)
-                        // W25 ANRUF-TONROUTE: nur im GE-ROUTETEN Anruf (CallAudio-
+                        // Nur im GE-ROUTETEN Anruf (CallAudio-
                         // Route.apply warf um) spricht der Chunk über die Gesprächs-
                         // Route (USAGE_VOICE_COMMUNICATION); sonst Medien-Route wie bisher.
                         ChatSpeechSpeaker.enqueue(
@@ -3786,7 +3786,7 @@ object RelayClient {
         notifyIncomingChat(agentId, text, ts)
         if (BuildConfig.DEBUG) Log.d(TAG, "chat.event.enc von Agent ${agentId.take(24)} entschlüsselt")
         // Revision (iii): Abweichungs-Antwort → rot-Banner in Chat + Settings.
-        // W18-1a: der Banner-Setz-Anteil lebt im verdeckten FP-Weg
+        // Der Banner-Setz-Anteil lebt im verdeckten FP-Weg
         // (handleChatFpCheckResult) — der enc-Text läuft oben dorthin um,
         // BEVOR er eine Chat-Bubble werden könnte.
     }
@@ -3882,7 +3882,7 @@ object RelayClient {
     }
 
     /**
-     * W23-9: pairing.device_alias_ok — Antwort des Koordinator-Relays auf den
+     * pairing.device_alias_ok — Antwort des Koordinator-Relays auf den
      * pairing.device_alias-Frame (Vertrag: {ok, error?, request_id, alias,
      * device_id_masked?}). Verband:
      * - parse (DeviceAliasRules) = null → Frame unvollständig/fremd → STILL
@@ -3912,8 +3912,8 @@ object RelayClient {
         }
     }
 
-    // ── W21 ANRUF (P4-P6 + G11/G12): Call-Signaling — Empfang/Senden ─────────
-    // Frame-Verträge GELESEN (tools/android_relay.py + adapter.py, HEAD b063693):
+    // ── Call-Signaling — Empfang/Senden ──────────────────────────────────────
+    // Frame-Verträge GELESEN (tools/android_relay.py + adapter.py):
     // - Agent→Phone call_invite.enc: ct = {kind, reason} (opak), Klar = ids.
     // - Phone→Agent call_ringing/accepted/declined/missed/ended.enc: leerer ct,
     //   call_id als Klar-Feld, je Geräte-Session (Relay löst agent_id aus dem
@@ -3945,7 +3945,7 @@ object RelayClient {
         }.getOrNull()
         val now = System.currentTimeMillis()
         val invite = CallRules.InviteSpec(callId, agentId, chatId, kind ?: "voice", reason)
-        // ── W23-10: Outbound-Pickup — der Agent antwortet auf SIRS Rauf-Anruf
+        // ── Outbound-Pickup — der Agent antwortet auf SIRS Rauf-Anruf
         // mit dem BESTAND call_invite.enc (dieselbe call_id, derselbe Agent).
         // Nur DIESER Übergang wird zum Abnehmen: ACTIVE + Quittung
         // call_accepted.enc (acceptCall-Verband) — der Adapter-Ablauf bleibt
@@ -4049,7 +4049,7 @@ object RelayClient {
         return ok
     }
 
-    // ── W23-10: OUTBOUND — Besitzer ruft den Agenten aus der App an ──────────────
+    // ── OUTBOUND — Besitzer ruft den Agenten aus der App an ──
 
     /**
      * Anruf-Tap (Chat-Header/Agenten-Kachel): call_request.enc Phone→Agent,
@@ -4227,7 +4227,7 @@ object RelayClient {
             val ended = fired ?: return@launch
             Log.i(TAG, "ANRUF: Klingel-Fenster aus — verpasst (call_missed.enc, call ${callId.take(12)})")
             endCallLocalState(ended)
-            // W33-M9: Spur im Chat-Verlauf — war die Klingel-Benachrichtigung
+            // Spur im Chat-Verlauf — war die Klingel-Benachrichtigung
             // verboten (Android 13+ ohne POST_NOTIFICATIONS), sah der Besitzer
             // NICHTS. Der ChatScreen-Pfad (LaunchedEffect) läuft da nie an —
             // hier die Platten-Spur im Call-Schema (kind=call) nachziehen,
@@ -4293,13 +4293,13 @@ object RelayClient {
 
     /**
      * Annehmen (48dp-Karte): RINGING → ACTIVE + call_accepted.enc (§3.4);
-     * W23-10: auch der Outbound-Pickup (OUTGOING_RINGING) läuft hier — dieselbe
+     * Auch der Outbound-Pickup (OUTGOING_RINGING) läuft hier — dieselbe
      * Quittung, der Adapter-Verband unterscheidet sich nicht.
      */
     fun acceptCall() {
         val session = _callSession.value ?: return
         val next = CallRules.accept(session, System.currentTimeMillis()) ?: return
-        // W33-M8: das Signal MUSS abgesendet sein, sonst gilt der Anruf NICHT
+        // Das Signal MUSS abgesendet sein, sonst gilt der Anruf NICHT
         // als angenommen (Klingeln/Timer bleiben stehen, erneuter Versuch oder
         // Klingel-Timeout räumt).
         if (callActionCommit(
@@ -4322,7 +4322,7 @@ object RelayClient {
     fun declineCall() {
         val session = _callSession.value ?: return
         val next = CallRules.decline(session, System.currentTimeMillis()) ?: return
-        // W33-M8: Ablehnen gilt nur als erledigt, wenn das Signal raus ist.
+        // Ablehnen gilt nur als erledigt, wenn das Signal raus ist.
         if (callActionCommit(
                 sendCallSignal(CallRules.FRAME_DECLINED, session.agentId, session.chatId, session.callId),
             ) == CallActionResult.KEEP_OPEN
@@ -4338,7 +4338,7 @@ object RelayClient {
     fun hangUpCall() {
         val session = _callSession.value ?: return
         val next = CallRules.hangUp(session, System.currentTimeMillis()) ?: return
-        // W33-M8: Auflegen gilt nur als erledigt, wenn das Signal raus ist —
+        // Auflegen gilt nur als erledigt, wenn das Signal raus ist —
         // sonst bleibt der Call weiter aktiv, nicht „scheintot“ beendet.
         if (callActionCommit(
                 sendCallSignal(CallRules.FRAME_ENDED, session.agentId, session.chatId, session.callId),
@@ -4368,10 +4368,10 @@ object RelayClient {
         _callSession.value = ended
         stopCallRingNotification()
         cancelCallTimers()
-        // J1-FIX: ENDED-Räumung — die beendete Session bleibt max. 10 s für die
+        // ENDED-Räumung — die beendete Session bleibt max. 10 s für die
         // „Anruf beendet“-Anzeige im Flow, danach gilt wieder null = kein Anruf
         // (kein StateFlow-Leak, Screengrab-Tap nach Call-Ende läuft ins Leere).
-        // W33-N3: auf dem anwendungslebzeitigen Scope statt der Verbindung —
+        // Auf dem anwendungslebzeitigen Scope statt der Verbindung —
         // die Regel [clearEndedCall] räumt NUR beendete Sessions.
         callCleanupScope.launch {
             kotlinx.coroutines.delay(ENDED_KEEP_MS)
@@ -4638,7 +4638,7 @@ object RelayClient {
      * B6: chat.status_snapshot (ids-only, Roadmap Kap. 4.1) — msg_id→Status-
      * Mapping je Backfill/Connect. MONOTONE Übernahme: ChatStatusRank.fuse in
      * _statusSnapshot UND in der Live-Map (Parität handleChatStatusFrame, inkl.
-     * Write-Back Side-Car vor der rang-priorisierten Eviction) — die W20-Haken-
+     * Write-Back Side-Car vor der rang-priorisierten Eviction) — die
      * Fusion fällt NIE zurück (ein verspätetes 'delivered' kippt keinen 'read').
      */
     private fun handleStatusSnapshotFrame(json: JsonObject) {
@@ -4680,7 +4680,7 @@ object RelayClient {
     }
 
     /**
-     * W33-SE6 (S2): eine unzustellbare Agenten-Antwort darf nicht still vom
+     * Eine unzustellbare Agenten-Antwort darf nicht still vom
      * Boden fallen. Statt Stille: (a) ehrliche Verlaufshinweis-Zeile (⚠ +
      * Fehlgrund aus der CryptoFrameException-Meldung — die trägt nie Inhalt
      * oder Keys), (b) Verlauf-Nachfordern ermächtigen (ChatBackfillRules.
@@ -4707,7 +4707,7 @@ object RelayClient {
      * (Re)Connect × Agent (Frame [mayRequestOnce] — kein DoS-Hammer gegen das
      * B3_BACKFILL_RATE_S-Schild), ids-only über den Phone-WS (Klar-Steuer-Frame,
      * Senden-Muster = pairing.approve). Fortschritt-Zeile ehrlich mit Timeout.
-     * W33-SE6 (S2): [deliveredGap] = eine verworfene Antwort ermächtigt das
+     * [deliveredGap] = eine verworfene Antwort ermächtigt das
      * Nachfordern trotz Bestand (Regel in ChatBackfillRules.shouldRequest).
      */
     private fun maybeRequestBackfill(agentId: String, deliveredGap: Boolean = false) {
@@ -4763,7 +4763,7 @@ object RelayClient {
 
 
     /**
-     * W18-1a: verdeckter FP-Abgleich-Kontrollframe (chat.fp_check, klar) —
+     * Verdeckter FP-Abgleich-Kontrollframe (chat.fp_check, klar) —
      * der Agent antwortet auf den 'FP-ABGLEICH'-Versand als Kontrollframe
      * (NICHT als Chat-Antwort): FP-Status aktualisieren (ok = Ergebnis-Zeile,
      * Abweichung = rot-Banner wie am alten Bubble-Pfad), NIE Chat-Bubble
@@ -4785,7 +4785,7 @@ object RelayClient {
     }
 
     /**
-     * W18-1a: enc-Spiegel des Kontrollframes — Entschlüsselung PFLICHT
+     * enc-Spiegel des Kontrollframes — Entschlüsselung PFLICHT
      * (Kettensync, Same-Verband wie chat.activity.enc), danach derselbe
      * verdeckte Auswertungspfad mit dem KLARTEXT-Feldern (ok/text).
      */
@@ -4813,7 +4813,7 @@ object RelayClient {
     }
 
     /**
-     * W18-1a: EIN Auswertungspunkt für Klar-Frame, enc-Frame und Legacy-
+     * EIN Auswertungspunkt für Klar-Frame, enc-Frame und Legacy-
      * Klartext-Antwort — FP-STATUS (Banner bei Abweichung + Ergebnis je
      * Agent), NIE Chat-Bubble (kein chatEvents/persistChatBubble/notify
      * hier: die einzige Zeile ist die dismissbare UI-Statuszeile).
@@ -4878,7 +4878,7 @@ object RelayClient {
     }
 
     /**
-     * W18-Kette: agent.status-Frame → [agentStatus]/[agentSubs]. Parsen
+     * agent.status-Frame → [agentStatus]/[agentSubs]. Parsen
      * (Pflicht-Felder, fail-soft) + Faltung in [AgentStatusRules]:
      * sub == null → Haupt-Status-Update (last-write-wins), sub end != true →
      * Sub-Upert, end == true → Sub-Entfernung. working=false ohne sub setzt
@@ -4908,7 +4908,7 @@ object RelayClient {
     }
 
     /**
-     * W18-Kette: agent.status.enc-Spiegel — entschlüsseln (Ketten-Sync
+     * agent.status.enc-Spiegel — entschlüsseln (Ketten-Sync
      * PFLICHT, sonst Ratchet-Desync) und DIESELBE klare Frame-Wirkung wie
      * agent.status (Klon des chat.activity.enc-Verbands: Top-Level-Felder
      * bleiben klar, ct ist reiner Kettensync).
@@ -4927,11 +4927,11 @@ object RelayClient {
     }
 
     /**
-     * F1 (Verdrahtung MERGE-LANE 18.11.): cron.status-Frame → [cronJobs]-Flow.
+     * cron.status-Frame → [cronJobs]-Flow.
      * Parsen fail-soft je Zeile (eine kaputte Zeile fällt, der Rest bleibt);
      * kein Downgrade-Guard nötig — der Adapter sendet enc-first, ein
      * Klartext-Frame existiert NUR ohne E2E-Session (Verband wie agent.status).
-     * W23-11-App (TEIL 1): FALTUNG PRO AGENT — der Stand des agent_id-Trägers
+     * FALTUNG PRO AGENT — der Stand des agent_id-Trägers
      * wird ersetzt (CronScreenRules.replaceAgentJobs), die Legacy-Union
      * ([cronJobs] bleibt die Dashboard-Karte) fließt aus der Abflachung.
      * Ohne agent_id (Alt-Stand) = ""-Eimer (CronScreen zeigt die generische
@@ -4943,10 +4943,10 @@ object RelayClient {
         _cronJobsByAgent.value = CronScreenRules.replaceAgentJobs(
             _cronJobsByAgent.value, agentKey, jobs,
         )
-        // W29 (SUB-F): jobs_truncated strikt lesen + je Agent persistieren
+        // jobs_truncated strikt lesen + je Agent persistieren
         // (TRUE = Merker, Abwesenheit = Merker weg — REPLACE in derselben
         // Faser wie replaceAgentJobs; CronStatusRules.jobsTruncated).
-        // W29-G2: ODER-Verknüpfung mit der EIGENEN App-Kappung — auch ohne
+        // ODER-Verknüpfung mit der EIGENEN App-Kappung — auch ohne
         // Adapter-Flag heißt jobs > CRON_ROW_CAP ehrlich „Weitere Jobs
         // vorhanden“ (Cross-Layer-Lücke: Adapter-Cap 32, App zeigte 16).
         _cronTruncatedAgents.value = CronStatusRules.replaceAgentTruncated(
@@ -4955,13 +4955,13 @@ object RelayClient {
                 CronStatusRules.jobsTruncated(json), jobs.size),
         )
         _cronJobs.value = CronScreenRules.flattenJobs(_cronJobsByAgent.value)
-        // W23-11-App (TEIL 2): frischer Stand räumt Warten-Merker erledigter
+        // Frischer Stand räumt Warten-Merker erledigter
         // Lösch-Läufe (Job fort = erledigt — der Fresh-Verband ist das
         // Sicht-Signal; das Ack bleibt die Snack-Quelle).
         _cronRemovePending.value = CronRemoveRules.sweepPending(
             _cronRemovePending.value, _cronJobsByAgent.value,
         )
-        // W26c (Jäger-Sollte): dieselbe Fresh-Verband-Räumung für die Toggle-
+        // Dieselbe Fresh-Verband-Räumung für die Toggle-
         // Merker — ZIEL-Status-Semantik (Pause ⟶ Zeile paused, Resume ⟶
         // Zeile nicht-paused), die kopierte „Job-weg“-Semantik zeigte sonst
         // Falsch-Warten je echtem Erfolg (kein Loop von hier).
@@ -4982,7 +4982,7 @@ object RelayClient {
      * F1: cron.status.enc-Spiegel — Payload entschlüsseln (Kettensync
      * PFLICHT, sonst Desync) und DIESELBE klare Wirkung wie cron.status
      * (Klon des agent.status.enc-Verbands; Jobs = {jobs: …}-ct-Payload).
-     * W23-11-App (TEIL 1): dieselbe PRO-AGENT-Faltung wie der Klartext-Pfad.
+     * Dieselbe PRO-AGENT-Faltung wie der Klartext-Pfad.
      */
     private fun handleCronStatusEnc(json: JsonObject) {
         val agentId = stringOf(json, "agent_id") ?: return
@@ -4998,10 +4998,10 @@ object RelayClient {
         _cronJobsByAgent.value = CronScreenRules.replaceAgentJobs(
             _cronJobsByAgent.value, agentId, jobs,
         )
-        // W29 (SUB-F): das Flag wirkt je ct-Payload (AAD-unabhängig,
-        // Backend-Vertrag W29) — DIESELBE Faser wie der Klartext-Pfad
+        // Das Flag wirkt je ct-Payload (AAD-unabhängig,
+        // Backend-Vertrag) — DIESELBE Faser wie der Klartext-Pfad
         // (Träger = der Agent der Session).
-        // W29-G2: ODER-Verknüpfung mit der EIGENEN App-Kappung (s. Klartext-
+        // ODER-Verknüpfung mit der EIGENEN App-Kappung (s. Klartext-
         // Pfad): jobs > CRON_ROW_CAP erzeugt den Merker auch ohne Flag.
         _cronTruncatedAgents.value = CronStatusRules.replaceAgentTruncated(
             _cronTruncatedAgents.value, agentId,
@@ -5009,11 +5009,11 @@ object RelayClient {
                 CronStatusRules.jobsTruncated(payload), jobs.size),
         )
         _cronJobs.value = CronScreenRules.flattenJobs(_cronJobsByAgent.value)
-        // W23-11-App (TEIL 2): dieselbe Warten-Räumung wie der Klartext-Pfad.
+        // Dieselbe Warten-Räumung wie der Klartext-Pfad.
         _cronRemovePending.value = CronRemoveRules.sweepPending(
             _cronRemovePending.value, _cronJobsByAgent.value,
         )
-        // W26c: dieselbe ZIEL-Status-Räumung wie der Klartext-Pfad.
+        // Dieselbe ZIEL-Status-Räumung wie der Klartext-Pfad.
         _cronTogglePending.value = CronPauseResumeRules.sweepPending(
             _cronTogglePending.value,
             _cronJobsByAgent.value,
@@ -5024,10 +5024,10 @@ object RelayClient {
     }
 
     /**
-     * W26-App: agent.info-Frame → [agentCaps]-Flow (VERTRAG AgentInfoRules-
+     * agent.info-Frame → [agentCaps]-Flow (VERTRAG AgentInfoRules-
      * KDoc — {agent_id, display_name, adapter_caps[]}; VERSIONS-fail-soft).
      * Fail-soft: ohne agent_id (Pflicht) = Frame verwerfen, KEIN Crash, KEIN
-     * UI-Zustands-Wechsel ohne Träger. W26c (Jäger B2, App-Downgrade-Symmetrie
+     * UI-Zustands-Wechsel ohne Träger.) App-Downgrade-Symmetrie
      * je chat.event-Muster): ist für GENAU diesen Agenten eine aktive E2E-
      * Session bekannt, wird KLARTEXT agent.info verworfen (der Adapter sendet
      * agent.info.enc; Klar = Downgrade-Versuch — Rot-Banner statt stiller
@@ -5063,7 +5063,7 @@ object RelayClient {
     }
 
     /**
-     * W26-App: agent.info.enc-Spiegel — Payload entschlüsseln (Kettensync
+     * agent.info.enc-Spiegel — Payload entschlüsseln (Kettensync
      * PFLICHT, sonst Desync) und DIESELBE Wirkung wie agent.info (Klon des
      * cron.status.enc-Verbands; der äußere agent_id-Träger bleibt die
      * Replace-Faser, die Caps kommen je ct-Payload).
@@ -5097,7 +5097,7 @@ object RelayClient {
      * F1: cron.status-Jobs parsen — je Zeile name (Pflicht, sonst Zeile weg),
      * status (Protokoll-String, Unbekanntes = geplant per DashboardRules),
      * next_at (strikt numerisch — GSON-Koerzion als String-Primitiv bleibt
-     * raus, statt still 0 zu erfinden). W23-11-App (TEIL 1): cron_id
+     * raus, statt still 0 zu erfinden). cron_id
      * (TEIL 2-Verbriefung, fail-soft — fehlt die Verbriefung, bleibt die
      * Zeile Sicht ohne Lösch-Element).
      */
@@ -5209,7 +5209,7 @@ object RelayClient {
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHAT_NOTIFY_CHANNEL,
-                        // W26 (Audit): je Locale — kein hartes DE-Literal mehr.
+                        // Je Locale — kein hartes DE-Literal.
                         ctx.getString(R.string.chat_channel_name),
                         NotificationManager.IMPORTANCE_HIGH,
                     ).apply { description = ctx.getString(R.string.chat_channel_description) },
@@ -5239,7 +5239,7 @@ object RelayClient {
                     .setPublicVersion(
                         NotificationCompat.Builder(ctx, CHAT_NOTIFY_CHANNEL)
                             .setContentTitle(name)
-                            // W26 (Audit): Sperrbildschirm-Zeile je Locale.
+                            // Sperrbildschirm-Zeile je Locale.
                             .setContentText(ctx.getString(R.string.notify_chat_public_text))
                             .setSmallIcon(R.drawable.ic_chat)
                             .setAutoCancel(true)
@@ -5252,7 +5252,7 @@ object RelayClient {
         }.onFailure { Log.w(TAG, "Chat-Notification fehlgeschlagen: ${it.message}") }
     }
 
-    // ── W23-11-App (TEIL 3): Fertig-Benachrichtigungen der Agenten-Arbeit ────
+    // ── Fertig-Benachrichtigungen der Agenten-Arbeit ─────────────────────────
     // Frames agent.subagent_done / agent.idle_transition (Adapter-Lane,
     // Brief TEIL 3/4 — je Phone-Slot-Fan-out) → EINE Android-Notif JE Frame
     // (keine Doppel-Spam-Verband), Bestand-Muster notifyIncomingChat: dedizierte
@@ -5430,7 +5430,7 @@ object RelayClient {
         name: String,
         mime: String,
         bytes: ByteArray,
-        // W16.3 (F2, C6-Verband): der UI-Bubble-Zeitstempel (ChatScreen
+        // Der UI-Bubble-Zeitstempel (ChatScreen
         // submitMedia tippt ihn EINMAL beim Anhängen) — der Persist-Verband
         // formatiert genau DIESEN ts, damit Disk-Restore-Dedupe
         // (ChatTimelineMerge.dedupeKey, Minuten-Auflösung) und Anzeige-Bubble
@@ -5478,7 +5478,7 @@ object RelayClient {
                             // Upload angenommen — Bubble-Text für Verlauf/UI.
                             val label = MediaProtocol.kindLabel(kind)
                             val sizeText = MediaProtocol.formatBytes(bytes.size.toLong())
-                            // W16.3 (F1): app-privat Kopie persistieren wie
+                            // App-privat Kopie persistieren wie
                             // incoming (2567) — ohne mediaPath stirbt der
                             // Play-Schalter der disk-restaurierten OWN-Bubble.
                             val localPath = runCatching {
@@ -5742,12 +5742,12 @@ object RelayClient {
     }
 
     /**
-     * W18-1a: FP-Abgleich-Senden — derselbe Draht wie chat.send (Agent-seitig
+     * FP-Abgleich-Senden — derselbe Draht wie chat.send (Agent-seitig
      * unverändert: 'FP-ABGLEICH: <hex>' als Klartext/chat.send.enc), aber
      * PERSIST=FALSE: der Sendeweg persistiert KEINE Verlaufs-Bubble, und die
      * Chat-UI hängt KEINE lokale Bubble an — der Abgleich taucht NUR als
      * verdecktes Ergebnis auf (chat.fp_check(.enc) → fpCheckResults), nie
-     * als Chat-Zeile (W18-1a).
+     * als Chat-Zeile.
      */
     fun sendFpCheck(
         agentId: String,
@@ -5781,11 +5781,11 @@ object RelayClient {
      * Minuten-Roll (Submit vs. HTTP-Ergebnis) zu Dubletten verzählen.
      */
     /**
-     * Composer Welle 12: optionale Pro-Chat-Parameter (Modell + Denkaufwand)
+     * Optionale Pro-Chat-Parameter (Modell + Denkaufwand)
      * reisen mit der Nachricht — E2E: in der VERSCHÜSSELten inneren Map,
      * Klartext: als optionale Felder. Der Relay/Plugin behandelt sie
      * backward-kompatibel (unbekannte Felder = kein Fehler); die Anwendung
-     * auf Agent-Seite folgt in der Server-Welle.
+     * auf Agent-Seite folgt serverseitig.
      */
 
     fun sendChat(
@@ -5794,16 +5794,16 @@ object RelayClient {
         sentAtMs: Long = System.currentTimeMillis(),
         model: String? = null,
         effort: String? = null,
-        // W18-1a: FALSE = verdeckter Versand (FP-Abgleich) — keine Verlaufs-
+        // FALSE = verdeckter Versand (FP-Abgleich) — keine Verlaufs-
         // Bubble im Disk-Store; die UI hängt ohnehin keine Bubble an.
         persist: Boolean = true,
-        // W25 (Anruf-Kennung): Sprach-Turns aus dem AKTIVEN Anruf tragen die
+        // Sprach-Turns aus dem AKTIVEN Anruf tragen die
         // OPTIONALen Felder call_id (Anruf-ID) + spoken=true — enc: innere
         // ct-Map (stringly, Parität model/effort), Klartext: JSON-Felder.
         // Default null/false = normale Chat-Nachricht OHNE Felder.
         callId: String? = null,
         spoken: Boolean = false,
-        // W33-SE6 (S3): null = normaler Versand — beim Neu-Send-Abholen trägt
+        // null = normaler Versand — beim Neu-Send-Abholen trägt
         // der Aufruf die Warteschlangen-id (Versuch-Buchhaltung: Erfolg = raus,
         // Vorübergehend-Scheitern = Backoff, MAX_ATTEMPTS-Grenze = ENDE).
         queueId: Long? = null,
@@ -5813,10 +5813,10 @@ object RelayClient {
         if (activeScope == null || !isConnected) {
             // SIRS-02: auch der gescheiterte Versand bleibt im Verlauf (Chip
             // '✕ Fehlgeschlagen' überlebt den Restart statt zu verhungern).
-            // W18-1a: persist=false (FP-Abgleich) — KEINE Verlaufs-Bubble.
+            // persist=false (FP-Abgleich) — KEINE Verlaufs-Bubble.
             if (persist) persistChatBubble(agentId, chatId = "", fromAgent = false, text,
                 sentAtMs, status = "failed")
-            // W33-SE6 (S3): statt nur Chip — Warteschlange mit begrenztem
+            // Statt nur Chip: Warteschlange mit begrenztem
             // Neu-Senden; der ehrliche '✕ Fehlgeschlagen'-Chip bleibt unverändert.
             enqueueForChatRetry(
                 ChatSendQueueRules.SendFailureKind.RELAY_UNREACHABLE,
@@ -5827,20 +5827,20 @@ object RelayClient {
         }
         val base = serverUrl?.trim()?.trimEnd('/')
         if (base.isNullOrBlank()) {
-            // W18-1a: persist=false — kein Verlaufseintrag (verdeckter Versand).
+            // persist=false — kein Verlaufseintrag (verdeckter Versand).
             if (persist) persistChatBubble(agentId, chatId = "", fromAgent = false, text,
                 sentAtMs, status = "failed")
             deliverChatResult(onResult, false, "Kein Relay-Server konfiguriert", null)
             return
         }
-        // W33-SE1/M7: OHNE aktive verschlüsselte Session wird NICHT still
+        // OHNE aktive verschlüsselte Session wird NICHT still
         // unverschlüsselt gesendet — warten und sichtbar hinweisen.
         if (chatSendRoute(cryptoSessions[agentId]?.isActive() == true) ==
             ChatSendRoute.WAIT_VISIBLE
         ) {
             if (persist) persistChatBubble(agentId, chatId = "", fromAgent = false, text,
                 sentAtMs, status = "failed")
-            // W33-SE6 (S3): Warte-Pflicht auf die Session ist vorübergehend —
+            // Warte-Pflicht auf die Session ist vorübergehend —
             // nach hello_ack wird nachgesendet (begrenzt).
             enqueueForChatRetry(
                 ChatSendQueueRules.SendFailureKind.WAIT_VISIBLE_SESSION,
@@ -5858,7 +5858,7 @@ object RelayClient {
             // Adresse wirft synchron (IllegalArgumentException) und darf die
             // Coroutine nicht reißen (App-Crash), sondern als Fehler melden.
             val outcome = runCatching {
-                // PH-3 Welle 2: aktive E2E-Session → chat.send.enc (Klartext nur
+                // Aktive E2E-Session → chat.send.enc (Klartext nur
                 // im AES-GCM-ct, POST-Body OHNE text; chat_id vom PHONE gewählt —
                 // AAD bindet daran, der Relay ersetzt sie im enc-Modus NICHT).
                 val cryptoPeer = cryptoSessions[agentId]
@@ -5873,7 +5873,7 @@ object RelayClient {
                             put("text", text)
                             if (!model.isNullOrBlank()) put("model", model)
                             if (!effort.isNullOrBlank()) put("effort", effort)
-                            // W25 (Anruf-Kennung): optionale Call-Felder im ct
+                            // Optionale Call-Felder im ct
                             // (stringly — ct-Map ist Map<String, String>).
                             if (!callId.isNullOrBlank()) put(CallRules.CALL_ID_FIELD, callId)
                             if (spoken) put("spoken", "true")
@@ -5901,7 +5901,7 @@ object RelayClient {
                         code to msgId
                     }
                 } else {
-                    // W33-SE1/M7: fail-closed — ist die Session zwischen dem
+                    // Fail-closed — ist die Session zwischen dem
                     // Guard und dem Senden gestorben, fällt KEIN Klartext-
                     // Rückfall durch; der sendChat-Guard meldet sichtbar.
                     throw IllegalStateException(
@@ -5912,7 +5912,7 @@ object RelayClient {
             outcome.onSuccess { (code, msgId) ->
                 // SIRS-02: eigener Versand persistieren (status-Snapshot:
                 // null = gesendet, failed = endgültig gescheitert).
-                // W18-1a: persist=false (verdeckter FP-Versand) — kein Eintrag.
+                // persist=false (verdeckter FP-Versand) — kein Eintrag.
                 // HAKEN-FIX (1): die msg_id reist in den Disk-Zwilling —
                 // Platte ↔ Side-Car-Kette (Neustart bindet restaurierte
                 // Chips wieder an die msg_id).
@@ -5921,11 +5921,11 @@ object RelayClient {
                     if (code in 200..299) null else "failed",
                     msgId = msgId)
                 if (code in 200..299) {
-                    // W33-SE6 (S3): Neu-Versand gelungen — Warteschlang-Eintrag
+                    // Neu-Versand gelungen — Warteschlang-Eintrag
                     // ehrlich raus (deliveredTotal++).
                     queueId?.let {
                         chatSendQueueOutcome(it, ok = true, agentId = agentId)
-                        // W33-S5 (S3): bestätigte Neu-Zustellung — LIVE-Quittung
+                        // Bestätigte Neu-Zustellung — LIVE-Quittung
                         // an den ChatScreen (Chip '✕ Fehlgeschlagen' → gesendet)
                         // und Platte ('failed'-Zeile der ersten Zustellung geht
                         // auf Gesendet + trägt die msg_id der Neu-Sendung).
@@ -5933,7 +5933,7 @@ object RelayClient {
                     }
                     deliverChatResult(onResult, true, null, msgId)
                 } else {
-                    // W33-SE6 (S3): 5xx = vorübergehend → begrenzt neu senden;
+                    // 5xx = vorübergehend → begrenzt neu senden;
                     // 4xx = endgültige Ablehnung → NUR der ehrliche Chip
                     // (kein Hammer gegen ein echtes Nein des Relays).
                     val kind = if (code >= 500) ChatSendQueueRules.SendFailureKind.RELAY_REJECT_5XX
@@ -5942,11 +5942,11 @@ object RelayClient {
                     deliverChatResult(onResult, false, "Relay lehnte ab (HTTP $code)", null)
                 }
             }.onFailure { e ->
-                // W18-1a: persist=false — auch der Fehler-Pfad persistiert im
-                // verdeckten Versand NICHT (keine Chat-Zeile, W18-1a).
+                // persist=false — auch der Fehler-Pfad persistiert im
+                // verdeckten Versand NICHT (keine Chat-Zeile).
                 if (persist) persistChatBubble(agentId, historyChatId, fromAgent = false, text,
                     sentAtMs, status = "failed")
-                // W33-SE6 (S3): Netz-/URL-Ausnahme = vorübergehend — Warteschlange.
+                // Netz-/URL-Ausnahme = vorübergehend — Warteschlange.
                 enqueueForChatRetry(
                     ChatSendQueueRules.SendFailureKind.NETWORK,
                     agentId, text, sentAtMs, model, effort, queueId,
@@ -5965,7 +5965,7 @@ object RelayClient {
     }
 
     /**
-     * W33-SE6 (S3): Neu-Send-Warteschlange — EINHÄNGE-AUFGABE am Sende-Fehler.
+     * Neu-Send-Warteschlange — eingehängt am Sende-Fehler.
      * Einordnung nach [ChatSendQueueRules.retriable]: vorübergehende Arten
      * (Relay unreachable, Session-Warte-Pflicht, 5xx, Netz) kommen in die
      * begrenzte FIFO; endgültige (4xx, ohne Konfig) bleiben beim ehrlichen
@@ -6033,19 +6033,19 @@ object RelayClient {
     }
 
     /**
-     * W33-S5 (S3): Heilung nach bestätigter Neu-Zustellung — EIN Punkt, zwei
+     * Heilung nach bestätigter Neu-Zustellung — EIN Punkt, zwei
      * Wirkungen. (1) ZUERST die Platte: ChatHistoryStore.recoverFailedSend
      * hebt die 'failed'-Zeile der ERSTEN Zustellung auf Gesendet und bindet
      * die msg_id der Neu-Sendung — der Restore lügt nicht weiter und spätere
      * delivered/read-Frames können an DIESE msg_id andocken. (2) ERST DANACH
      * die LIVE-Quittung über [chatRetryHealed] an den ChatScreen (er nimmt
      * '✕ Fehlgeschlagen' für die passende Bubble zurück). Reihenfolge als
-     * Pflicht (Gegen-Leser-Fund): wer die Quittung voraus sendet, zeigt der
+     * Pflicht: wer die Quittung voraus sendet, zeigt der
      * Oberfläche „geheilt“, obwohl das Platte-Schreiben noch werfen kann —
      * nach Neustart kehrt das ✕ zurück. Schreib-Fehler → KEINE Quittung +
      * Protokollzeile; Rückgabe 0 (kein Bestand) gilt als in Ordnung. Ohne
      * App-Kontext kann die Platte gar nichts heilen → auch keine Quittung.
-     * persist=false des Neu-Versands schafft KEINE Doppel-Zeile (b4f4179).
+     * persist=false des Neu-Versands schafft KEINE Doppel-Zeile.
      */
     private fun healFailedSend(agentId: String, text: String, sentAtMs: Long, msgId: String?) {
         val ctx = appContext ?: return
@@ -6065,7 +6065,7 @@ object RelayClient {
     }
 
     /**
-     * W33-SE6 (S3): Neu-Send-Abholung — läuft an den Connect-Knoten (WS wieder
+     * Neu-Send-Abholung — läuft an den Connect-Knoten (WS wieder
      * da) und nach hello_ack (Session-Warte-Pflicht geheilt). Begrenzt durch
      * die Regel (QUEUE_CAP, MAX_ATTEMPTS, Backoff); gesendet wird über den
      * normalen sendChat-Pfad (persist=false — der ehrliche 'Fehlgeschlagen'-
@@ -6367,7 +6367,7 @@ object RelayClient {
 }
 
 /**
- * W18-1a: verdeckter chat.fp_check-Kontrollframe — Auswertungsregeln (REIN,
+ * Verdeckter chat.fp_check-Kontrollframe — Auswertungsregeln (REIN,
  * ohne Android-Abhängigkeiten, JVM-getestet: FpCheckRulesTest).
  *
  * Vertrage: Der FP-Abgleich (⋮-Menü) darf in der App NIEMALS als Chat-Bubble
@@ -6481,12 +6481,12 @@ class ReconnectAlarmReceiver : BroadcastReceiver() {
             Log.i("ReconnectAlarm", "Doze-Alarm kam — Verbindungsversuch")
             RelayClient.reconnectNow()
         }
-        // W16 (Fixliste-Punkt 26): Update-Check am bestehenden Weckrhythmus —
+        // Update-Check am bestehenden Weckrhythmus —
         // intern 24h-Fenster + Dedupe, eigener Thread, kein Extra-Alarm.
         com.hermesandroid.bridge.files.UpdateCheck.periodic(context)
         // Service anheben, falls er inzwischen verstorben ist (FGS-Anzeige).
         if (BridgeConnectionService.instance == null) {
-            // JÄGER-J10 (P2): bewusst getrennt (userDisconnected) = KEIN
+            // Bewusst getrennt (userDisconnected) = KEIN
             // FGS-Zombie — ein staler Doze-Alarm startet den Service nach
             // Besitzers ausdrücklichem Trennen sonst zurück („Getrennt“-
             // Notification als Geist). reconnectNow() war ohnehin No-op,
