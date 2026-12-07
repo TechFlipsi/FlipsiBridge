@@ -1102,7 +1102,7 @@ class AgentCryptoSession(_CryptoSessionBase):
         # wenn beide Seiten es können (Hello-Feld gesetzt UND Ack-Feld gesetzt)
         # nutzt die Session fb-v2 (Art im AAD), sonst Rückfall fb-v1 (App
         # 0.20.0 und älter, laufende Alt-Sessions).
-        sess.aad_kind_v2 = bool(hello.get("aad_kind_v2"))
+        sess.aad_kind_v2 = hello.get("aad_kind_v2") is True
         ack_nonce = os.urandom(12)
         ack_ct = AESGCM(kdf["k_init"]).encrypt(
             ack_nonce,
@@ -1189,9 +1189,9 @@ class PhoneCryptoPeer(_CryptoSessionBase):
         if pt != b"flipsi-verify-v1|" + self.session_id.encode("utf-8"):
             raise CryptoFrameError("hello_ack-Payload falsch")
         self.ratchet.init_initiator(self.ek_priv, self.ek_pub, kex_pub)
-        # Art-AAD nur, wenn der Agent im hello_ack bestätigt hat
-        # (alter Server ohne Feld → Rückfall fb-v1).
-        self.aad_kind_v2 = bool(ack.get("aad_kind_v2"))
+        # Art-AAD nur, wenn der Agent im hello_ack ein echtes boolesches
+        # WAHR bestätigt hat (alter Server ohne Feld → Rückfall fb-v1).
+        self.aad_kind_v2 = ack.get("aad_kind_v2") is True
         self.created = time.time()
         self._pending = None  # k_init nur für den Handshake — danach verwerfen
 

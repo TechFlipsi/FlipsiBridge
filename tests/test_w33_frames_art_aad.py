@@ -124,3 +124,26 @@ def test_rueckfall_alter_server_ohne_ack_feld():
     sess2.aad_kind_v2 = True
     with pytest.raises(A.CryptoFrameError):
         sess2.decrypt_frame(dict(nachricht))
+
+
+def test_wahrwert_hello_zeichenfolge_zaehlt_nicht():
+    # Zeichenfolge "abc" ist KEIN echter Wahr-Wert — fb-v1 bleibt.
+    ident = _fresh_identity()
+    peer = A.PhoneCryptoPeer(AGENT_ID, ident["identity_pub"], ident["prekey_pub"])
+    hello = peer.make_hello("sess-w33-aaad-0003")
+    hello["aad_kind_v2"] = "abc"
+    sess, ack = A.AgentCryptoSession.respond_to_hello(hello, ident)
+    peer.consume_ack(ack)
+    assert sess.aad_kind_v2 is False and peer.aad_kind_v2 is False
+
+
+def test_wahrwert_ack_zahl_zaehlt_nicht():
+    # Zahl 1 im hello_ack ist KEIN echter Wahr-Wert — Phone fällt auf fb-v1.
+    ident = _fresh_identity()
+    peer = A.PhoneCryptoPeer(AGENT_ID, ident["identity_pub"], ident["prekey_pub"])
+    hello = peer.make_hello("sess-w33-aaad-0004")
+    sess, ack = A.AgentCryptoSession.respond_to_hello(hello, ident)
+    ack.pop("aad_kind_v2")
+    ack["aad_kind_v2"] = 1
+    peer.consume_ack(ack)
+    assert peer.aad_kind_v2 is False
