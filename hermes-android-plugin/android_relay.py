@@ -4152,24 +4152,43 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
         time.sleep(600)
         while True:
             try:
-                # Direkt auf dem Live-Dict (Parität Startup-Sweep): der
-                # _registry_sweep mutiert/liest entries je Verband (Admin
-                # geschützt), Persist je Entfernung fail-soft (OSError
-                # gefangen wie beim Startup-Pfad).
-                removed = _registry_sweep(state.device_registry)
+                # W33 (Schritt 4): Der Sweep-Kern läuft jetzt UNTER der
+                # Geräte-Sperre — bis dato griff dieser Daemon-Faden direkt auf
+                # das Live-Dict zu, während andere Stellen (device_revoke,
+                # Anbindung) dasselbe Verzeichnis im devices_lock-kritischen
+                # Abschnitt ändern → Rennlauf. devices_lock ist
+                # asyncio.Lock: der kritische Abschnitt läuft daher per
+                # run_coroutine_threadsafe auf dem Ereignisschleifen-Faden;
+                # der Daemon wartet nur auf das Ergebnis (fail-soft,
+                # fester Timeout gegen eingefrorene Sperre).
+                sweep_loop = state.loop
+                if sweep_loop is None or sweep_loop.is_closed():
+                    raise RuntimeError("Ereignisschleife nicht verfügbar")
+                removed = asyncio.run_coroutine_threadsafe(
+                    _registry_sweep_locked(), sweep_loop).result(
+                    timeout=300)
                 if removed:
-                    try:
-                        _store_device_registry(state.device_registry)
-                        logger.info(
-                            "B1-Sweep (1 h): %d abgelaufene Geräte entfernt (%s)",
-                            len(removed),
-                            ", ".join((_mask_id(id) or "") for id in removed[:6]))
-                    except OSError as exc:
-                        logger.warning(
-                            "B1-Sweep: Persist fehlgeschlagen (%s)", exc)
+                    logger.info(
+                        "B1-Sweep (1 h): %d abgelaufene Geräte entfernt (%s)",
+                        len(removed),
+                        ", ".join((_mask_id(id) or "") for id in removed[:6]))
             except Exception as exc:
                 logger.warning("B1-Sweep-Fehler (fail-soft): %s", exc)
             time.sleep(3600)
+
+    async def _registry_sweep_locked() -> list:
+        # Persist je Entfernung fail-soft (OSError gefangen wie beim
+        # Startup-Pfad), im SELBEN kritischen Abschnitt wie der Sweep —
+        # Parität zu device_revoke/Anbindung (alle unter devices_lock).
+        async with (state.devices_lock or _NoAsyncLock()):
+            removed = _registry_sweep(state.device_registry)
+            if removed:
+                try:
+                    _store_device_registry(state.device_registry)
+                except OSError as exc:
+                    logger.warning(
+                        "B1-Sweep: Persist fehlgeschlagen (%s)", exc)
+        return removed
 
     threading.Thread(target=_periodic_registry_sweep, daemon=True).start()
 
