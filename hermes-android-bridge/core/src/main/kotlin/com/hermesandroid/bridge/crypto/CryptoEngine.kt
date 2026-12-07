@@ -355,8 +355,10 @@ object CryptoEngine {
      * Kanonischer Klartext-Payload VOR der Verschlüsselung — exakt wie
      * `json.dumps(payload, sort_keys=True, separators=(",", ":"))` der
      * Python-Referenz: sortierte Keys, keine Leerzeichen. Unterstützte Werte:
-     * String, Boolean, Int, Long, null. Eigener Serializer (bewusst kein Gson-
-     * toString — dessen Escaping-Regeln sind nicht Teil des Vertrags).
+     * String, Boolean, Int, Long, null, Collection (JSON-Array, elementweise
+     * rekursiv — Parität json.dumps einer Python-Liste, auch leer „[]") und
+     * Map (JSON-Objekt, sortierte String-Keys). Eigener Serializer (bewusst
+     * kein Gson-toString — dessen Escaping-Regeln sind nicht Teil des Vertrags).
      */
     fun canonicalJson(payload: Map<String, Any?>): String {
         val sb = StringBuilder("{")
@@ -373,6 +375,19 @@ object CryptoEngine {
         is Boolean -> value.toString()
         is Int -> value.toString()
         is Long -> value.toString()
+        // W33-B: Collection → JSON-Array (elementweise rekursiv — Parität
+        // json.dumps; vorher fiel eine Liste in den else-Zweig und wurde als
+        // STRING „[]" als Nutzdaten übertragen). Payloads mit Liste bleiben
+        // verlustfrei (Parität Python: entries → []), der AAD-Input ändert
+        // sich je Payload — ein Mischstand Alt/Neu ist im Frame nicht zu
+        // erwarten: Phone-Payloads sind heute Map<String, String>.
+        is Collection<*> ->
+            value.joinToString(separator = ",", prefix = "[", postfix = "]") { jsonValue(it) }
+        is Map<*, *> -> value.entries
+            .sortedBy { it.key?.toString() ?: "" }
+            .joinToString(separator = ",", prefix = "{", postfix = "}") { (k, v) ->
+                jsonString(k?.toString() ?: "null") + ":" + jsonValue(v)
+            }
         else -> jsonString(value.toString())
     }
 
