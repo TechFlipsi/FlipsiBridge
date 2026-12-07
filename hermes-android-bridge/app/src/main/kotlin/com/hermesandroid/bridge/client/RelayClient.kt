@@ -73,6 +73,15 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import com.hermesandroid.bridge.core.CronJobItem
 
+/*
+ * Inhaltsverzeichnis (Abschnitte, keine Zeilennummern):
+ * Verbindungsaufbau: connect, disconnect, autoConnect, doConnect, onOpen, onMessage, onClosing, onClosed, onFailure, scheduleReconnect, reconnectDelayed, ReconnectAlarmReceiver
+ * Anrufe: sendCallSignal, startOutboundCall, cancelOutgoingCall, startCallRingNotification, stopCallRingNotification, cancelCallTimers, scheduleRingTimeout, scheduleCallDeck, acceptCall, declineCall, hangUpCall, setCallAgentSteer, endCallLocalState, endCallOnConnectionLost, sendCallAudio
+ * Verlauf: handleChatEventFrame, handleChatEventEnc, handleChatSyncEnc, handleChatBackfillEnc, handleChatReadEnc, persistChatBubble, addChatIdsBySeq, markBackfillEpochConsumed, ChatMessageEvent, ChatStatusEvent
+ * Senden: sendChat, enqueueForChatRetry, chatSendQueueOutcome, healFailedSend, flushChatSendQueue, deliverChatResult, parseMsgIdFromBody, sendMedia, uploadMediaChunks, sendRawFrame
+ * Sonstiges: checkClientTrusted, checkServerTrusted, publishIdentity, maybeStartHandshakes, startHandshake, handleCryptoHelloAck, handleCryptoSessionReset, sendFpCheck, handleChatFpCheckEnc, sendPairingApprove, sendPairingDeny, sendCronAdd, sendInviteCreate, streamDeviceFile, streamMicrophoneRecording, resolveChatMediaPath, persistOutboundMedia, ChatMediaEvent
+ */
+
 /**
  * WebSocket client that connects OUT to the FlipsiBridge relay server.
  * Receives commands over WebSocket, dispatches them to [CommandDispatcher],
