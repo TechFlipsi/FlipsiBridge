@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -174,8 +175,22 @@ fun CallRingingOverlay(
         // unangetastet (Hochformat unverändert — derselbe Container, kein
         // Zusatz-Modifier).
         BoxWithConstraints(contentAlignment = Alignment.Center) {
+            // W33-L21 (Befund am Emulator, Querlage 1280×720): die Karte
+            // bekam ihre Sicht-Höhe allein aus dem Umfeld (maxHeight) —
+            // in Compose ist diese Grenze innerhalb eines Bildlauf-Umfelds
+            // oft UNBEgrenzt, die Regel griff dann nie, die Tasten blieben
+            // unter dem Rand (auch nach Wischen — das Wischen lief ins
+            // äußere Umfeld). Jetzt: die wirksame Sicht-Höhe ist die
+            // ENGERE von Umfeld und FENSTER (LocalConfiguration ist immer
+            // endlich und die obere Grenze jeder Sicht) — Bildlauf schaltet
+            // die Karte sicher ein, wenn der Inhalt das Fenster überschreitet
+            // (KlingelKarteRegeln.wirksameAnzichtHoeheDp). Hochformat
+            // unverändert: dort zieht das Umfeld weiter die engere Höhe.
             val brauchtBildlauf = KlingelKarteRegeln.bildlaufNotwendig(
-                anzichtHoeheDp = maxHeight.value,
+                anzichtHoeheDp = KlingelKarteRegeln.wirksameAnzichtHoeheDp(
+                    umfeldHoeheDp = maxHeight.value,
+                    fensterHoeheDp = LocalConfiguration.current.screenHeightDp.toFloat(),
+                ),
             )
             Column(
                 modifier = Modifier

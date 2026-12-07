@@ -53,6 +53,34 @@ object KlingelKarteRegeln {
         }
 
     /**
+     * Wirksame Sicht-Höhe: die ENGERE der zwei Umgebungen — Bildlauf-Umfeld
+     * (Container) und Fenster.
+     *
+     * Befund am Emulator (1280×720, Querlage): die korrigierte Karte blieb
+     * ohne Bildlauf — die Regel griff NIE, obwohl der Inhalt (456 dp) weit
+     * über dem Fenster lag und selbst Wischen keinen Bildlauf öffnete.
+     * Ursache am Code: [bildlaufNotwendig] bekam ihre Höhe aus dem
+     * BoxWithConstraints des Umfelds; in Compose ist die Höhen-Grenze
+     * innerhalb eines Bildlauf-Umfelds (verticalScroll/Pager/verzogene
+     * Messung) oft UNBEgrenzt — [bildlaufNotwendig] mit einem unbegrenzten
+     * Wert fällt dauerhaft auf „kein Bedarf“ und die Karte schaltet ihren
+     * eigenen Bildlauf NIE ein (das Wischen läuft stattdessen in das
+     * äußere Umfeld). Das Fenster (LocalConfiguration.screenHeightDp) ist
+     * IMMER endlich und die obere Grenze jeder Sicht-Höhe — es reißt die
+     * Regel aus jedem unbegrenzten Umfeld: Bildlauf liegt GENAU dann vor,
+     * wenn der Inhalt die ENGERE der zwei Umgebungen (Umfeld ODER Fenster)
+     * überschreitet (min — der Superset der bisherigen Bedingung). Ein
+     * unbekanntes Fenster (≤ 0 dp, z. B. vor der ersten Messung) fällt
+     * ehrlich auf das Umfeld zurück wie bisher.
+     */
+    fun wirksameAnzichtHoeheDp(umfeldHoeheDp: Float, fensterHoeheDp: Float): Float =
+        if (fensterHoeheDp <= 0f) {
+            umfeldHoeheDp
+        } else {
+            minOf(umfeldHoeheDp, fensterHoeheDp)
+        }
+
+    /**
      * Darstellung der ALTEN (vor-L21) Karte — nur für den Rot-Nachweis im
      * Test: sie stellte IMMER fest mittig, OHNE Bildlauf, ganz ohne Blick
      * auf das Fenster. Im Test wird geprüft, dass die Regel der alten

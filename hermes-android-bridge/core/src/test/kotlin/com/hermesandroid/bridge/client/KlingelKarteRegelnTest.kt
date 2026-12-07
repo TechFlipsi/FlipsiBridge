@@ -77,4 +77,60 @@ class KlingelKarteRegelnTest {
         // 72 + 20 + 24 + 6 + 72 + 10 + 3·24 + 36 + 48 + 96 = 456.
         assertEquals(456f, KlingelKarteRegeln.geschaetzteInhaltHoeheDp(grundZeilen = 3))
     }
+
+    // ── W33-L21 Nachreichung: wirksame Sicht-Höhe (Umfeld vs. Fenster) ───────
+    //
+    // OHNE KORREKTUR ROT (am Code hergeleitet, Kotlin läuft am Server nicht):
+    // die Regel bezog ihre Sicht-Höhe allein aus dem Umfeld (BoxWithConstraints
+    // maxHeight) — in Compose ist diese Grenze innerhalb eines Bildlauf-
+    // Umfelds oft UNBEgrenzt, bildlaufNotwendig(∞) fiel dauerhaft auf
+    // „kein Bedarf“, die Karte schaltete ihren eigenen Bildlauf NIE ein
+    // (Am-Emulator-Befund: Tasten unter dem Rand, auch nach Wischen — das
+    // Wischen lief ins äußere Umfeld). Ohne wirksameAnzichtHoeheDp fehlt,
+    // worauf diese Tests verweisen — Rot; am Stand-PC beweist die UI, dass
+    // die Karte bei kleiner Fensterhöhe beide Tasten erreicht.
+
+    @Test
+    fun unbegrenztes_umfeld_reisst_bildlauf_aus_dem_fenster() {
+        // Compose misst das Umfeld innerhalb eines Bildlauf-Verbands als
+        // unbegrenzt (Constraints.Infinity) — das endlich FENSTER (360 dp)
+        // reißt die Regel zuverlässig auf Bildlauf: 456 dp Inhalt > 360 dp.
+        assertTrue(
+            KlingelKarteRegeln.bildlaufNotwendig(
+                KlingelKarteRegeln.wirksameAnzichtHoeheDp(
+                    umfeldHoeheDp = Float.POSITIVE_INFINITY,
+                    fensterHoeheDp = querlageHoeheDp,
+                ),
+            ),
+        )
+        assertTrue(
+            KlingelKarteRegeln.bildlaufNotwendig(
+                KlingelKarteRegeln.wirksameAnzichtHoeheDp(
+                    umfeldHoeheDp = 1_000_000f,
+                    fensterHoeheDp = querlageHoeheDenseDp,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun engeres_umfeld_bleibt_fuehrend() {
+        // Umfeld ENGER als das Fenster (TopBar/Rail-Slot) → der engere
+        // Umreis führt (min), wie bisher; Hochformat: 576 dp Umfeld im
+        // 640-dp-Fenster bleibt ≥ 456 dp Inhalt → Karte bleibt GESTELLT
+        // (Hochformat unverändert).
+        assertEquals(576f, KlingelKarteRegeln.wirksameAnzichtHoeheDp(576f, hochformatHoeheDp))
+        assertFalse(
+            KlingelKarteRegeln.bildlaufNotwendig(
+                KlingelKarteRegeln.wirksameAnzichtHoeheDp(576f, hochformatHoeheDp),
+            ),
+        )
+    }
+
+    @Test
+    fun unbekanntes_fenster_faellt_auf_das_umfeld_zurueck() {
+        // Fenster noch nicht messbar (≤ 0 dp) → altes Verhalten, das
+        // Umfeld entscheidet (keine Neuerung, ehrlicher Rückfall).
+        assertEquals(300f, KlingelKarteRegeln.wirksameAnzichtHoeheDp(300f, 0f))
+    }
 }
