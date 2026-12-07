@@ -74,7 +74,7 @@ class KlingelKarteRegelnTest {
     @Test
     fun schaetzung_lebt_auf_den_overlay_bausteinen() {
         // Reine Baustein-Mathematik (Parität Overlay-Kindelemente):
-        // 72 + 20 + 24 + 6 + 72 + 10 + 3·24 + 36 + 48 + 96 = 444.
-        assertEquals(444f, KlingelKarteRegeln.geschaetzteInhaltHoeheDp(grundZeilen = 3))
+        // 72 + 20 + 24 + 6 + 72 + 10 + 3·24 + 36 + 48 + 96 = 456.
+        assertEquals(456f, KlingelKarteRegeln.geschaetzteInhaltHoeheDp(grundZeilen = 3))
     }
 }
