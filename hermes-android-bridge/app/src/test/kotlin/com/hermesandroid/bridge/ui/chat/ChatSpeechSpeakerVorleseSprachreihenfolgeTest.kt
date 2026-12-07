@@ -1,5 +1,6 @@
 package com.hermesandroid.bridge.ui.chat
 
+import android.content.Context
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import java.util.Locale
@@ -27,8 +28,8 @@ import org.robolectric.shadows.ShadowTextToSpeech
  * Sprachmoduls (am Emulator: Englisch statt Italienisch).
  *
  * Der Test erzwingt genau diese Ordnung: der Schatten feuert onInit SYNCHRONIS
- * noch im Konstruktor ([VorleseSpracheShadow.initTts]) — engineRef ist dann
- * noch leer. Danach muss enqueue() die Sprache SELBST unmittelbar vor dem
+ * noch im Konstruktor ([VorleseSpracheShadow.__constructor__], Shadow des
+ * 2-Arg-Konstruktors) — engineRef ist dann noch leer. Danach muss enqueue() die Sprache SELBST unmittelbar vor dem
  * Sprechen setzen: vor jedem „speak“ MUSS „setLanguage(it-IT)“ liegen
  * (App-/Systemsprache Italienisch über Locale.getDefault → VoiceLanguage).
  *
@@ -115,9 +116,29 @@ class VorleseSpracheShadow : ShadowTextToSpeech() {
     }
 
     /**
-     * Simuliert die beobachtete (und dokumentierte) Ordnung: onInit feuert
-     * SYNCHRONIS noch im Konstruktor — im echten Code ist das Holder-Feld
-     * (engineRef/tts) dann noch leer, der Listener überspringt sein setLanguage.
+     * Robolectric 4.11.1: der initTts-Override allein kann den Listener NICHT
+     * synchron feuern — die echte Konstruktorkette (2-Arg → 3-Arg → 5-Arg →
+     * privater 7-Arg mit initTts) läuft über die Delegierungen des
+     * instrumentierten <init> VOR dem Shadow-Dispatch des 5-Arg-Konstruktors,
+     * in dem der Basis-Schatten sein listener-Feld setzt. Beim initTts-Aufruf
+     * ist getOnInitListener() deshalb null.
+     *
+     * Der Shadow des 2-Arg-Konstruktors (genau der Konstruktor-Aufruf des
+     * Produkts) feuert onInit(SUCCESS) daher SYNCHRONIS am ENDE des
+     * Konstruktors: die echte Kette ist gelaufen, das Holder-Feld des
+     * Produkts (engineRef/tts) ist noch leer — beobachtete und dokumentierte
+     * Android-Ordnung (Javadoc des 2-Arg-Konstruktors).
+     */
+    @Implementation
+    protected fun __constructor__(context: Context?, listener: TextToSpeech.OnInitListener?) {
+        listener?.onInit(TextToSpeech.SUCCESS)
+    }
+
+    /**
+     * Vor dem 2-Arg-Dispatch feuert der echte initTts-Aufruf beim
+     * Basis-Schatten (Listener-Feld dort noch unverändert) — falls die
+     * Shadow-Auswahl ihn je mit gesetztem Listener erreicht, feuert er
+     * ebenfalls synchron; beides endet im Zustand Ready des Produkts.
      */
     @Implementation
     protected override fun initTts(): Int {
