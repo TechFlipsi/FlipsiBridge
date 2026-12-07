@@ -132,8 +132,7 @@ class _RelayState:
         # v2: {v:2, devices:{device_id: {alias, admin, epoch_of_enroll,
         # enrolled_at, last_seen}}}); devices = nur die LEBENDEN Slots eines
         # je Geräts (ws + Metadaten); ein Reconnect ersetzt ausschließlich
-        # SEINEN eigenen Slot — fremde Slots bleiben unberührt (W17-Vertrag,
-        # jetzt Registry-Logik). device_outbox = JE Gerät eine eigene Agent→App-
+        # SEINEN eigenen Slot — fremde Slots bleiben unberührt. device_outbox = JE Gerät eine eigene Agent→App-
         # Spool-Queue (Parität zur alten Einheits-Outbox, _ByteBoundedDeque);
         # frames ohne Geräte-Bezug (vor erstem Bekanntsein) landen im
         # fallback_outbox und werden beim ersten Adopt-Gerät übernommen
@@ -147,7 +146,7 @@ class _RelayState:
         # zugriff); Revok entbindet es. Kein Persistenz-Bedarf (App liest den
         # Stand je Connect frisch).
         self.device_revoke_ids: dict[str, str] = {}
-        # H-1 (W30-W12): persistente Revoke-Tombstones — geleert im __init__,
+        # Persistente Revoke-Tombstones — geleert im __init__,
         # geladen in _run_loop (Parität device_registry); device_revoke schreibt
         # je Ziel einen Eintrag UND die Datei im selben devices_lock-Abschnitt.
         # _device_gate_decide prüft das Set VOR dem leeren-Registry-Zweig:
@@ -188,9 +187,9 @@ class _RelayState:
         self.agent_ws: dict[str, web.WebSocketResponse] = {}
         self.agent_ws_lock: Optional[asyncio.Lock] = None
 
-        # PH2-T1: Chat-Broker — je Agent eine Inbound-Queue (App→Agent) plus
+        # Chat-Broker — je Agent eine Inbound-Queue (App→Agent) plus
         # eine je-Gerät-Outbox (Agent→App). Einträge: (timestamp, message-dict).
-        # PH2-FIX (Jäger B2): beide Queues mit maxlen=500 (FIFO) — ein
+        # Beide Queues mit maxlen=500 (FIFO) — ein
         # Offline-Phone/Agent kann den Relay-Speicher NICHT unbegrenzt füllen
         # (älteste Frames fallen automatisch raus, Retention prune weiter).
         self.chat_inbound: dict[str, deque] = {}
@@ -205,22 +204,22 @@ class _RelayState:
         # working-Wert; nur ein WECHL erzeugt einen Phone-Frame (keine Flood).
         self.chat_activity: dict[tuple[str, str], bool] = {}
 
-        # W19 (SIRS-Neued): agent.status-Dedup — letzter working-Wert JE
+        # agent.status-Dedup — letzter working-Wert JE
         # agent_id (Parallel-State zu chat_activity, kein Chat-Bezug). Nur
         # working-Wechsel erzeugen einen Frame; Frames mit sub/end werden je
         # Frame durchgereicht (die App verwaltet Sub-Slots je sub.id/end).
         self.agent_status: dict[str, tuple[bool, Optional[str]]] = {}
 
-        # W28-LaneE (Soll-Check-Fund 8): offene Sub-Slots je Agent —
+        # Offene Sub-Slots je Agent —
         # {agent_id: {sub_id: (name, working)}}. Der Band oben bleibt der
-        # reine Dedup-Speicher (W19: Slot-Frames überschreiben NIE das
+        # reine Dedup-Speicher (Slot-Frames überschreiben NIE das
         # Haupt-Aggregat); DIESER Cache sammelt die Slot-Wahrheit (Upsert
         # je sub-Frame, Räumung je end-Frame) als Replay-Grundlage für
-        # frisch verbundene Geräte — der Live-Weg spoolt NICHT (W18), ein
+        # frisch verbundene Geräte — der Live-Weg spoolt NICHT, ein
         # Gerät, das NACH agent/subagent-Start verbindet, sähe sonst gar
         # nichts. Räumung je Agent-Offline (_agent_offline_cleanup): ohne
         # Agent-Verbindung lügt 'arbeitet …' (der Adapter baut den Stand je
-        # (Re)Connect per W20-Snapshot selbst wieder auf).
+        # (Re)Connect per Status-Snapshot selbst wieder auf).
         self.agent_sub_slots: dict[str, dict[str, tuple[str, bool]]] = {}
 
         # PH2-T5: Konversations-Isolation — chat_id → (owner_agent_id, ts).
@@ -229,7 +228,7 @@ class _RelayState:
         # mehr an; RAM-Schutz = _cap_chat_owner-FIFO).
         self.chat_owner: dict[str, tuple[str, float]] = {}
 
-        # W31-R3 Spool-Idempotenz: client_msg_id-Merkliste je GERÄT —
+        # Spool-Idempotenz: client_msg_id-Merkliste je GERÄT —
         # device_id → {client_msg_id: {"ts": float, "msg_id": str}}. Je Retry
         # desselben Spool-Eintrags sendet die Uhr DESSELBEN Wert (frisches E2E
         # = neue session/chat_id je Welle — die GERÄTE-Bindung des Session-
@@ -253,7 +252,7 @@ class _RelayState:
         # P1c: hdr.n ist nur JE RATCHET-KETTE (hdr.rk) eindeutig.
         self.crypto_replay: dict[tuple[str, str, str], dict] = {}
 
-        # W29 P-0a: Klartext-Streak-Heuristik je Agent — zählt verworfene
+        # Klartext-Streak-Heuristik je Agent — zählt verworfene
         # KLARTEXT-Frames bei aktiver E2E-Session (Downgrade-Guards). Erreicht
         # der Streak die Schwelle (_PLAINTEXT_DOWNGRADE_STREAK), invalidiert
         # der Relay die Sessions des Agenten + pusht den benignen Reset —
@@ -266,7 +265,7 @@ class _RelayState:
         # möglich). Zugriff ausschließlich im Event-Loop → kein eigener Lock.
         self.agent_plaintext_drops: dict[str, int] = {}
         self.agent_downgrade_invalidate_ts: dict[str, float] = {}
-        # W29-G6: Zeitstempel des LETZTEN gezählten Drops je Agent — der
+        # Zeitstempel des LETZTEN gezählten Drops je Agent — der
         # Streak altert über _PLAINTEXT_DROP_WINDOW_S (Burst-Signal, keine
         # Ewigkeits-Akkumulation; s. Konstanten-Kommentar).
         self.agent_plaintext_drop_ts: dict[str, float] = {}
@@ -282,14 +281,14 @@ class _RelayState:
         self.pairing_requests: dict[str, dict] = {}
         self.pairing_approvals: dict[str, dict] = {}
 
-        # W17-F2 (Optionales Kopplungs-Passwort): NUR der Hash-Record
+        # Optionales Kopplungs-Passwort: NUR der Hash-Record
         # {"v", "method", "iter", "salt_hex", "hash_hex"} oder None (= Schutz
         # inaktiv). Kein Klartext jemals im RAM/Log; geladen in _serve() aus
         # pairing_password.json (0600), gesetzt über die authentifizierte
         # Route /password_set (Bearer = Kopplungscode).
         self.pairing_pw: Optional[dict] = None
 
-        # ── W26 (Self-Enrollment): Agent-Einladungen ─────────────────────────
+        # ── Self-Enrollment: Agent-Einladungen ──────────────────────────────
         # agent_invites: invite_id → Einladungs-Record (je relay-invites.json;
         # Event-Loop-gebunden wie crypto_sessions — create/list/revoke/redeem
         # laufen alle im WS-Loop). agent_invite_pending: ws → {"invite_id", …}
@@ -299,7 +298,7 @@ class _RelayState:
         self.agent_invites: dict[str, dict] = {}
         self.agent_invite_pending: dict[web.WebSocketResponse, dict] = {}
 
-    # ── Legacy-Kompatibilität (W17.1-Semantik + Bestands-Tests) ──────────────
+    # ── Legacy-Kompatibilität (Semantik + Bestands-Tests) ───────────────────
     # phone_ws/phone_device_id/phone_outbox spiegeln die EIN-Gerät-Welt auf die
     # Geräte-Registry (Slot/Bucket des Legacy-Default-Geräts "phone" bzw. Fallback-
     # Bucket vor dem ersten Bekanntsein). Innere Pfade nutzen NUR devices/
@@ -484,7 +483,7 @@ def _constant_time_eq(a: str, b: str) -> bool:
         return False
 
 
-# ── W17-F1: Ein-Gerät-pro-Kopplungscode ───────────────────────────────────────
+# ── Ein-Gerät-pro-Kopplungscode ──────────────────────────────────────────────
 
 # Device-Kennung-Format: ASCII-Wort (Buchstaben/Ziffern/Punkt/Minus/Unterstrich),
 # 1..64 Zeichen — genug für eine UUID/Install-Hash, zu klein für Header-DoS.
@@ -501,7 +500,7 @@ _WS_CLOSE_REASON_IN_USE = b"code-in-use"
 # (App-Log zeigt sie; Reconnect des revokten Geräts landet fail-closed im Tor).
 _WS_CLOSE_CODE_DEVICE_REVOKED = 4404
 _WS_CLOSE_REASON_DEVICE_REVOKED = b"device-revoked"
-# W30-W12: device-cap im Race-Slot trägt den EIGENEN Familiencode 4405 + die
+# device-cap im Race-Slot trägt den EIGENEN Familiencode 4405 + die
 # unveränderte Vertrags-Reason 'device-cap' — der 4403 wird App-seitig als
 # code-in-use klassizieren, für den Cap-Fall ist das eine Missattribution
 # (Parität zum 4404-Verband oben; Client-Politik kann je TON differenzieren,
@@ -513,9 +512,9 @@ _WS_CLOSE_REASON_DEVICE_CAP = b"device-cap"
 def _device_gate_close_tone(decision: str) -> tuple[int, bytes]:
     """WS-Close-Ton je Gate-Entscheidung in der Race-Sektion (nach ws.prepare —
     403-JSON kann dort nicht mehr reisen): rejected → 4403/'code-in-use' (App-
-    Vertrag), device-cap → 4405/'device-cap' (eigenes Kurzel, W30-W12 — vorher
-    trug der Cap-Fall still den code-in-use-geklassifizierten 4403), revoked →
-    B4-4404/'device-revoked' (H-1, Live-Revoke im Race-Fenster)."""
+    Vertrag), device-cap → 4405/'device-cap' (EIGENES Kurzel — der Cap-Fall
+    trug vorher still den code-in-use-geklassifizierten 4403), revoked →
+    B4-4404/'device-revoked' (Live-Revoke im Race-Fenster)."""
     if decision == "device-cap":
         return _WS_CLOSE_CODE_DEVICE_CAP, _WS_CLOSE_REASON_DEVICE_CAP
     if decision == "revoked":
@@ -524,7 +523,7 @@ def _device_gate_close_tone(decision: str) -> tuple[int, bytes]:
 
 
 def _parse_device_id(request: web.Request) -> Optional[str]:
-    """W17-F1: stabile Gerätekennung aus dem WS-Auth-Handshake (Header
+    """Stabile Gerätekennung aus dem WS-Auth-Handshake (Header
     'X-Device-Id'). None = Gerät liefert keine (Legacy-Client / abwesend).
     Ungültiges Format (Zeichen/Länge außerhalb [A-Za-z0-9._-]{1,64}) = None —
     fail-closed Richtung Legacy-Semantik, NICHT Richtung 500er."""
@@ -541,7 +540,7 @@ def _parse_device_id(request: web.Request) -> Optional[str]:
 
 
 def _pairing_slot_locked(state: "_RelayState", device_id: Optional[str]) -> bool:
-    """W17-F1: Kern-Regel des Ein-Gerät-pro-Code-Locks.
+    """Kern-Regel des Ein-Gerät-pro-Code-Locks.
 
     True, wenn ein KONKRETER zweiter Gerät-Handshake (anderer/unbekannter
     device_id) abgewiesen werden soll, weil der Slot IN DIESER Sekunde von
@@ -554,8 +553,8 @@ def _pairing_slot_locked(state: "_RelayState", device_id: Optional[str]) -> bool
         _cleanup_phone und räumt die Registrierung MIT).
       - Inhaber LEBT und hat KEINE Kennung (Legacy) und Kommer auch ohne
         Kennung                                        → False (Legacy-Parität:
-        exakt das bisherige Replace-Verhalten, sonst würde die Upgrade-Welle
-        Alt-Clients aussperren).
+        exakt das bisherige Replace-Verhalten, sonst würden Alt-Clients
+        ausgesperrt).
       - andernfalls (IDs präsent und ungleich, inkl. Fälle 'Inhaber ohne
         Kennung vs. Kommer mit Kennung' und umgekehrt)  → True (fail-closed
         gegen das Aushebeln des aktiven Geräts).
@@ -564,16 +563,15 @@ def _pairing_slot_locked(state: "_RelayState", device_id: Optional[str]) -> bool
     if holder is None or holder.closed:
         return False
     holder_id = state.phone_device_id
-    # W22-FIX (18.11.): Agenten (/agent_ws Direct) belegen KEINEN Phone-Code-
+    # Agenten (/agent_ws Direct) belegen KEINEN Phone-Code-
     # Slot — die phone_ws-Fassade zeigt sie als lebendes Fenster, deshalb
     # darf der Slot-Lock keinen Agenten als Holder behandeln (sperrt sonst
-    # jede App, sobald Agent-Adapter verbunden sind; im Drill ohne Adapter
-    # unsichtbar geblieben).
+    # jede App, sobald Agent-Adapter verbunden sind).
     if holder_id is not None and holder_id in (getattr(state, "agents", None) or {}):
         return False
-    # W22-FIX 2 (18.11.): Der Legacy-Bucket 'phone' (Client OHNE echte
+    # Der Legacy-Bucket 'phone' (Client OHNE echte
     # Geräte-Kennung) hält KEINEN Code-Slot — sonst sperrt der Alt-Bucket
-    # jedes echte mTLS-Gerät dauerhaft aus (Prod-Incident: App außen vor,
+    # jedes echte mTLS-Gerät dauerhaft aus (die App wäre sonst außen vor,
     # obwohl kein echtes Gerät verbunden ist). Echte mTLS-Geräte-Kennungen
     # bleiben vom Lock geschützt.
     if holder_id == "phone":
@@ -592,7 +590,7 @@ def _pairing_slot_locked(state: "_RelayState", device_id: Optional[str]) -> bool
 
 def _slot_lock_reject_log(state: "_RelayState", device_id: Optional[str],
                           remote_ip: str, phase: str) -> None:
-    """W17-F1: EINE Warn-Zeile je abgewiesenem Fremd-Handshake (Kennung
+    """EINE Warn-Zeile je abgewiesenem Fremd-Handshake (Kennung
     maskiert — PII-Regel; die Kennung selbst ist ein per-Install-Merker)."""
     logger.warning(
         "Phone WS rejected — pairing code in use by another live device "
@@ -608,13 +606,13 @@ def _mask_id(value: Optional[str]) -> str:
 
 
 # ── B1 (Multi-Gerät): Geräte-Registry v2 + Anmelde-Tor ─────────────────────────
-# EIN Kopplungscode = N Geräte (Anforderung 02.11./17.11.): die REGISTRIERUNG der
+# EIN Kopplungscode = N Geräte: die REGISTRIERUNG der
 # Geräte lebt in relay-devices.json v2 ({v:2, devices:{device_id: entry}});
 # JEDES bekannte Gerät bekommt seinen EIGENEN WS-Slot, seine EIGENE Outbox und
 # kann ohne Tor (neu-)koppeln. Unbekannte Geräte passieren das ANMELDE-TOR
 # (pairing.request → Freigabe pairing.approve, TTL 10 min, einmalig; alternativ
 # das W17.2-Kopplungs-Passwort als Direkt-Enroll) — ohne Tor-Bestehen bleibt
-# der 403/4403-family "code-in-use" der W17.1-Sperre als Fehlton bestehen und
+# der 403/4403-family "code-in-use" als Fehlton bestehen und
 # die IP-Rate-Chain zählt weiter.
 _DEVICE_REGISTRY_MAX_DEFAULT = 4   # Besitzer-Decision-Kern (Plan Kap. 6): 4 Geräte
 _DEVICE_CAP_HARD_MAX = 8           # hartes Maximum — Cap ist DoS-Schild
@@ -667,7 +665,7 @@ def _device_registry_entry_from_v1_row(row: dict, epoch: int,
         ts_ms = int(float(ts) * 1000) if float(ts) < 10_000_000_000 else int(float(ts))
     except (TypeError, ValueError):
         ts_ms = 0
-    mtls_cert = str(row.get("mtls_device_id") or "")[:64]  # W23-Fix2: Roundtrip
+    mtls_cert = str(row.get("mtls_device_id") or "")[:64]  # Roundtrip der Geräte-Kennung
     out = {
         "alias": str(row.get("alias") or ""),
         "admin": bool(row.get("admin", admin)),
@@ -779,7 +777,7 @@ def _store_device_registry(entries: dict, keep_backup: bool = True) -> None:
             raise
 
 
-# ── H-1 (W30-W12): persistente Revoke-Tombstones ─────────────────────────────
+# ── Persistente Revoke-Tombstones ───────────────────────────────────────────
 # Eine revoked Uhr hält ihren Kopplungscode DAUERHAFT in der Vault
 # (WearPairingVault PAIR_CODE_FILE, [L9]). Fällt die Geräte-Registry LEER
 # (ALLE Geräte revoked/abgemeldet), würde die leere-Registry-Erst-Annahme des
@@ -874,7 +872,7 @@ def _store_revoked_devices(devices: set[str]) -> None:
             raise
 
 
-# ── W26: Agent-Selbst-Einladung (Self-Enrollment) ────────────────────────
+# ── Agent-Selbst-Einladung (Self-Enrollment) ────────────────────────────
 # Phone (NUR ADMIN-Geräte, je Anmelde-Tor admin-Flag) → Relay: agent.invite.
 # create/list/revoke — persistiert in relay-invites.json (0600, atomar je
 # _store_device_registry-Muster). Kette: der Agent verbindet die Agent-WS mit
@@ -943,8 +941,7 @@ def _load_agent_invites() -> dict:
                     continue  # verbraucht/abgelaufen: nicht adoptieren
             except (TypeError, ValueError):
                 continue
-            # W26c B1 (Jäger): Alt-Bestand trägt einen Klartext-"code"-Schlüssel
-            # (0600-File-Welt bis W26b) — beim Adoptieren ABSCHRUBBEN (die
+            # Alt-Bestand trägt einen Klartext-"code"-Schlüssel — beim Adoptieren ABSCHRUBBEN (die
             # nächste Persist schreibt die Hash-only-Form; der Redeem lief
             # schon je code_sha).
             row.pop("code", None)
@@ -1038,7 +1035,7 @@ def _seed_device_registry_v1() -> tuple[dict, str]:
 
 
 def _registry_max_idle_days() -> int:
-    """W23 (Besitzer-Regel 18.11.): Auto-Lösch-Frist in Tagen für offline Geräte.
+    """Auto-Lösch-Frist in Tagen für offline Geräte.
     0 = Feature aus. Default 14, begrenzt auf [0, 365]."""
     try:
         value = int(os.getenv("ANDROID_RELAY_DEVICE_MAX_IDLE_DAYS", "14"))
@@ -1048,7 +1045,7 @@ def _registry_max_idle_days() -> int:
 
 
 def _registry_sweep(entries: dict) -> list:
-    """W23 (Besitzer-Regel 18.11.): Geräte ohne Online-Kontakt länger als die
+    """Geräte ohne Online-Kontakt länger als die
     Frist werden automatisch aus der Registry gelöscht. Massstab =
     max(last_seen, enrolled_at) — frisch registrierte Geräte ohne einzigen
     Connect zählen ab enrolled_at. ADMIN-Geräte bleiben IMMER geschützt
@@ -1082,7 +1079,7 @@ def _migrate_device_registry() -> dict:
     path = Path(_device_registry_path())
     if path.exists():
         entries = _load_device_registry_file()
-        # W23 (Besitzer-Regel 18.11.): Auto-Sweep offline Geräte (>14 Tage ohne
+        # Auto-Sweep offline Geräte (>14 Tage ohne
         # Kontakt, Admin-Geräte ausgenommen) — mit Persistenz und Log.
         removed = _registry_sweep(entries)
         if removed:
@@ -1216,14 +1213,14 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
     das Tor ohne Admin für immer zugesperrt — Approve/Deny wären beide tot und
     KEIN Slot könnte wieder freigeben; Parität: _pairing_request_emit fragt in
     genau dieser Situation ebenfalls jeden lebenden Slot [1045–1050:
-    „sonst verstummte das Tor"]). Der bewusste Fallback gilt dem W30-Uhr-Bein
+    „sonst verstummte das Tor"]). Der bewusste Fallback gilt dem Uhr-Bein
     unverändert: ein Uhr-Slot verwaltet NUR temporär, bis wieder ein Admin
     lebt (z. B. Admin-Re-Connect); mit lebendem Admin wird er abgewiesen.
     Siehe auch device_revoke (1933–1934): dort ist der Fallback bewusst ABSENT
     (Fremd-Entfernen NUR Admin) — die Notverwaltung beschränkt sich auf die
     Tor-verwaltung approve/deny.
 
-    Lock-Verband (W30-W12, Jäger F2): die GESAMTE Tor-Map-Mutation läuft unter
+    Lock-Verband: die GESAMTE Tor-Map-Mutation läuft unter
     devices_lock — dieselben Dicts mutiert device_revoke (Räumung der Anfrage-
     und Freigabe-Entry des Ziels) und der Enroll-Consumption (Freigabe-Pop)
     ebenfalls unter devices_lock. Vorher liefen request_id-Auflösung, deny-
@@ -1233,7 +1230,7 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
     KEIN await-Punkt im kritischen Abschnitt; der pairing.request-EMIT bleibt
     außerhalb (await-Punkt — _pairing_request_emit hält den Lock selbst kurz
     für den Slot-Sammelschuss). Lock-Reihenfolge/Deadlock-Rückführung
-    (W30-W12-Gegenlese): devices_lock wird hier ALLEIN gehalten — im kritischen
+    devices_lock wird hier ALLEIN gehalten — im kritischen
     Abschnitt wird KEIN zweiter Lock erworben und der Abschnitt ruft keine
     Funktion, die wieder devices_lock nimmt; der einzige Aufrufer
     (_on_phone_message via _guard_phone_frame) hält keinen Lock. Keine
@@ -1286,10 +1283,10 @@ async def _handle_pairing_admin_frame(state: "_RelayState", sender_device_id: st
             _mask_id(device_id), _mask_id(sender_device_id), _PAIRING_TTL_SECONDS)
 
 
-# ── W23-4 (23.11.2026): ID-Welten-Zusammenführung ────────────────────────
-# Root-Cause 18.11.: die App meldet sich im WS-Handshake mit ihrer PAIRING-ID
-# (X-Device-Id), das Zert-Enroll kennt NUR die Zert/CSR-ID — zwei Welten, der
-# 403 „code-in-use" war die Folge und die Registry-Pflege manuell.
+# ── ID-Welten-Zusammenführung ────────────────────────────────────────
+# Die App meldet sich im WS-Handshake mit ihrer PAIRING-ID
+# (X-Device-Id), das Zert-Enroll kennt NUR die Zert/CSR-ID — zwei
+# getrennte ID-Welten.
 # Der /mtls/enroll-Handler ruft je erfolgreichem Zert-Enroll
 # b1_registry_enroll_sync(state, pairing_device_id, cert_device_id) — die
 # App-Pairing-ID landet SOFORT in der B1-Registry (bekannt ab sofort, kein
@@ -1336,7 +1333,7 @@ def b1_registry_enroll_sync(state: "_RelayState", pairing_device_id: str,
         _mask_id(pid), _mask_id(cert_device_id), epoch)
 
 
-# ── W23-9 (23.11.2026): Geräte benennen statt „Gerät N“ ─────────────────
+# ── Geräte benennen statt „Gerät N“ ──────────────────────────
 _DEVICE_ALIAS_MAX_LEN = 64
 
 
@@ -1380,8 +1377,7 @@ async def _send_device_alias_ack(state: "_RelayState", sender_device_id: str,
 
 async def _handle_phone_device_alias(state: "_RelayState", sender_device_id: str,
                                      data: dict) -> None:
-    """W23-9 (Besitzer 18.11., wörtlich: „Wie soll das irgendjemand zuordnen
-    können?!“): Einstellungen › Geräte — die Kachel ist BENNENBAR statt
+    """Einstellungen › Geräte — die Kachel ist BENNENBAR statt
     „Gerät N“. Default-Verband (Klärung): das GERÄT SELBST benennt sein
     eigenes; FREMDE Ziele = NUR der Admin-Slot (PH5-T7-Parität, fail-closed).
     Alias = Server-seitig in der B1-Registry („alias“-Feld), der frische
@@ -1391,7 +1387,7 @@ async def _handle_phone_device_alias(state: "_RelayState", sender_device_id: str
     alias = " ".join(str(data.get("alias") or "").split())[:_DEVICE_ALIAS_MAX_LEN]
     request_id = str(data.get("request_id") or "").strip()
     body_device_id = str(data.get("device_id") or "").strip()
-    # W23-Fix2 (Jäger): eigener Rate-Bucket — Parität backfill_request (2/s)
+    # Eigener Rate-Bucket — Parität backfill_request (2/s)
     # und cron.remove (2/s): der Handler schreibt Registry-Datei + Fanout + Log.
     if not _chat_rate_allow(f"devalias:{sender_key}", 2):
         logger.info("device_alias von Gerät %s über Rate-Cap — verworfen",
@@ -1401,9 +1397,8 @@ async def _handle_phone_device_alias(state: "_RelayState", sender_device_id: str
         sender_slot = state.devices.get(sender_key)
         sender_live = (sender_slot is not None and sender_slot.ws is not None
                        and not sender_slot.ws.closed)
-        # W23-Fix2 (Jäger): fail-CLOSED (PH5-T7-Parität, Docstring-Verband) —
-        # der Admin-Offline-Fall verweigert statt jeded Gerät admin zu geben
-        # ('or not any(...admin...)') verletzte die Verband-Klausel.
+        # Fail-CLOSED — im Admin-Offline-Fall wird verweigert statt jedem
+        # Gerät admin zu geben (Verband-Klausel).
         is_admin = bool(sender_slot is not None) and bool(sender_slot.admin)
     if not sender_live:
         logger.warning(
@@ -1445,8 +1440,8 @@ async def _handle_phone_device_alias(state: "_RelayState", sender_device_id: str
     await _broadcast_agent_presence(state)
 
 
-# ── W26 (Self-Enrollment): agent.invite.create/list/revoke ──────────────
-# Admin-Geräte-Familie (je W23-9-Verband: der ADMIN-Slot verwaltet). Die ACKs
+# ── Self-Enrollment: agent.invite.create/list/revoke ────────────────────
+# Admin-Geräte-Familie (der ADMIN-Slot verwaltet). Die ACKs
 # gehen an den AUFRUFENDEN Slot (UI-Rückmeldung, Parität device_alias_ok —
 # kein Broadcast), die Einladungen selbst tragen NUR Maskierungen/logs
 # (PII-Regel): der Code selbst steckt im ACK (create) + im 0600-File, in logs
@@ -1467,7 +1462,7 @@ def _invite_hint(code: str) -> str:
 def _invite_public_row(record: dict) -> dict:
     """Einladungs-Zeile für agent.invite.list_ok/phone_state — NUR öffentliche
     Felder (der Code selbst lebt NUR im create-Ack; die Persist trägt NUR
-    code_sha + Hint — W26c B1: Klartext NIE auf Disk)."""
+    code_sha + Hint — Klartext NIE auf Disk)."""
     row = {
         "invite_id": str(record.get("invite_id") or ""),
         "hint": (str(record.get("hint") or "")
@@ -1558,7 +1553,7 @@ def _invite_find_for_redeem(state: "_RelayState", code: str) -> Optional[dict]:
 
 async def _handle_phone_agent_invite(state: "_RelayState",
                                      sender_device_id: str, data: dict) -> None:
-    """W26: agent.invite.create/list/revoke (Phone→Relay, NUR ADMIN-Geräte —
+    """agent.invite.create/list/revoke (Phone→Relay, NUR ADMIN-Geräte —
     je Anmelde-Tor admin-Flag, fail-closed: kein Admin = 'denied'). EIGENER
     Rate-Bucket „invite:<device>“ (2/s, Parität device_alias). Der create-
     Code = secrets.token_urlsafe(24) (32 Zeichen ≥ Brief 16+, URL-safe) und
@@ -1611,7 +1606,7 @@ async def _handle_phone_agent_invite(state: "_RelayState",
         invite_id = uuid.uuid4().hex[:12]
         record = {
             "invite_id": invite_id,
-            # W26c B1 (Jäger): KEIN Klartext-Code im Record — der Code lebt NUR
+            # KEIN Klartext-Code im Record — der Code lebt NUR
             # im create-Ack (einmalige Zustellung an das Admin-Gerät); die RAM/
             # Disk-Welt trägt code_sha (Redeem-Routen) + Hint (erste 4 Zeichen,
             # maskiert form — persistierbar UND listen-safe je _invite_hint).
@@ -1760,11 +1755,11 @@ async def _handle_phone_backfill_request(state: "_RelayState", sender_device_id:
 
 async def _handle_phone_cron_remove(state: "_RelayState", sender_device_id: str,
                                     data: dict) -> None:
-    """W23-11 („geplante Aufgaben find ich geil“): cron.remove (Phone→Agent,
+    """cron.remove (Phone→Agent,
     Klar-Steuer-Frame ids-only, Parität chat.backfill_request).
 
     Der App-Vertrag (CronRemoveRules.removeFrame) sendet {type, cron_id,
-    agent_id?} — W26c (Jäger-Blocker 3): JEDER Steuer-Frame trägt die
+    agent_id?} — JEDER Steuer-Frame trägt die
     GENANNTE Agent-Adresse; der Router wählt die Session DES GENANNTEN
     Agenten (fail-closed: unbekannt/offline → ehrlicher NACK ans Phone statt
     max-ts-Fallback). Ohne agent_id (Alt-App) gilt der alte max-ts-Fallback
@@ -1801,7 +1796,7 @@ async def _handle_phone_cron_remove(state: "_RelayState", sender_device_id: str,
                     agent_id, _mask_id(sender_device_id))
 
 
-# ── W26: Cron-Steuer komplett (cron.pause/cron.resume/cron.add) ────────
+# ── Cron-Steuer komplett (cron.pause/cron.resume/cron.add) ─────────────
 # Dieselbe Familie wie cron.remove (Phone→Relay→Agent-WS, Klar-Steuer-Frame
 # ids-only): Router-Kette Session-Broker (dasselbe Gerät → sein Agent) →
 # Agent-WS mit device_id-Stempel. Fail-closed je E2E-Session (keine Agent-
@@ -1811,9 +1806,7 @@ async def _handle_phone_cron_remove(state: "_RelayState", sender_device_id: str,
 # (cron.pause_ok/cron.resume_ok/cron.add_ok {ok, error?, cron_id, …}) baut
 # der Adapter und liefert sie über die cron.remove_ok-Verband-Welt ans Phone.
 #
-# W26c (Jäger-Blocker 3 — Multi-Agent-Kern): der Router wählte bis W26b die
-# FRISCHESTE Session des Geräts (max-ts) — der Aktion an Agent A flog bei
-# aktiverem Agent B zum FALSCHEN Besitzer. NUN: JE Steuer-Frame trägt
+# Multi-Agent-Kern: JE Steuer-Frame trägt
 # agent_id (App: aus dem Zeilen-/Dialog-Kontext); der Router wählt die
 # Session DES GENANNTEN Agenten — fail-closed mit ehrlichem NACK bei
 # unverortbarer Adresse; ohne agent_id (Alt-App) bleibt der max-ts-Fallback
@@ -1825,7 +1818,7 @@ async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str
                                      cron_id: str = "", name: str = "",
                                      frame_type: str = "cron-Steuer",
                                      ) -> tuple[Optional[str], bool]:
-    """Router-Faser der Cron-Steuer-Frames (W26c): der GENANNTE Agent (Frame-
+    """Router-Faser der Cron-Steuer-Frames: der GENANNTE Agent (Frame-
     Feld agent_id) gewinnt — die Session DES NENNenden Geräts MIT diesem
     Agenten; fail-closed mit ehrlichem NACK (ack_type ok=False
     error='agent-unknown', Echo von cron_id/name/agent_id) statt max-ts-
@@ -1833,9 +1826,9 @@ async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str
     (Bau der LOUD-Log-Zeile je _phone_cron_alt_fallback_log), kein NACK.
     Rückgabe (agent_id, routed_by_name); agent_id None = verorben/fail-closed.
     frame_type = der konkrete Frame-Typ (cron.remove/.pause/.resume/.add) —
-    die NACK-Logzeilen tragen ihn STATT dem generischen „cron-Steuer“ (W29
-    SUB-E F2: der Journal-grep auf den Frame-Namen muss die fail-closed-NACK-
-    Welt treffen; der NACK-Echo am Phone bleibt unverändert)."""
+    die NACK-Logzeilen tragen ihn STATT dem generischen „cron-Steuer“ —
+    der Journal-grep auf den Frame-Namen muss die fail-closed-NACK-Welt
+    treffen; der NACK-Echo am Phone bleibt unverändert)."""
     sender_key = _normalize_registry_device_id(sender_device_id)
     async with state.broker_lock:
         entries = [
@@ -1850,7 +1843,7 @@ async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str
         ]
         agent_id = max(stale_sessions)[1] if stale_sessions else None
         if not agent_id:
-            # W29 (SUB-E F2/RC-3): die NACK-Logzeile trägt den Konkreten
+            # Die NACK-Logzeile trägt den Konkreten
             # Frame-Typ (cron.remove/.pause/…) statt dem generischen
             # „cron-Steuer“ — der Journal-grep muss die Welt treffen.
             logger.warning(
@@ -1878,7 +1871,7 @@ async def _phone_cron_resolved_agent(state: "_RelayState", sender_device_id: str
 async def _phone_cron_nack(state: "_RelayState", ack_type: str,
                            agent_id: str, error: str, *,
                            cron_id: str = "", name: str = "") -> None:
-    """Ehrlicher NACK der Steuer-Welt (W26c): der Frame trägt ok=False +
+    """Ehrlicher NACK der Steuer-Welt: der Frame trägt ok=False +
     den echo von cron_id/name — die App snackt GENAU diesen Fehler statt
     auf einen unbekannten Agenten zu warten (kein Stau, kein Fake)."""
     frame = {
@@ -1900,7 +1893,7 @@ async def _phone_cron_nack(state: "_RelayState", ack_type: str,
 async def _phone_cron_alt_fallback_log(state: "_RelayState",
                                        sender_device_id: str, frame_type: str,
                                        agent_id: str) -> None:
-    """LOUD-Log des Alt-App-Fallbacks (W26c): ohne agent_id routet der Relay
+    """LOUD-Log des Alt-App-Fallbacks: ohne agent_id routet der Relay
     weiter auf die FRISCHESTE Session — bewusst sichtbar, damit der Multi-
     Agent-Fehlversuch (die Fälle 'falscher Besitzer') NICHT still bleibt."""
     logger.warning(
@@ -1911,9 +1904,9 @@ async def _phone_cron_alt_fallback_log(state: "_RelayState",
 
 async def _handle_phone_cron_pause(state: "_RelayState", sender_device_id: str,
                                    data: dict) -> None:
-    """W26: cron.pause (Phone→Agent, Klar-Steuer-Frame ids-only) — Handler
+    """cron.pause (Phone→Agent, Klar-Steuer-Frame ids-only) — Handler
     je remove-Muster (Rate-Cap 2/s je „cronpause:<device>“, Router-Kette je
-    GENANNTEM Agenten — W26c fail-closed NACK statt max-ts, device_id- +
+    GENANNTEM Agenten — fail-closed NACK statt max-ts-Fallback, device_id- +
     agent_id-Stempel, Spool bei offline Agenten)."""
     cron_id = str(data.get("cron_id") or "").strip()
     if not cron_id or len(cron_id) > 128:
@@ -1948,9 +1941,9 @@ async def _handle_phone_cron_pause(state: "_RelayState", sender_device_id: str,
 
 async def _handle_phone_cron_resume(state: "_RelayState", sender_device_id: str,
                                     data: dict) -> None:
-    """W26: cron.resume (Phone→Agent, Klar-Steuer-Frame ids-only) — Parität
+    """cron.resume (Phone→Agent, Klar-Steuer-Frame ids-only) — Parität
     cron.pause (eigener Rate-Bucket „cronresume:<device>“, 2/s; Router je
-    GENANNTEM Agenten — W26c fail-closed NACK statt max-ts)."""
+    GENANNTEM Agenten — fail-closed NACK statt max-ts)."""
     cron_id = str(data.get("cron_id") or "").strip()
     if not cron_id or len(cron_id) > 128:
         logger.warning("cron.resume von Gerät %s ohne gültiges cron_id — verworfen",
@@ -1982,7 +1975,7 @@ async def _handle_phone_cron_resume(state: "_RelayState", sender_device_id: str,
                     agent_id, _mask_id(sender_device_id))
 
 
-# W26 cron.add: Job-Feld-Vertrag (Parität Adapter-Lane: name/schedule Pflicht,
+# cron.add Job-Feld-Vertrag (Adapter-Lane: name/schedule Pflicht,
 # prompt/deliver optional; NUR diese Keys — deny-unknown, alles andere =
 # Verworf). schedule = Cron-Expr ODER ISO-Once-String (der Agent/Gateway
 # interpretiert). Caps: das INKOMMENDE Job-JSON ≤ 8 KB (Brief — fail-closed am
@@ -2029,9 +2022,9 @@ def _phone_cron_add_job_ok(job) -> Optional[dict]:
 
 async def _handle_phone_cron_add(state: "_RelayState", sender_device_id: str,
                                  data: dict) -> None:
-    """W26: cron.add (Phone→Agent, Klar-Steuer-Frame) — Job-Anlage je
+    """cron.add (Phone→Agent, Klar-Steuer-Frame) — Job-Anlage je
     Adapter-/Gateway-API (IDs erzeugt AUSSCHLIESSLICH die Gateway-Welt, NIE
-    der Relay). Router je GENANNTEM Agenten (W26c: die Anlage trägt den
+    der Relay). Router je GENANNTEM Agenten (die Anlage trägt den
     gewählten Agent — fail-closed NACK statt max-ts-Fallback), Rate-Cap 1/s
     je remove-Muster, fail-closed je E2E-Session."""
     sender_key = _normalize_registry_device_id(sender_device_id)
@@ -2100,7 +2093,7 @@ async def _handle_phone_device_revoke(state: "_RelayState", sender_device_id: st
     Geräts weg, je-Agent-Adapter via device.revoked-Frame benachrichtigt
     (Session + Pin-Kappung dort), WS des Zielgeräts close (4404/Familie,
     reason 'device-revoked'), Outbox-Bucket entleert, Rest-Geräte bekommen
-    den neuen relay.state-Stand. H-1 (W30-W12): das Ziel landet ZUSÄTZLICH
+    den neuen relay.state-Stand. Das Ziel landet ZUSÄTZLICH
     als Tombstone in relay-revoked.json (selber devices_lock-Abschnitt) —
     revoked Geräte weist das Anmelde-Tor danach dauerhaft ab, auch bei
     geleerter Registry ([L2]-Code-Rotation = legaler Neu-Weg)."""
@@ -2155,7 +2148,7 @@ async def _handle_phone_device_revoke(state: "_RelayState", sender_device_id: st
         state.pairing_requests.pop(target, None)
         state.pairing_approvals.pop(target, None)
         state.device_outbox.pop(target, None)  # kein Spool-Bestand für tote Geräte
-        # H-1 (W30-W12): persistenter Revoke-Tombstone im SELBEN devices_lock-
+        # Persistenter Revoke-Tombstone im SELBEN devices_lock-
         # Abschnitt (Registry-Räumung + Tombstone = eine Verbands-Einheit) —
         # bei geleerter Registry darf der Code-Inhaber nach dem Revoke NIE
         # wieder als Admin zurückkommen (die Uhr hält den Code dauerhaft im
@@ -2247,13 +2240,13 @@ class _NoAsyncLock:
 def _device_gate_decide(state: "_RelayState", device_id_raw,
                         remote_ip: str,
                         pw_verified: bool = False) -> tuple[str, str]:
-    """B1-Anmelde-Entscheidung (W17.1-Sperre → Tor):
+    """B1-Anmelde-Entscheidung (Kopplungs-Sperre → Tor):
       - ("accepted", key)   : bekanntes Gerät (direkt, Reconnect ersetzt nur
                               SEINEN Slot) — Cap gilt NICHT (bekannt bleibt).
                               Braucht KEIN Passwort (Umfang-Fix: nur die
                               Neu-Kopplung verlangt eins).
-      - ("revoked", key)    : persistenter Revoke-Tombstone (relay-revoked.json,
-                              H-1 W30-W12) — Abweisung UNABHÄNGIG vom Registry-
+      - ("revoked", key)    : persistenter Revoke-Tombstone (relay-revoked.json)
+                              — Abweisung UNABHÄNGIG vom Registry-
                               Stand, VOR jedem Tor-Zweig (Erst-Annahme, Freigabe,
                               Kopplungs-Passwort); 403/WS 'device-revoked', KEINE
                               pairing.request. Revoke schreibt den Tombstone im
@@ -2277,8 +2270,8 @@ def _device_gate_decide(state: "_RelayState", device_id_raw,
     if _device_known(state, device_id):
         return "accepted", device_id
     if device_id in state.revoked_devices:
-        # H-1 (W30-W12): persistenter Revoke-Tombstone — revoked bleibt
-        # revoked, EGAL ob Registry leer/voll. Die W30-Uhr hält ihren Code
+        # Persistenter Revoke-Tombstone — revoked bleibt
+        # revoked, EGAL ob Registry leer/voll. Die Uhr hält ihren Code
         # dauerhaft im Vault (WearPairingVault PAIR_CODE_FILE, [L9]); bei
         # geleerter Registry würde der Erst-Annahme-Zweig darunter den
         # Code-Inhaber als ADMIN zurücknehmen. Der Check bewusst VOR dem
@@ -2290,8 +2283,8 @@ def _device_gate_decide(state: "_RelayState", device_id_raw,
         # Erst-Annahme (MIGRATION Kap. 5): leere Registry → die erste Annahme
         # ist Selbst-Adoption (Kein Zwangs-Kopplung; das Gerät wird als Admin
         # übernommen, LOUD-Enroll-Log bei der Registrierung). Ab 1 Eintrag
-        # gilt Registry-Mode mit Tor. (W30-H1: der Tombstone-Guard oben liegt
-        # bewusst VOR diesem Zweig — revoked Geräte umgehen die Erst-Annahme.)
+        # gilt Registry-Mode mit Tor. Der Tombstone-Guard oben liegt
+        # bewusst VOR diesem Zweig — revoked Geräte umgehen die Erst-Annahme.
         return "enroll", device_id
     cap = _DEVICE_CAPACITY(state)
     if len(state.device_registry) >= cap:
@@ -2300,14 +2293,14 @@ def _device_gate_decide(state: "_RelayState", device_id_raw,
     if _pairing_approval_valid(state, device_id):
         return "enroll", device_id
     if pw_verified:
-        # W17.2-Tor (Option b): DIESES Handshake hat oben das Kopplungs-
+        # Passwort-Tor: DIESES Handshake hat oben das Kopplungs-
         # Passwort verifiziert (unbekanntes Gerät = Neu-Kopplung) →
         # Direkt-Enroll.
         return "enroll", device_id
     return "rejected", device_id
 
 
-# ── W17-F2: Optionales Kopplungs-Passwort (nur Hash) ─────────────────────────
+# ── Optionales Kopplungs-Passwort (nur Hash) ────────────────────────────────
 
 _PAIRING_PW_MIN_LEN = 8
 _PAIRING_PW_MAX_LEN = 256
@@ -2493,7 +2486,7 @@ def _sha256_file(path: str) -> str:
 
 
 def _sha256_stream(fh) -> str:
-    """W33 (Schritt 4): SHA-256 über ein BEREITS geöffnetes Handle.
+    """SHA-256 über ein BEREITS geöffnetes Handle.
 
     apk_latest rechnet die Prüfsumme im Hilfsfaden — über dasselbe Handle,
     aus dem auch die Größe (fstat) und der Body kommen. So passen
@@ -2592,7 +2585,7 @@ _AGENT_TOKEN_CHARS = 43     # secrets.token_urlsafe(32) → 43 Zeichen (opak)
 
 def _store_agent_token_config(agent_id: str, token: str,
                               display_name: Optional[str] = None) -> bool:
-    """W26 (Einladungswelt): ANDROID_AGENT_TOKEN_<ID> (+ optional
+    """ANDROID_AGENT_TOKEN_<ID> (+ optional
     ANDROID_AGENT_DISPLAY_<ID>) ATOMAR in relay-config.json schreiben.
 
     Schreibpfad-Konvention je _store_device_registry (mkstemp-Schwester im
@@ -2684,7 +2677,7 @@ def _media_rate_per_second(config: Optional[dict] = None) -> int:
 
 
 def _call_rate_per_second(config: Optional[dict] = None) -> int:
-    """W21 (Anruf P1): eigenes Signaling-Ratenlimit je Agent (Buckets 'callsign:*').
+    """Eigenes Signaling-Ratenlimit je Agent (Buckets 'callsign:*').
 
     relay-config.json (CALL_RATE_PER_SECOND) überschreibt env
     ANDROID_RELAY_CALL_RATE; Default 2/s — ein Anruf ist ein seltener Event,
@@ -2732,7 +2725,7 @@ _FRAME_MAX_AGE_MS = _env_clamped_int(
 # sind physikalisch unerreichbar; alles darüber = Zähler-Gift → verwerfen.
 _REPLAY_N_MAX = 1 << 32
 
-# ── W21 (Anruf-Backend P1, Anruf-Konzept): Call-Signaling ─────────────
+# ── Call-Signaling (Anruf-Backend) ──────────────────────────────
 # Neuer, KLEINER Frame-Satz über die BESTEHENDEN E2E-Kanäle — kein WebRTC, kein
 # Audioweg am Relay (§3.1 bewusst: Nutzeraudio wird on-device transkribiert,
 # Agentenantworten sind TTS am Phone). Signaling-Inhalte (kind/reason/duration)
@@ -2749,7 +2742,7 @@ _PHONE_CALL_ENC_FRAMES = frozenset({
     "call_declined.enc",  # Nutzer hat abgelehnt
     "call_missed.enc",    # App meldet verpasst (Ring ohne Annahme)
     "call_ended.enc",     # Gespräch beendet (App oder Nutzer)
-    # W23-10 (ausgehender Anruf, 18.11.): STARTPUNKT der Outbound-Kette —
+    # STARTPUNKT der Outbound-Kette (ausgehender Anruf) —
     # SIR ruft den Agenten aus der App an (Anruf-Tap am Chat-Header/Kachel).
     # Phone→Agent wie die Quittungen: E2E je Geräte-Session, opaker
     # Pass-Through, Ziel-agent_id aus dem Session-Broker (nie Frame-Inhalt),
@@ -2774,7 +2767,7 @@ _CALL_SIGNAL_MAX_PER_SECOND = 6  # Phone→Relay Signaling je Gerät (Burst-Schi
 # - Chunk-Größe wählt das Phone (192 KiB raw → ~350 KiB Frame — J4: die
 #   2-MB-WS-Grenze wird per Chunking NIE berührt, kein Einzel-Frame-Media).
 _MEDIA_MAX_CHUNKS = 4096
-# W21 (G12, Anruf-Konzept): kind "screengrab" = Agent-Screenshot aus dem
+# kind "screengrab" = Agent-Screenshot aus dem
 # Bedienungshilfen-Pfad (RAM → E2E-Bild-Message, NIE Galerie/MediaStore). Der
 # Relay prüft nur die Metadaten-Form — der Bild-Inhalt bleibt im ct (opak).
 _MEDIA_KINDS = frozenset({"image", "video", "file", "voice", "screengrab"})
@@ -2827,7 +2820,7 @@ def _validate_media_meta(data: dict, require_header: bool = True) -> Optional[st
         return "seq ≥ total"
     if seq == 0:
         kind = data.get("kind")
-        # W21 (G12): "screengrab" ist ein eigener, erlaubter Meta-Kind-Wert.
+        # "screengrab" ist ein eigener, erlaubter Meta-Kind-Wert.
         if not isinstance(kind, str) or kind not in _MEDIA_KINDS:
             return "kind missing/invalid (image/video/file/voice/screengrab)"
         name = data.get("name")
@@ -2850,46 +2843,44 @@ _CHAT_QUEUE_MAX_BYTES = _env_clamped_int(
     "ANDROID_RELAY_CHAT_SPOOL_MAX_BYTES", 8 * 1024 * 1024, 64 * 1024,
     8 * 1024 * 1024)  # Bytes-Budget je Broker-Queue (O4 Spool-Quota: Env nur verschärfen)
 _CHAT_ACTIVITY_MAX = 256           # SEC-W1 D2: Dedup-Map-Cap (war unbounded)
-# W19 (SIRS-Neued): agent.status-Dedup-Map (letzter working-Wert je agent_id)
+# agent.status-Dedup-Map (letzter working-Wert je agent_id)
 # — FIFO-Cap Parität chat_activity.
-# J4-Fund 3: der Band-Wert ist das (working, label)-Paar je agent_id — ein
+# Der Band-Wert ist das (working, label)-Paar je agent_id — ein
 # Label-Wechsel bei gleichem working ist ein Transition („Sucht im Web" muss
 # die App erreichen); Slot-Frames (sub/end) schreiben das Band NICHT.
 _AGENT_STATUS_MAX = 256
 
-# W31-R3 Spool-Idempotenz (client_msg_id, Genau-Einmal je gespoolter
+# Spool-Idempotenz (client_msg_id, Genau-Einmal je gespoolter
 # Uhr-Nachricht über Reconnect-Retries): Merkliste je GERÄT —
 # Vertrags-Länge ≤ 64 Zeichen; TTL je Eintrag (24 h = Session-Welt-Parität)
 # + FIFO-Cap je Gerät (RAM-Schutz wie die Dedup-Maps oben).
 _CHAT_CLIENT_ID_MAX_CHARS = 64
 _CHAT_CLIENT_ID_CAP = 64
 _CHAT_CLIENT_ID_TTL_SECONDS = 24 * 3600
-# W28-LaneE: Deckel der offenen Sub-Slots JE AGENT (FIFO) — Parität zum
+# Deckel der offenen Sub-Slots JE AGENT (FIFO) — Parität zum
 # Adapter (_STATUS_SUB_SLOTS_CAP) UND zur App (AgentStatusRules.
 # MAX_SUBS_PER_AGENT): kein Verband ist ein Archiv, in allen drei Welten
 # fliegt der älteste Slot zuerst.
 _AGENT_SUB_SLOTS_PER_AGENT_CAP = 16
-# W29 P-2b: je Replay-Send ein Timeout — der broker_lock-Haltezeit-Horizont
-# je steckendem Consumer wird BEGRENZT (vorher: unbegrenztes send_json-Await
-# unter dem Broker-Verband = Head-of-Line-Blockade des GANZEN Relays: Session-
+# Je Replay-Send ein Timeout — der broker_lock-Haltezeit-Horizont
+# je steckendem Consumer wird BEGRENZT (ein unbegrenztes send_json-Await
+# unter dem Broker-Verband wäre Head-of-Line-Blockade des GANZEN Relays: Session-
 # Broker, Live-Delivery und Spool-Flush hängen an DEMSELBEN Lock). 2 s ≈ die
 # 10-fache RTT-Zeit eines normalen Consumers; ein Consumer, der 2 s lang nicht
 # druckt, ist als Socket tot (fail-secure: force_close + Reconnect-Welt).
 _AGENT_REPLAY_SEND_TIMEOUT_S = 2.0
-# W29-G9 (SUB-G, Jäger F4): derselbe Timeout-Horizont für die LIVE-
-# Zustellung (_deliver_locked) — vor hier hielt EIN steckender Consumer
+# Derselbe Timeout-Horizont für die LIVE-
+# Zustellung (_deliver_locked) — sonst hielt EIN steckender Consumer
 # den GESAMTEN Broker endlos (HoL: Session-Broker, Live-Delivery und
-# Spool-Flush hängen am selben broker_lock; der Replay-Fix d138a76 band
-# nur EINEN der drei Wege). HOT PATH (läuft je Frame): großzügig 5 s —
+# Spool-Flush hängen am selben broker_lock). HOT PATH (läuft je Frame): großzügig 5 s —
 # Mobil-Netz-Reserve, weit jenseits jeder echten Zustellung; ein Consumer,
 # der 5 s lang nicht druckt, ist als Socket tot (fail-secure: force_close,
 # der Outbox-Eintrag bleibt = Spool-Verlust ausgeschlossen).
-# W29-B1: der Spool-Flush (_flush_phone_outbox, Agent→App) trägt denselben
-# Horizont — alle DREI Send-Awaits am broker_lock (Session-Broker d138a76,
-# Live-Delivery G9, Spool-Flush) sind jetzt wait_for-gebunden.
+# Der Spool-Flush (_flush_phone_outbox, Agent→App) trägt denselben
+# Horizont — alle DREI Send-Awaits am broker_lock sind jetzt wait_for-gebunden.
 _PHONE_DELIVER_SEND_TIMEOUT_S = 5.0
-# W33-S1: die Agent-Seite des Broker (App→Agent) trug die vierte und fünfte
-# UNGEBUNDENE Send-Await-Lücke am selben broker_lock (_deliver_to_agent
+# Die Agent-Seite des Broker (App→Agent) trägt dieselbe Send-Await-Bindung
+# am selben broker_lock (_deliver_to_agent
 # Live + _flush_agent_queue Spool-Flush). Selber Horizont und Selber
 # fail-secure-Verband wie der Phone-Pfad: ein Agent, der 5 s lang nicht
 # druckt, ist als Socket tot (force_close + Reconnect-Welt; der Agent-Spool
@@ -2907,44 +2898,40 @@ _CHAT_STATUS_MAX = 256
 # (~10 MB Worst Case, Jahre Betrieb) — weit jenseits jeder realen Nutzung.
 _CHAT_OWNER_MAX = 50_000
 _AGENT_LIGHT_FRAME_MAX_PER_SECOND = 10  # SEC-W1 W1C-9: keepalive/ping/presence
-# W16-J4F1: Meta/Models-Handler haben einen EIGENEN Light-Bucket —
+# Meta/Models-Handler haben einen EIGENEN Light-Bucket —
 # sonst verdrängt ein session_meta/models-Push die Rate-Plätze von
 # chat.reply (gleiches chat_event-Bucket = stiller Nachrichtenverlust).
 _AGENT_META_LIGHT_MAX_PER_SECOND = 6  # ~2 Frames je Meta-Event, Puffer
-# J4-Fund 2: cron.status/.enc bekommen einen EIGENEN Light-Bucket (Parität
-# W16-J4F1 für agentmeta — NIE einen geteilten Bucket mit chat.reply: ein
+# cron.status/.enc bekommen einen EIGENEN Light-Bucket (Parität
+# zum agentmeta-Bucket — NIE einen geteilten Bucket mit chat.reply: ein
 # Cron-Refresh verdrängt sonst live Chat-Nachrichten; zwei Buckets = zwei
 # Budgets je Richtung). ~1 Frame je Connect/Handshake + Refresh je Änderung.
 _CRON_STATUS_MAX_PER_SECOND = 6
-_CHAT_RATE_MAX_KEYS = 1024          # SEC-W1 W1C-7: Sweep-Schwelle der Rate-Map
+_CHAT_RATE_MAX_KEYS = 1024          # Sweep-Schwelle der Rate-Map
 # SEC-W2 W2-2: Broker-Routen ohne eigenes Rate-Limit — /crypto_hello füllte
 # state.crypto_sessions ungedrosselt (PoC: 30 Hellos in <0.5 s = 30 Sessions,
 # alle 200; Prune erst nach 24 h) und /key_publish legte JE Request eine Datei
 # an (mkstemp+replace-I/O-Sturm). Beide brauchen nur ~1 Aufruf je Pairing/
 # Session — 10/s ist weit über jedem legitimen Bedarf.
 _BROKER_ROUTE_MAX_PER_SECOND = 10
-# W29 P-0a: Klartext-Streak-Schwelle — N verworfene Klartext-Frames bei
+# Klartext-Streak-Schwelle — N verworfene Klartext-Frames bei
 # aktiver E2E-Session (je Agent, über ALLE Downgrade-Guards summiert)
-# invalidieren die Sessions des Agenten + Reset-Push. 10 ≙ dem beobachteten
-# Prod-Muster (29.11.: 113 Drops im Minutentakt) und liegt weit über jedem
+# invalidieren die Sessions des Agenten + Reset-Push. 10 liegt weit über jedem
 # legitimen Übergang (ein gesunder Adapter sendet enc, Klartext-Drops sind
 # das Ausnahme-Signal). Env nur verschärfen: lo=3 (ein Einzelverwurf
 # resetti niemals), hi=1000.
 _PLAINTEXT_DOWNGRADE_STREAK = _env_clamped_int(
     "ANDROID_RELAY_PLAINTEXT_STREAK", 10, 3, 1000)
-# W29 P-0a: Cooldown der Streak-Invalidierung je Agent (s) — Rate-Limit
+# Cooldown der Streak-Invalidierung je Agent (s) — Rate-Limit
 # des Reset-Pushs (Reset-DoS-Gegenmittel, s. State-Kommentar). Drops in
 # der Cooldown-Phase zählen NICHT (kein Nachladen des Streaks).
 _PLAINTEXT_INVALIDATE_COOLDOWN_S = _env_clamped_int(
     "ANDROID_RELAY_INVALIDATE_COOLDOWN_S", 60, 5, 3600)
-# W29-G6 (SUB-G, Jäger F3): Drop-Fenster je Agent (s) — der Streak altert.
-# Vorher zählten Alt-Drops EWIG: 9 Übergangs-Drops eines Alt-Adapters blieben
-# stehen, und MONATE später riss der nächste EINZELNE (auch legitime)
-# Randfall-Drop die Voll-Invalidierung. Streak = BURST-Signal (Session-Verlust
-# äußert sich in dichten Drops, Prod-Muster 29.11.: 113 im Minutentakt) —
-# liegt der letzte Drop länger als das Fenster zurück, startet der Zähler
-# bei 1 neu. 5 min ≙ das 5-fache des Cooldowns: dicht genug für echte
-# Verlust-Muster, großzügig gegen verstreute Einzelereignisse.
+# Drop-Fenster je Agent (s) — der Streak altert. Streak = BURST-Signal
+# (Session-Verlust äußert sich in dichten Drops): liegt der letzte Drop
+# länger als das Fenster zurück, startet der Zähler bei 1 neu. 5 min ≙
+# das 5-fache des Cooldowns: dicht genug für echte Verlust-Muster,
+# großzügig gegen verstreute Einzelereignisse.
 _PLAINTEXT_DROP_WINDOW_S = 300.0
 
 
@@ -3043,7 +3030,7 @@ class _ByteBoundedDeque(deque):
         return sum(_entry_bytes(self[n - overflow + i]) for i in range(overflow))
 
     def _append_raw(self, item, at_left: bool) -> None:
-        # W33: deque verdrängt bei vollem maxlen INTERN (nie über unser
+        # deque verdrängt bei vollem maxlen INTERN (nie über unser
         # überschriebenes popleft()) — append verdrängt LINKS (den ältesten
         # Eintrag), appendleft RECHTS (den neuesten). Ohne Abzug hier driftet
         # self._bytes mit jedem intern verdrängten Eintrag nach oben. Der
@@ -3145,12 +3132,12 @@ def _device_keys_path() -> str:
         os.path.join(_default_state_dir(), "relay-keys.json"))
 
 
-# ── PH-4-T2: Relay-Backend-Identität (Ed25519) ──────────────────────────────
+# ── Relay-Backend-Identität (Ed25519) ─────────────────────────────────────
 # EINE Identität je Relay-INSTANZ, einmalig generiert + persistent über
 # Neustarts (Pfad-Verband am TLS-/Config-Stamm: <tls-dir>/../identity, Live
 # = /etc/flipsibridge/identity; Env-Override für Tests/Daemon). Relay-ID =
 # SHA-256(Ed25519-Pub) als Hex — WIRD GELoggt, der private Schlüssel geht
-# NIE in irgendein Log (Audits wie PH-3).
+# NIE in irgendein Log.
 #
 # KDoc-Begründung „leistungsschonende Signatur v1": TLS (+ optionales mTLS-
 # Gate) trägt die Transport-Integrität JEDES Frames; die Ed25519-Schicht ist
@@ -3161,7 +3148,7 @@ def _device_keys_path() -> str:
 # agent.ident-Nachricht — KEIN jeder Chat-Frame (chat.*-Inhalte sind doppelt
 # ratchet-enc mit AAD; das Relay ist bewusst opak und trägt dort außer
 # Transport-Integrität (TLS) keine zusätzliche Signatur). Verification am
-# Phone (hello_ack/session_reset) bleibt App-Kandidat W23 — das sig-Feld
+# Die Phone-Verifikation (hello_ack/session_reset) bleibt app-seitig offen — das sig-Feld
 # ist dort harmlos (unbekannte Felder ignoriert der Parser).
 _RELAY_IDENTITY_ENV = "ANDROID_RELAY_IDENTITY_DIR"
 _RELAY_IDENTITY_FILE = "relay-identity.json"
@@ -3595,7 +3582,7 @@ async def _agent_has_e2e_session(state: _RelayState, agent_id: str) -> bool:
 
 async def _plaintext_drop_guarded(state: _RelayState, agent_id: str,
                                   frame_type: str) -> bool:
-    """W29 P-0a: Downgrade-Guard + Streak-Zähler in EINEM Aufruf.
+    """Downgrade-Guard + Streak-Zähler in EINEM Aufruf.
 
     Rückgabe True = Klartext-Frame verwerfen (E2E-Session aktiv) — die
     Aufrufer warnen + return wie bisher. JE Drop zählt außerdem in den
@@ -3613,13 +3600,13 @@ async def _plaintext_drop_guarded(state: _RelayState, agent_id: str,
 
 async def _note_plaintext_downgrade_drop(state: _RelayState, agent_id: str,
                                          frame_type: str) -> None:
-    """W29 P-0a: Streak-Zähler je Agent — N Klartext-Drops bei aktiver
+    """Streak-Zähler je Agent — N Klartext-Drops bei aktiver
     E2E-Session = agent-seitiger Session-Verlust (Adapter-Neustart ohne
     agent.sessions-Frame, Alt-Adapter). Threshold + Cooldown = Rate-Limit
     (kein Invalidierungs-Amok); Drops in der Cooldown-Phase zählen NICHT.
     Die Session-Invalidierung selbst macht _invalidate_agent_sessions.
 
-    W29-G6: der Streak ALTERT über _PLAINTEXT_DROP_WINDOW_S — ein Drop,
+    Der Streak ALTERT über _PLAINTEXT_DROP_WINDOW_S — ein Drop,
     dessen Vorgänger länger als das Fenster zurückliegt, startet den
     Zähler neu bei 1 (Burst-Semantik: ein Session-Verlust äußert sich in
     DICHten Drops, nie in verstreuten Einzeltreffern über Stunden). Der
@@ -3651,7 +3638,7 @@ async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
                                      keep: frozenset = frozenset(),
                                      origin: str = "",
                                      only_acked: bool = False) -> list:
-    """W29 P-0a: agent-seitig tote E2E-Sessions des Agenten invalidieren
+    """Agent-seitig tote E2E-Sessions des Agenten invalidieren
     (Relay-Broker + Replay-Tracking räumen = Phone-Session-State) UND
     aktiven Reset-Push an die Phones: crypto.session_reset mit reason
     'agent-session-lost' (App: BENIGNER Reset — kein MitM-Banner, sofort
@@ -3663,7 +3650,7 @@ async def _invalidate_agent_sessions(state: _RelayState, agent_id: str,
     (_handle_agent_session_reset): Cleartext ist bis zur nächsten hello
     erlaubt (SIRS-01), der Downgrade-Guard öffnet mit der Invalidierung.
 
-    W29-G4 (SUB-G, Jäger F2): Hello-in-Flight-Grace — der agent.sessions-
+    Hello-in-Flight-Grace — der agent.sessions-
     Diff ruft mit only_acked=True: NUR bestätigte Sessions (hello_ack vom
     Agenten gesehen = der Adapter hat sie verarbeitet) gelten als
     „der Adapter konnte sie kennen“; UNBESTÄTIGTE Einträge (hello in
@@ -3786,7 +3773,7 @@ def set_pairing_code(code: str) -> None:
         logger.info("Pairing code updated")
     if state is None or not changed:
         return
-    # W16.3 (P41): Code-Wechsel öffnet das Enrollment-Fenster neu
+    # Code-Wechsel öffnet das Enrollment-Fenster neu
     # (CODE-EINMALIGKEIT: je Epoch ein Neugerät; Reset hier).
     try:
         try:
@@ -3963,8 +3950,7 @@ _RELAY_NATIVE_ROUTES = frozenset(
     {"/chat", "/chat_event", "/key_publish", "/key_get", "/crypto_hello", "/media"})
 
 
-# ── W16.3 Stufe 2, Layer 2 (16.11.26): CN-vs-Registry-Gate (W17-RÜCKHOLUNG auf
-# Besitzer-Weisung 17.11.: Zertifikat bleibt zusätzlich drin, PW = dritter Faktor) ──
+# ── CN-vs-Registry-Gate (Zertifikat bleibt zusätzlich drin, PW = dritter Faktor) ──
 _MTLS_GATE_PATHS = frozenset(
     {"/ws", "/chat", "/chat_event", "/media", "/key_publish", "/key_get", "/crypto_hello"})
 
@@ -3978,7 +3964,7 @@ def _mtls_gate(request: "web.Request") -> Optional["web.Response"]:
         return None
     if request.path not in _MTLS_GATE_PATHS:
         return None
-    # Security-Fix-Welle 17.11.: X-SSL-Verify/X-SSL-Device-DN sind PROXY-Header
+    # X-SSL-Verify/X-SSL-Device-DN sind PROXY-Header
     # (nginx setzt beide server-seitig nach der Client-Zert-Prüfung) — ohne
     # Peer-Check wäre das Gate von JEDEM Direkt-Client per Header-Fälschung
     # überwindbar (verify=SUCCESS + bekannter CN aus der Registry). Peer-Check
@@ -4114,8 +4100,8 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
             "fingerprint": crypto_registry.get(_aid, {}).get("fingerprint", ""),
         }
 
-    # ── W17-F2: Optionales Kopplungs-Passwort laden (0600-File, nur HASH) ────
-    # Set/Clear laufen über die NUN registrierten /password_set//password_clear-
+    # ── Optionales Kopplungs-Passwort laden (0600-File, nur HASH) ──────────
+    # Set/Clear laufen über die registrierten /password_set//password_clear-
     # Routen (Bearer-Auth wie üblich); hier NUR der Start-Laden. Kein Klartext
     # im File, das Log nennt nur den Aktiv-Zustand — nie Hash, Salt oder Path.
     state.pairing_pw = _load_pairing_password_record()
@@ -4127,10 +4113,10 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
     # v1-Bestand (mtls-'enrolled'-Einträge + der relay-keys-Eintrag) ADOPTIERT
     # (nur LESEND gegenüber den Quellen; .v1.bak-Backup nebenan, LOUD-Log).
     state.device_registry = _migrate_device_registry()
-    # H-1 (W30-W12): Revoke-Tombstones laden (relay-revoked.json, siehe
+    # Revoke-Tombstones laden (relay-revoked.json, siehe
     # _load_revoked_devices) — vor dem ersten Handshake, Parität zur Registry.
     state.revoked_devices = _load_revoked_devices()
-    # ── W26 (Self-Enrollment): offene Agent-Einladungen laden (Runtime-State —
+    # ── Offene Agent-Einladungen laden (Runtime-State —
     # der Einladungs-Flow muss OHNE Relay-Restart funktionieren; Restarts er-
     # halten die Kette via relay-invites.json). Abgelaufene/verbrauchte fallen
     # je _load_agent_invites WEG.
@@ -4142,19 +4128,19 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
     logger.info("B1: Geräte-Cap = %d (relay-config max_devices / env / Default 4)",
                 state.device_cap)
 
-    # ── W23-Fix2 (Jäger): PERIODISCHER Registry-Sweep je 1 h ─────────────────
-    # Der 14-Tage-Sweep lief vor dem Fix NUR beim Server-Start (Single-Caller
-    # _migrate_device_registry) — der Langlauf-Daemon behielt Alt-Geräte für
-    # immer und Stale-Einträge konnten das device-cap erschöpfen (403 trotz
-    # freiem Live-Slot). Jetzt: eigener Daemon-Thread je Stunde (Parität
+    # ── PERIODISCHER Registry-Sweep je 1 h ────────────────────────────────
+    # Der 14-Tage-Sweep darf NICHT nur beim Server-Start laufen — sonst
+    # behielte der Langlauf-Daemon Alt-Geräte für immer und Stale-Einträge
+    # könnten das device-cap erschöpfen (403 trotz freiem Live-Slot).
+    # Deshalb: eigener Daemon-Thread je Stunde (Parität
     # _mtls_reset_epoch-Aufruf), Persist je Sweep (fail-soft).
     def _periodic_registry_sweep() -> None:
         time.sleep(600)
         while True:
             try:
-                # W33 (Schritt 4): Der Sweep-Kern läuft jetzt UNTER der
-                # Geräte-Sperre — bis dato griff dieser Daemon-Faden direkt auf
-                # das Live-Dict zu, während andere Stellen (device_revoke,
+                # Der Sweep-Kern läuft UNTER der
+                # Geräte-Sperre: ohne Sperre griffe dieser Daemon-Faden direkt
+                # auf das Live-Dict zu, während andere Stellen (device_revoke,
                 # Anbindung) dasselbe Verzeichnis im devices_lock-kritischen
                 # Abschnitt ändern → Rennlauf. devices_lock ist
                 # asyncio.Lock: der kritische Abschnitt läuft daher per
@@ -4192,7 +4178,7 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
 
     threading.Thread(target=_periodic_registry_sweep, daemon=True).start()
 
-    # W17-F2 (Besitzer-Direktive): Optionales Extra-Passwort für die KOPLUNG —
+    # Optionales Extra-Passwort für die KOPLUNG —
     # Set/Entfernen über die bestehende authentifizierte Verbindung (Bearer
     # = Kopplungscode, IP-Rate-Chain wie alle auth-Routen), Status ohne
     # Klartext-Rückgabe. Bewusst RELAY-NATIV und NICHT in _ROUTES: die
@@ -4212,7 +4198,7 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
     app.router.add_get("/password_status", password_status_handler)
 
     # Authenticated APK distribution for /apk/latest (FlipsiBridge self-update
-    # downloads; W16/Punkt-26: the /apk_install device route is gone — the app's
+    # downloads; the /apk_install device route is gone — the app's
     # installer capability was removed, updates run via Play/GitHub).
     # Serves the newest APK in the relay's apk_dir; refuses without valid token.
     apk_dir = os.environ.get("ANDROID_RELAY_APK_DIR") or _default_state_dir()
@@ -4255,7 +4241,7 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
         if not candidates:
             logger.warning("APK latest: no APK available in %s", apk_dir)
             return web.json_response({"error": "No APK available"}, status=404)
-        # W16 (Fixliste-Punkt 26): HEAD = reiner Update-Check der App (ohne
+        # HEAD = reiner Update-Check der App (ohne
         # APK-Body, ohne SHA-Hash). aiohttp serviert HEAD auf add_get; der
         # GET-Pfad (altes Self-Update / manuelle Downloads) bleibt unberührt.
         # X-APK-Version kommt aus dem neuesten APK-Dateinamen — ohne lesbarer
@@ -4267,14 +4253,14 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
                 head_headers["X-APK-Version"] = version_match.group(0)
             return web.Response(status=200, headers=head_headers)
         path = os.path.join(apk_dir, candidates[0])
-        # v0.10.8: SHA-256 des APK als Header mitschicken — die App verifiziert
+        # SHA-256 des APK als Header mitschicken — die App verifiziert
         # gegen DIESEN Server-Kontrollierten Wert (nie caller-supplied).
-        # v0.11.0: Chunk-Lauf statt Ganzlesen in RAM.
-        # W33 (Schritt 4): Prüfsumme im HILFSFADEN (run_in_executor) statt
-        # synchron auf der Ereignisschleife — ein großes APK hat bis dato alle
-        # WebSocket-Agenten + Phone blockiert. Größe (fstat) und Inhalt aus
-        # DEMSELBEN geöffneten Dateihandle wie die Prüfsumme — vorher kamen
-        # Größe (getsize) und Body aus getrennten Lesungen.
+        # Chunk-Lauf statt Ganzlesen in RAM.
+        # Prüfsumme im HILFSFADEN (run_in_executor) statt
+        # synchron auf der Ereignisschleife — ein großes APK würde sonst alle
+        # WebSocket-Agenten + Phone blockieren. Größe (fstat) und Inhalt aus
+        # DEMSELBEN geöffneten Dateihandle wie die Prüfsumme (statt getrennter
+        # Lesungen).
         loop = asyncio.get_running_loop()
         with open(path, "rb") as fh:
             content_length = os.fstat(fh.fileno()).st_size
@@ -4314,11 +4300,11 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
         if method in ("POST", "BOTH"):
             app.router.add_post(path, handler)
 
-    # W16.3 (P41): Enrollment-Routen /mtls/enroll[/challenge] — fail-soft:
+    # Enrollment-Routen /mtls/enroll[/challenge] — fail-soft:
     # Init-Fehler (keine OpenSSL-CA-Materialien) = Routen OFF + Log, der Rest
-    # des Relays läuft unverändert (P22-Stufe 1: Ausstellen + Registry +
-    # Code-Einmaligkeit; Enforcement am Socket = Stufe 2 nginx-Verband).
-    # W17-RÜCKHOLUNG (17.11., Besitzer: „Zertifikat bleibt zusätzlich drin“).
+    # des Relays läuft unverändert (Ausstellen + Registry +
+    # Code-Einmaligkeit; Enforcement am Socket = nginx-Verband).
+    # Das Zertifikat bleibt zusätzlich drin (PW = dritter Faktor).
     try:
         try:  # Daemon lädt android_relay als tools.android_relay → Package-Weg
             from tools.mtls_enroll import add_routes as _mtls_add_routes
@@ -4462,7 +4448,7 @@ def _mask_token(token: str) -> str:
 # Request-body fields that may carry PII or secrets (phone numbers, SMS text,
 # typed text incl. passwords/OTPs, clipboard content, intent extras).
 # AGENTS.md: strip phone numbers, recipients, location from tool logs.
-# Security-Fix-Welle 17.11. + PH-4-Log-Redaktion (P23.3): password/token/
+# password/token/
 # authorization/code ergänzt, dazu secret/apikey/bearer/credentials/otp/pin/
 # psk/prekey/session_key — Tokens/Codes/Keymaterial landen NIE im Log. Das
 # Matching ist case-insensitive und REKURSIV (siehe _redact_sensitive).
@@ -4577,7 +4563,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
         logger.warning(
             "Phone WS rejected — bad token (got %s) from %s", _mask_token(token), remote_ip
         )
-        # W30-W12: der 403 trägt die X-Bridge-Error-Kurzel 'bad-token' (= die
+        # Der 403 trägt die X-Bridge-Error-Kurzel 'bad-token' (= die
         # Kurzel-Familie der Tor-Töne, Parität password-required/code-in-use/
         # device-cap) — die Uhr kann den Fall 'tot Code' (Code-Rotation, [L2])
         # vom 'Netz weg' (WS-Close/Unreachable-Familie) unterscheiden; der
@@ -4648,7 +4634,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
     # (device_id in der Registry) koppeln DIREKT — ein Reconnect ersetzt
     # ausschließlich SEINEN eigenen Slot. Unbekannte Geräte passieren das
     # ANMELDE-TOR: gültige Freigabe (pairing.approve, TTL 10 min, einmalig)
-    # ODER verifiziertes Kopplungs-Passwort (W17.2, Option b) → Enroll;
+    # ODER verifiziertes Kopplungs-Passwort → Enroll;
     # sonst 403/4403 "code-in-use" (bestehender Fehlton) + IP-Rate-Chain zählt
     # weiter + EINE pairing.request-Anfrage an die Admin-Slots (dedupe im
     # TTL-Fenster). Cap-voll bei NEUER Anmeldung → 403/4403 "device-cap".
@@ -4667,7 +4653,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
         decision, gate_device_id = _device_gate_decide(
             state, device_id, remote_ip, pw_verified)
         if decision == "rejected":
-            # Kein Tor-Bestehen: Anfrage anlegen (dedupe). W29 P-2a — die
+            # Kein Tor-Bestehen: Anfrage anlegen (dedupe). Die
             # ROLLEN sind zweigeteilt (Kommentar/Code-Mismatch berechtigt):
             # der Frame-EMIT läuft NICHT unter dem Lock (await-Punkt unten)
             # und NUR bei frisch angelegter Anfrage (kein Admin-Spam im TTL-
@@ -4685,7 +4671,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
                 "Phone WS rejected — device cap reached (%s, ip=%s, phase=pre-check)",
                 _mask_id(gate_device_id), remote_ip)
         elif decision == "revoked":
-            # H-1 (W30-W12): Tombstone-Treffer — LOUD-Log bleibt; KEINE
+            # Tombstone-Treffer — LOUD-Log bleibt; KEINE
             # pairing.request (kein Admin-Spam für ein totes Gerät) und keine
             # Tor-Aufnahme. Rate-Chain zählt wie beim code-in-use-Rejekt
             # (unten, außerhalb des Locks).
@@ -4698,7 +4684,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
             # unten (Consumption der Freigabe + Registry-Write + Slot-Einheit).
             enroll_requested = True
     if decision == "revoked":
-        # H-1 (W30-W12): kein code-in-use-Ton — der Code ist GÜLTIG, die
+        # Kein code-in-use-Ton — der Code ist GÜLTIG, die
         # Identität ist tot. Eigene device-revoked-Kurzel (B4-4404-Familie-
         # Verband im 403-Pfad, Parität zum WS-Kick) via X-Bridge-Error, damit
         # die Uhr den Fall vom 'Netz weg' unterscheiden kann. Kein Freigabe-/
@@ -4779,7 +4765,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
             await ws.close(code=close_code, message=close_reason)
             return ws
         if decision == "revoked":
-            # H-1 (W30-W12): Revoke zwischen Pre-Check und Race-Sektion (Live-
+            # Revoke zwischen Pre-Check und Race-Sektion (Live-
             # Revok während des Handshakes; Pre-Check hat noch angenommen) —
             # B4-4404-Familienton statt der Tor-Töne.
             logger.warning(
@@ -4824,10 +4810,10 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
             # Reconnect DESSELBEN Geräts: das bisherige Replace-Verhalten
             # bleibt — genau er erlaubt den zuverlässigen Doze/WLAN-Reconnect
             # ohne Neukopplung. Andere Geräte-Slots bleiben UNBERÜHRT
-            # (Registry-Gesetz statt Fremd-Kick; W17-Vertrag 1:1 je Slot).
+            # (Registry-Gesetz statt Fremd-Kick; 1:1 je Slot).
             logger.info("Replacing previous connection of device %s",
                         _mask_id(device_key))
-            # W33-N5: nur DIESES Gerät — andere Slots' offene Vorgänge bleiben.
+            # Nur DIESES Gerät — andere Slots' offene Vorgänge bleiben.
             await _fail_inflight(state, reason="device connection replaced",
                                  device_id=device_key)
             try:
@@ -4857,7 +4843,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
     # bekommt die Agenten-Liste damit immer als allerersten Frame.
     await _send_phone_state(state, ws, device_key)
 
-    # W28-LaneE: Slot-Replay — letzter bekannter Agent-Stand + offene
+    # Slot-Replay — letzter bekannter Agent-Stand + offene
     # Sub-Slots NACH dem Hallo-Frame, VOR dem Spool (Live-Dashboard-Verband
     # für Zweitgeräte; laufende Geräte versorgt der Live-Weg weiter).
     await _replay_agent_status_to_device(state, ws, device_key)
@@ -4887,11 +4873,11 @@ async def _send_phone_state(
 
     agents = [{agent_id, display_name, online}] aus der Registry — fehlen die
     Felder (leere Server-Config), bleibt die Liste leer: die App-UI zeigt dann
-    den ehrlichen Leerzustand (kein Demo-Fallback mehr, HIG-W19), kein Crash.
+    den ehrlichen Leerzustand (kein Demo-Fallback mehr), kein Crash.
     Sendefehler = Log, die Verbindung
     bleibt bestehen (der Spool liefert den Rest).
 
-    PH-3 F7 (Jäger): session_active je Agent = Wahrheit des Session-Brokers
+    session_active je Agent = Wahrheit des Session-Brokers
     (bestätigte, nicht abgelaufene E2E-Session vorhanden?). Die App gleicht
     beim Re-Connect ihre lokalen Sessions gegen dieses Feld ab — ein vom
     Agenten gesendetes crypto.session_reset, das die Phone-WS nicht erreicht
@@ -4974,7 +4960,7 @@ async def _send_phone_state(
                 "request_id": _device_revoke_id(state, device_id),
             })
     try:
-        # W26d (R5, UX-Report): die ENV-Frist der Auto-Räumung am Frame-Kopf
+        # Die ENV-Frist der Auto-Räumung am Frame-Kopf
         # (additiver Vertrag — je Hallo/Presence-Frame denselben Stand; alter
         # App ohne das Feld = null/Bestands-Wort, die KDoc-Welt des Gates
         # DeviceRules.idleRemovalHintApplies macht je Stand ehrlich: 0 =
@@ -5018,8 +5004,8 @@ async def _broadcast_agent_presence(state: _RelayState) -> None:
 
 
 def _device_junk_key(device_id: Optional[str] = None) -> str:
-    """W30 M2-L [L5] (J4F1-Parität, Design-SSOT §4): EIGENER Junk-/Steuer-
-    Leicht-Bucket je GERÄTE-Bein in _on_phone_message — vorher trug JEDES
+    """EIGENER Junk-/Steuer-Leicht-Bucket je GERÄTE-Bein in _on_phone_message
+    — ohne ihn trüge JEDES
     Geräte-WS (Handy, Tablet, ENROLLEDE Uhr) dasselbe geteilte „phone:junk“-
     Budget (Beweis-Verband J4F1 android_relay.py:2686: ein geteiltes Bucket
     verdrängt die Plätze des anderen — ein Uhr-Frame-Sturm hätte das Junk-
@@ -5076,7 +5062,7 @@ async def _on_phone_message(state: _RelayState, raw: str,
             "_handle_pairing_admin_frame")
         return
 
-    # ── W23-9: Geräte-Alias (Gerät benennen, 18.11.) ─────────────────────
+    # ── Geräte-Alias (Gerät benennen) ──────────────────────────
     if msg_type == "pairing.device_alias" and device_id:
         await _guard_phone_frame(
             _handle_phone_device_alias, state, device_id, data,
@@ -5095,14 +5081,14 @@ async def _on_phone_message(state: _RelayState, raw: str,
             "_handle_phone_backfill_request")
         return
 
-    # ── W23-11: cron.remove (Phone→Agent, Klar-Steuer-Frame ids-only) ────────
+    # ── cron.remove (Phone→Agent, Klar-Steuer-Frame ids-only) ─────────────
     if msg_type == "cron.remove" and device_id:
         await _guard_phone_frame(
             _handle_phone_cron_remove, state, device_id, data,
             "_handle_phone_cron_remove")
         return
 
-    # ── W26: Cron-Steuer komplett (pause/resume/add je remove-Muster) ────────
+    # ── Cron-Steuer komplett (pause/resume/add je remove-Muster) ──────────
     if msg_type in ("cron.pause", "cron.resume", "cron.add") and device_id:
         if msg_type == "cron.pause":
             await _guard_phone_frame(
@@ -5118,7 +5104,7 @@ async def _on_phone_message(state: _RelayState, raw: str,
                 "_handle_phone_cron_add")
         return
 
-    # ── W26 (Self-Enrollment): agent.invite.* (NUR ADMIN-Geräte) ─────────────
+    # ── Self-Enrollment: agent.invite.* (NUR ADMIN-Geräte) ─────────────────
     if msg_type in _PHONE_INVITE_FRAMES and device_id:
         await _guard_phone_frame(
             _handle_phone_agent_invite, state, device_id, data,
@@ -5132,9 +5118,9 @@ async def _on_phone_message(state: _RelayState, raw: str,
             "_handle_phone_device_revoke")
         return
 
-    # ── W21 (Anruf P1, Anruf-Konzept): Phone→Agent Call-Signaling ─────
+    # ── Phone→Agent Call-Signaling ─────────────────────
     # E2E-enc je Geräte-Session (ringing/accepted/declined/missed/ended.enc;
-    # W23-10: + call_request.enc = der ausgehende Rauf-Anruf aus der App).
+    # + call_request.enc = der ausgehende Rauf-Anruf aus der App).
     # Router wie pairing/backfill/revoke — Frames ohne request_id sind hier
     # legitim. Der Handler prüft fail-closed (bestätigte Session + Geräte-
     # Bindung) und fächert über den Session-Broker auf den ZUGEORDNETEN Agenten
@@ -5148,13 +5134,12 @@ async def _on_phone_message(state: _RelayState, raw: str,
     request_id = data.get("request_id")
     if not request_id:
         if _chat_rate_allow(_device_junk_key(device_id), _AGENT_LIGHT_FRAME_MAX_PER_SECOND):
-            # W29 (SUB-E F1 / RC-2-Diagnose-Taubheit): der Fallback trägt den
+            # Der Fallback trägt den
             # Frame-TYPTNAMEN (NUR der Typ-Strand — PII-sicher, der Body bleibt
             # ungeloggt, Rate-Gate bleibt). Sonst stirbt jeder Steuer-Frame
             # ohne request_id in einer type-losen Logzeile und der Journal-
-            # grep auf den Frame-Namen ist strukturell taub (25.11.-Stummwurf).
-            # W29-G3 (SUB-G, Jäger F1): der Typname läuft durch _log_id
-            # (SEC-W1 B F-07) — Newlines werden escaped (Log-Forging: ein
+            # grep auf den Frame-Namen ist strukturell taub.
+            # Der Typname läuft durch _log_id — Newlines werden escaped (Log-Forging: ein
             # WS-authentifiziertes Gerät könnte sonst Journal-Zeilen fälschen)
             # und überlange Typen auf 64 Zeichen gekappt (bis zu 2 MB × 10/s
             # Log-Flood sonst). %s bleibt crash-sicher für Nicht-Strings.
@@ -5247,7 +5232,7 @@ async def _on_phone_binary(state: _RelayState, raw: bytes) -> None:
 
 async def _guard_phone_frame(handler, state: _RelayState, device_id: str,
                              data: dict, name: str) -> None:
-    """B1-Jäger-Parität (_guard_agent_frame): ein Exception eines Frame-
+    """Parität zu _guard_agent_frame: eine Exception eines Frame-
     Handlers reißt die Geräte-WS nicht mit — Fail-soft, Frame verworfen,
     Log mit Traceback. CancelledError läuft weiter durch."""
     try:
@@ -5334,13 +5319,13 @@ async def _fail_inflight(state: _RelayState, reason: str,
                          device_id: Optional[str] = None) -> None:
     """Fail requests that were assigned to a phone connection that is gone.
 
-    W33-N5: Mit device_id werden NUR die offenen Vorgänge DIESES Geräts
+    Mit device_id werden NUR die offenen Vorgänge DIESES Geräts
     abgebrochen — offene Vorgänge anderer, weiterhin verbundener Geräte
     bleiben unberührt. Der Ersatz-Handshake („device connection replaced“)
     ruft je Slot gefiltert auf; ohne device_id (Rotation/Shutdown) bleibt
     das bisherige Gesamtverhalten: alles abbrechen.
     """
-    # Fail all pending futures — je Gerät gefiltert (W33-N5) oder alles.
+    # Fail all pending futures — je Gerät gefiltert oder alles.
     async with state.pending_lock:
         if device_id is None:
             pending = dict(state.pending)
@@ -5437,7 +5422,7 @@ def _resolve_agent_by_token(config: dict, supplied: str) -> Optional[str]:
     return None
 
 
-# ── W17-F2: Kopplungs-Passwort-Routen (authentifiziert, kein Klartext) ────────
+# ── Kopplungs-Passwort-Routen (authentifiziert, kein Klartext) ───────────────
 
 
 def _password_route_auth(request: web.Request, state: "_RelayState") -> Optional[web.Response]:
@@ -5459,7 +5444,7 @@ def _password_route_auth(request: web.Request, state: "_RelayState") -> Optional
 
 
 async def _handle_password_set(request: web.Request, state: "_RelayState") -> web.Response:
-    """W17-F2: Passwortschutz setzen — der Nutzer ruft dies über die bestehende
+    """Passwortschutz setzen — der Nutzer ruft dies über die bestehende
     authentifizierte Verbindung auf (Bearer-Auth wie üblich). Der Server hält
     NUR den PBKDF2-HMAC-SHA256-Hash + Salt (0600-File); Klartext existiert
     ausschließlich als Request-Body-Einheit und wird NIE geloggt oder
@@ -5495,7 +5480,7 @@ async def _handle_password_set(request: web.Request, state: "_RelayState") -> we
 
 
 async def _handle_password_clear(request: web.Request, state: "_RelayState") -> web.Response:
-    """W17-F2: Passwortschutz entfernen — 0600-File gelöscht, RAM-Record None.
+    """Passwortschutz entfernen — 0600-File gelöscht, RAM-Record None.
     Antwort ohne Klartext-Rückgabe; nach dem Clear akzeptiert die Kopplungs-
     Route wieder Code ohne Passwort (Statuszähler liefert die App-Wahrheit)."""
     auth_error = _password_route_auth(request, state)
@@ -5508,7 +5493,7 @@ async def _handle_password_clear(request: web.Request, state: "_RelayState") -> 
 
 
 async def _handle_password_status(request: web.Request, state: "_RelayState") -> web.Response:
-    """W17-F2: Aktiv-Status für die App (Schalteranzeige + ob das Passwortfeld
+    """Aktiv-Status für die App (Schalteranzeige + ob das Passwortfeld
     in der Kopplung erscheint). Nur wahr/falsch — NIE Hash, Salt oder Klartext."""
     auth_error = _password_route_auth(request, state)
     if auth_error is not None:
@@ -5519,13 +5504,13 @@ async def _handle_password_status(request: web.Request, state: "_RelayState") ->
 async def _agent_offline_cleanup(state: _RelayState, agent_id: str,
                                  ws: web.WebSocketResponse) -> None:
     """Offline-Cleanup je gebundenem Agent-WS (geteilt je Token-Betrieb und
-    Einladungs-Verband, PH2-FIX-Verband unverändert):
-    - PH2-FIX (Jäger B1): Presence-Guard — offline NUR wenn DIESER Socket
+    Einladungs-Verband):
+    - Presence-Guard — offline NUR wenn DIESER Socket
       noch der aktuelle ist (gleicher Guard wie der pop). Bei WS-Replace
       (neue Verbindung lebt schon) bleibt der Agent online: KEIN offline-Flag,
       KEIN Presence-Push, KEIN Spinner-Reset.
-    - PH2-FIX (E2E P2): Presence-Wechsel offline → relay.state an die Phone-WS.
-    - PH2-FIX (Jäger B5): Agent-WS weg → laufende 'arbeitet …'-Spinner je
+    - Presence-Wechsel offline → relay.state an die Phone-WS.
+    - Agent-WS weg → laufende 'arbeitet …'-Spinner je
       chat_id zurücksetzen + activity-false ans Phone."""
     async with state.agent_ws_lock:
         is_current = state.agent_ws.get(agent_id) is ws
@@ -5538,20 +5523,20 @@ async def _agent_offline_cleanup(state: _RelayState, agent_id: str,
     if is_current:
         await _broadcast_agent_presence(state)
         await _reset_agent_activity(state, agent_id)
-        # W29 P-3b: Offline-Lüge schließen — der letzte agent.status-Stand
+        # Offline-Lüge schließen — der letzte agent.status-Stand
         # (working=true) + offene Sub-Slots bleiben an bereits VERBUNDENEN
         # Geräten sonst für immer stehen (die Räumung unten traf nur den
         # Dedup-/Replay-Speicher, kein Live-Gerät). Ehrlicher Offline-Stand
         # VOR der Räumung pushen: working=false + je offenem Slot ein
-        # end=true-Frame (§W19-Verband; App faltet working=false ohne sub →
+        # end=true-Frame (App faltet working=false ohne sub →
         # 'fertig', Slot-Entlass je sub.id+end). NUR live-Geräte (spool=
-        # False, W18-Parität: Live-Zustand, kein Verlauf — offline Geräte
+        # False: Live-Zustand, kein Verlauf — offline Geräte
         # heilen über relay.state-Presence + Reconnect-Räumung der App).
         await _push_agent_offline_status(state, agent_id)
-        # W28-LaneE: Live-Stand-Cache räumen (Band + offene Sub-Slots) —
+        # Live-Stand-Cache räumen (Band + offene Sub-Slots) —
         # ohne Agent-Verbindung lügt 'arbeitet …' (Parität zur App, die
         # agentStatus/agentSubs an allen 3 Verbindungspunkten räumt); der
-        # Adapter baut den Stand je (Re)Connect per W20-Snapshot neu auf.
+        # Adapter baut den Stand je (Re)Connect per Status-Snapshot neu auf.
         # Ohne diese Räumung würde das Geräte-Replay frisch verbundenen
         # Geräten den Stand eines toten Agenten vorlügen (Band ist Dedup-
         # Speicher, kein Verwahrungsort für Offline-Stände).
@@ -5561,7 +5546,7 @@ async def _agent_offline_cleanup(state: _RelayState, agent_id: str,
 
 
 async def _push_agent_offline_status(state: _RelayState, agent_id: str) -> None:
-    """W29 P-3b: ehrlicher Offline-Stand an bereits VERBUNDENE Geräte.
+    """Ehrlicher Offline-Stand an bereits VERBUNDENE Geräte.
 
     Der Agent-WS ist tot, aber die App zeigt weiter den letzten agent.status
     ('arbeitet …' + Sub-Slots) — die Offline-Lüge. Der Relay synthetisiert
@@ -5626,7 +5611,7 @@ async def _handle_agent_ws(request: web.Request, state: _RelayState) -> web.WebS
     agent_id = _resolve_agent_by_token(config, supplied)
     invite_record = None
     if agent_id is None:
-        # W26 (Self-Enrollment): Bearer = Einladungscode STATT Token —
+        # Bearer = Einladungscode STATT Token —
         # der Agent verbindet UNgebunden (bis zum agent.register-Follow-up)
         # und bekommt je register_ok {agent_token} einen dauerhaften Token.
         # Falsche/abgelaufene/verbrauchte Codes zählen in die Auth-Fail-Chain
@@ -5738,7 +5723,7 @@ async def _handle_agent_ws(request: web.Request, state: _RelayState) -> web.WebS
     return ws
 
 
-# PH2-FIX (Jäger B2): FIFO-Cap der Broker-Queues (Phone-Outbox + je-Agent-
+# FIFO-Cap der Broker-Queues (Phone-Outbox + je-Agent-
 # Inbound). 500 Frames reichen für jeden Offline-Spool-Drill; ältere fallen
 # bei Überlauf automatisch raus (bounded memory, kein unlimitiertes Wachstum).
 _CHAT_QUEUE_MAXLEN = _env_clamped_int(
@@ -5760,9 +5745,9 @@ _CHAT_QUEUE_MAXLEN = _env_clamped_int(
 # Warnungen.
 _AGENT_FRAME_TYPES = frozenset(
     {"keepalive", "ping", "presence", "agent.register",
-     # W16 (Fixliste 35): Modell-Katalog je Agent (klar + enc) — Fail-soft.
+     # Modell-Katalog je Agent (klar + enc) — Fail-soft.
      "agent.models", "agent.models.enc",
-     # W19 (SIRS-Neued): agent.status — Live-Arbeitszustand je Agent (klar +
+     # agent.status — Live-Arbeitszustand je Agent (klar +
      # enc): working/started_at/label/sub/end; Status = Transition (kein
      # Rate-Bucket, kein Spool), Sub-Slots je Frame durchgereicht.
      "agent.status", "agent.status.enc",
@@ -5770,18 +5755,18 @@ _AGENT_FRAME_TYPES = frozenset(
      # „Geplante Aufgaben") — klar + enc, EIGENER Rate-Bucket 'cronstatus:*'
      # (nie geteilt mit chat.reply), enc = opaker Pass-Through.
      "cron.status", "cron.status.enc",
-     # W23-11 (23.11.2026, „geplante Aufgaben find ich geil“): Remove-Ack,
+     # Remove-Ack,
      # Sub-Agent-Fertig-Notify + Idle-Transition — je Agent-Kanal, enc = opak.
      "cron.remove_ok",
-     # W26: Cron-Steuer-Acks (pause/resume/add) je cron.remove_ok-Verband.
+     # Cron-Steuer-Acks (pause/resume/add) je cron.remove_ok-Verband.
      "cron.pause_ok", "cron.resume_ok", "cron.add_ok",
-     # W26c (Jäger-Blocker 2): dieselbe ACK-Familie als *.enc — je offener
+     # Dieselbe ACK-Familie als *.enc — je offener
      # Geräte-Session baut der Adapter DAS Enc-Form (Körper NUR im ct,
      # agentinfo.enc-Verband: opaker Pass-Through, der Relay entschlüsselt
      # NIE); der Klartext-Weg oben bleibt der Ohne-Session-Fall.
      "cron.remove_ok.enc", "cron.pause_ok.enc", "cron.resume_ok.enc",
      "cron.add_ok.enc",
-     # W26: agent.info — capabilities je Agent (klar + enc, je cron.status-
+     # agent.info — capabilities je Agent (klar + enc, je cron.status-
      # Fanout-Muster: Downgrade-Schutz, eigener Rate-Bucket 'agentinfo:*').
      "agent.info", "agent.info.enc",
      "agent.subagent_done", "agent.subagent_done.enc",
@@ -5796,28 +5781,28 @@ _AGENT_FRAME_TYPES = frozenset(
      # (KLAR — ids-only, kein Chat-Inhalt; Form-Contract Parität App-Parser
      # ChatBackfillRules.parseStatusSnapshot: Array- UND Map-Form toleriert).
      "chat.sync.enc", "chat.backfill.enc", "chat.status_snapshot",
-     # W16 (Fixliste 14): Session-Meta eigenständig (klar + enc) — Sub-Agent
+     # Session-Meta eigenständig (klar + enc) — Sub-Agent
      # / Plattform-Update MITTEN im Turn; Relay = opaker Pass-Through.
      "chat.session_meta", "chat.session_meta.enc",
      # MEDIA-T1: chunked Media (Agent→Phone, opak) + Chunk-Ack (klar, light).
      "chat.media.enc", "chat.media.chunk_ack",
-     # W21 (Anruf P1, Anruf-Konzept): Call-Signaling (E2E-only, eigener
+     # Call-Signaling (E2E-only, eigener
      # Rate-Bucket 'callsign:*', Owner-Claim; Inhalte NUR im ct — der Relay
      # bleibt opaker Pass-Through, keine Call-State-Maschine am Relay).
      "call_invite.enc", "call_end.enc",
-     # W29 P-0a (Session-Re-Establishment): agent.sessions — der Adapter
+     # agent.sessions (Session-Re-Establishment) — der Adapter
      # meldet nach JEDEM (Neu)Start seine bekannten E2E-Sessions (ids-only,
      # KEINE Nutzdaten); der Relay diff't seine Broker-Sessions gegen die
      # Meldung und invalidiert agent-seitig tote Sessions + Reset-Push.
      "agent.sessions"}
 )
 
-# SIRS-01 (Volltest 03.11.2026): Allowlist der session_reset-Reasons, die der
+# Allowlist der session_reset-Reasons, die der
 # Relay 1:1 ans Phone durchreicht. "agent-session-lost" = benigner Reset nach
 # Agent-Restart (App: neutraler Hinweis + sofortiger Neu-Handshake statt
 # MitM-Warnung); alles Unbekannte/fehlende = fail-closed "fingerprint-mismatch"
 # (der bisherige hart-codierte Wert).
-# FIX-WELLE-2 B8 (HERZ-Befund 8): "cross-session-takeover" = fremde Session-
+# "cross-session-takeover" = fremde Session-
 # ID-Frame bei aktiver Session (zweite Pairing-Code-Inhaber-Session hat die
 # Phone-Session verdrängt / Cross-Session-Replay-Sonde) — die App zeigt eine
 # Takeover-Warnung (KEINE MitM-Sprache) und verwirft die alte Session; der
@@ -5832,7 +5817,7 @@ _CHAT_STATUS_ORDER = {"queued": 0, "delivered": 1, "read": 2}
 
 async def _redeem_invite_agent(state: _RelayState, ws: web.WebSocketResponse,
                                data: dict) -> None:
-    """W26 (Self-Enrollment): agent.register auf einem UNgebundenen Einladungs-
+    """agent.register (Self-Enrollment) auf einem UNgebundenen Einladungs-
     Connect → Agent anlegen und binden.
 
     Ablauf je Frame-Vertrag (Adapter-Lane): der Agent verbindet mit
@@ -5903,7 +5888,7 @@ async def _redeem_invite_agent(state: _RelayState, ws: web.WebSocketResponse,
             pass
         return
 
-    # W26c B4 (Jäger): die Einladung wird ERST nach erfolgreicher ACK-Zustellung
+    # Die Einladung wird ERST nach erfolgreicher ACK-Zustellung
     # verbraucht — ein Crash/Abbruch zwischen Token-Persist und Senden darf
     # die Einladung NICHT töten (Token-Overwrite-Gate der Redeem-Routen bleibt
     # unangetastet; fail-closed bleibt FASSUNG — siehe Test).
@@ -5962,7 +5947,7 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     PH2-T10: chat.read/chat.activity pflegen den Broker-Status und sind
     NICHT rate-limited (Lese-/Arbeitsstatus ≠ Chat-Inhalt).
 
-    W26 (Einladungs-Verband): agent_id == "" + ws im Einladungs-Pend-Mechanismus
+    Einladungs-Verband: agent_id == "" + ws im Einladungs-Pend-Mechanismus
     = UNgebundener Einladungs-Connect — EINZIGE Aktion dort ist agent.register
     (followe redeem), alles andere fail-closed verworfen."""
     try:
@@ -5982,7 +5967,7 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
 
     msg_type = data.get("type") if isinstance(data, dict) else None
     if ws is not None and not agent_id:
-        # ── W26: UNgebundener Einladungs-Connect (fail-closed Tor) ──────────
+        # ── UNgebundener Einladungs-Connect (fail-closed Tor) ─────────────
         pending = state.agent_invite_pending.get(ws)
         if pending is None:
             logger.warning(
@@ -6012,7 +5997,7 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
             logger.debug(
                 "Agent %s: Junk-Frame über Cap — verworfen (Log-Drossel)", agent_id)
             return
-        # SEC-W2 W2-2 + B4-Grenze: die Allowlist wächst je Frame-Welle — die
+        # Die Allowlist wächst je Frame-Welle — die
         # LISTE im Log ist deshalb GEKAPPT (Vorschau < 400 Zeichen, kein
         # Log-Amplification-Rückschlag je neuem Frame-Typ).
         preview = sorted(_AGENT_FRAME_TYPES)
@@ -6044,7 +6029,7 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     if msg_type == "crypto.session_reset":
         await _guard_agent_frame(_handle_agent_session_reset, state, agent_id, data, "_handle_agent_session_reset")
         return
-    # W29 P-0a: Session-Bestands-Meldung des Adapters (ids-only) → Diff
+    # Session-Bestands-Meldung des Adapters (ids-only) → Diff
     # gegen den Session-Broker: agent-seitig tote Sessions invalidieren +
     # benignen Reset-Push ans Phone (Guard-Caller-Verband s. _guard_agent_frame).
     if msg_type == "agent.sessions":
@@ -6059,14 +6044,14 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     if msg_type == "chat.activity.enc":
         await _guard_agent_frame(_handle_agent_chat_activity_enc, state, agent_id, data, "_handle_agent_chat_activity_enc")
         return
-    # W16 (Fixliste 14): Session-Meta eigenständig (klar + enc).
+    # Session-Meta eigenständig (klar + enc).
     if msg_type == "chat.session_meta.enc":
         await _guard_agent_frame(_handle_agent_chat_session_meta_enc, state, agent_id, data, "_handle_agent_chat_session_meta_enc")
         return
     if msg_type == "chat.session_meta":
         await _guard_agent_frame(_handle_agent_chat_session_meta, state, agent_id, data, "_handle_agent_chat_session_meta")
         return
-    # W16 (Fixliste 35): Modell-Katalog (klar + enc).
+    # Modell-Katalog (klar + enc).
     if msg_type == "agent.models.enc":
         await _guard_agent_frame(_handle_agent_models_enc, state, agent_id, data, "_handle_agent_models_enc")
         return
@@ -6080,7 +6065,7 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     if msg_type == "chat.media.chunk_ack":
         await _guard_agent_frame(_handle_agent_media_ack, state, agent_id, data, "_handle_agent_media_ack")
         return
-    # ── W21 (Anruf P1, Anruf-Konzept): Call-Signaling Agent→Phone ─────
+    # ── Call-Signaling Agent→Phone ─────────────────
     # E2E-only (Inhalte NUR im ct), Guards wie chat.reply.enc — aber EIGENE
     # Rate-Buckets ('callsign:*', nie im heißen Chat-Bucket) + Owner-Claim am
     # chat_id-Namensraum (fremde Konversation = Verwurf).
@@ -6113,9 +6098,9 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     if msg_type == "chat.activity":
         await _guard_agent_frame(_handle_agent_chat_activity, state, agent_id, data, "_handle_agent_chat_activity")
         return
-    # W19 (SIRS-Neued): agent.status — Live-Zustand je Agent. Status ist
+    # agent.status — Live-Zustand je Agent. Status ist
     # Transition: KEIN Rate-Bucket (niemals im chat.reply-Bucket), KEIN
-    # Spool (W18: Live-Zustand, kein Verlauf); working-Dedup je agent_id,
+    # Spool (Live-Zustand, kein Verlauf); working-Dedup je agent_id,
     # sub/end je Frame durchgereicht.
     if msg_type == "agent.status.enc":
         await _guard_agent_frame(_handle_agent_status_enc, state, agent_id, data, "_handle_agent_status_enc")
@@ -6133,15 +6118,14 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     if msg_type == "cron.status":
         await _guard_agent_frame(_handle_agent_cron_status, state, agent_id, data, "_handle_agent_cron_status")
         return
-    # ── W23-11-Hoch-Fix (Jäger: 3 Frame-Typen waren allowlisted aber ohne
-    # Dispatch-Zweig → still verworfen): Remove-Ack + Fertig-Notify +
+    # ── Remove-Ack + Fertig-Notify +
     # Idle-Transition je Agent-Kanal. Klar = je Downgrade-Schutz (E2E-Session
     # aktiv → Adapter muss .enc senden), EIGENER Rate-Bucket 'agentnotify:*';
     # enc = opaker Pass-Through (Klon der cron.status.enc-Kette).
     if msg_type == "cron.remove_ok":
         await _guard_agent_frame(_handle_agent_cron_remove_ok, state, agent_id, data, "_handle_agent_cron_remove_ok")
         return
-    # ── W26: Cron-Steuer-Acks (pause/resume/add) je remove_ok-Verband ────────
+    # ── Cron-Steuer-Acks (pause/resume/add) je remove_ok-Verband ──────────
     if msg_type == "cron.pause_ok":
         await _guard_agent_frame(_handle_agent_cron_ctrl_ok, state, agent_id, data, "_handle_agent_cron_ctrl_ok")
         return
@@ -6151,14 +6135,14 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
     if msg_type == "cron.add_ok":
         await _guard_agent_frame(_handle_agent_cron_ctrl_ok, state, agent_id, data, "_handle_agent_cron_ctrl_ok")
         return
-    # ── W26c (Jäger-Blocker 2): dieselbe ACK-Familie als *.enc — der Adapter
+    # ── Dieselbe ACK-Familie als *.enc — der Adapter
     # baut sie je offener Geräte-Session (Klartext-ACK wird je Downgrade-
     # Schutz verworfen); opaker Pass-Through je _handle_agent_cron_ack_enc.
     if msg_type in ("cron.remove_ok.enc", "cron.pause_ok.enc",
                     "cron.resume_ok.enc", "cron.add_ok.enc"):
         await _guard_agent_frame(_handle_agent_cron_ack_enc, state, agent_id, data, "_handle_agent_cron_ack_enc")
         return
-    # ── W26: agent.info (Klar je downgrade-Schutz, enc opak je Session) ──────
+    # ── agent.info (Klar je downgrade-Schutz, enc opak je Session) ────────
     if msg_type == "agent.info.enc":
         await _guard_agent_frame(_handle_agent_info_enc, state, agent_id, data, "_handle_agent_info_enc")
         return
@@ -6183,7 +6167,7 @@ async def _on_agent_message(state: _RelayState, agent_id: str, raw: str,
 
 async def _guard_agent_frame(handler, state: _RelayState, agent_id: str,
                              data: dict, name: str) -> None:
-    """J4-F4 (W16): Frame-Handler nicht fatal — eine Exception eines
+    """Frame-Handler nicht fatal — eine Exception eines
     Handlers reißt die Agent-WS nicht mit; Fail-soft, Frame verworfen,
     Log mit Traceback (kein Abort). CancelledError läuft weiter durch."""
     try:
@@ -6257,8 +6241,8 @@ async def _handle_agent_chat_reply(state: _RelayState, agent_id: str, data: dict
     if not _chat_rate_allow(f"chat_event:{agent_id}", _chat_rate_per_second(config)):
         logger.info("Agent %s: chat.reply verworfen — Chat-Rate-Limit", agent_id)
         return
-    # FIN-T1 RED-03: einheitlicher Guard-Helfer (Warheit des Session-Brokers).
-    # W29 P-0a: Streak-Variante — zählt den Drop (Heuristik), Verwurf identisch.
+    # Einheitlicher Guard-Helfer (Wahrheit des Session-Brokers).
+    # Streak-Variante — zählt den Drop (Heuristik), Verwurf identisch.
     if await _plaintext_drop_guarded(state, agent_id, "chat.reply"):
         logger.warning(
             "Agent %s: Klartext-chat.reply verworfen — E2E-Session aktiv (Downgrade-Schutz)",
@@ -6338,8 +6322,8 @@ async def _handle_agent_hello_ack(state: _RelayState, agent_id: str, data: dict)
         if not isinstance(value, str) or not value:
             logger.warning("Agent %s: hello_ack ohne %s — verworfen", agent_id, field)
             return
-    # B2: der Relay reicht die Broker-Device-Identität der Session mit — der
-    # Adapter (spätere Welle) führt je Gerät eine eigene E2E-Session; die
+    # Der Relay reicht die Broker-Device-Identität der Session mit — der
+    # Adapter führt je Gerät eine eigene E2E-Session; die
     # KOMPONENTE im Frame ist die Broker-Wahrheit (nicht Agent-Body).
     session_device_id = session.get("device_id") if isinstance(session, dict) else None
     frame = {
@@ -6353,8 +6337,8 @@ async def _handle_agent_hello_ack(state: _RelayState, agent_id: str, data: dict)
     }
     if session_device_id:
         frame["device_id"] = str(session_device_id)
-    # PH-4-T2: hello_ack = Rest-Transkript des Handshake-Verbands → signiert
-    # (App-Verifikation = W23-Kandidat; das sig-Feld schadet am Phone nicht).
+    # hello_ack = Rest-Transkript des Handshake-Verbands → signiert
+    # (App-Verifikation bleibt app-seitig; das sig-Feld schadet am Phone nicht).
     _relay_sign_meta(frame)
     async with state.broker_lock:
         if session_id in state.crypto_sessions:
@@ -6404,7 +6388,7 @@ async def _handle_agent_session_reset(state: _RelayState, agent_id: str,
     # PH-4-T2: session_reset = Enrollment-/Pairing-Sensibel-Verband →
     # signiert (sensibler Steuerkanal in v1, offline belegbar).
     _relay_sign_meta(frame)
-    # W29-G1 (SUB-G, Parität _invalidate_agent_sessions): GEZIELT an das
+    # GEZIELT an das
     # Gerät der Session — der Pop lief VOR dem Push, das session_id-Routing
     # fände die Session nie und kippte in den Broadcast an ALLE Geräte
     # (unbeteiligte Geräte räumten ihre LEBENDE Session desselben Agenten).
@@ -6427,7 +6411,7 @@ async def _handle_agent_session_reset(state: _RelayState, agent_id: str,
 
 async def _handle_agent_sessions(state: _RelayState, agent_id: str,
                                  data: dict) -> None:
-    """W29 P-0a: agent.sessions — der Adapter meldet nach JEDEM (Neu)Start
+    """agent.sessions — der Adapter meldet nach JEDEM (Neu)Start
     seine bekannten E2E-Sessions (ids-only: NUR Anzahl + Session-IDs,
     KEINE Nutzdaten — Klartext-Frame bewusst erlaubt; Session-IDs sind im
     Klartext-crypto.hello-Verband ohnehin öffentlich, keys/ct bleiben NIE
@@ -6466,7 +6450,7 @@ async def _handle_agent_sessions(state: _RelayState, agent_id: str,
             "Agent %s: agent.sessions ohne session-IDs (count=%d) — kein "
             "Diff möglich, Session bleibt unberührt", agent_id, count)
         return
-    # W29-G4 (SUB-G, Jäger F2/D3): Count-vs-Liste-Konsistenz — eine
+    # Count-vs-Liste-Konsistenz — eine
     # gekappte/inkonsistente Meldung (count != len(reported), z.B. eine
     # künftige Report-Kappung oder ein korrumpierter Frame) würde den
     # Diff ÜBER-invalidieren: Sessions, die der Adapter lebt hält,
@@ -6652,7 +6636,7 @@ async def _handle_agent_chat_activity_enc(state: _RelayState, agent_id: str,
         "ct": data["ct"],
         "ts": int(time.time() * 1000),
     }
-    # W16 (Fixliste 14): klare session_meta auch im enc-Mirror (App liest das
+    # Klare session_meta auch im enc-Mirror (App liest das
     # Klartext-Top-Level im Phone-Handler gleich mit; ct = Kettensync).
     session_meta = data.get("session_meta")
     if session_meta is not None and not _session_meta_ok(session_meta):
@@ -6862,7 +6846,7 @@ async def _handle_agent_chat_status_snapshot(state: _RelayState, agent_id: str,
 
 
 def _session_meta_ok(value) -> bool:
-    """W16 (Fixliste 14): Struktur-Gate für session_meta-Objekte (Parität zum
+    """Struktur-Gate für session_meta-Objekte (Parität zum
     Kotlin-Parser: platform/model = kurze Strings, sub_agents ≤ 8 je
     {name Pflicht, status?, model? — alle ≤ 64), Gesamtpayload ≤ 2 KiB.
     Fail-closed: alles Unbekannte/Übergröße = Frame ohne session_meta."""
@@ -6896,7 +6880,7 @@ def _session_meta_ok(value) -> bool:
 
 async def _handle_agent_chat_session_meta_enc(state: _RelayState, agent_id: str,
                                               data: dict) -> None:
-    """W16 (Fixliste 14): chat.session_meta.enc → opak ans Phone (Typ bleibt).
+    """chat.session_meta.enc → opak ans Phone (Typ bleibt).
     session_meta liegt NUR im ct (Adapter versetzt die Meta ins ct); der
     Relay öffnet nie. Guards wie chat.reply.enc: Rate-Limit, chat_id,
     Struktur, bestätigte E2E-Session, Replay-Fenster + Owner-Claim."""
@@ -6940,7 +6924,7 @@ async def _handle_agent_chat_session_meta_enc(state: _RelayState, agent_id: str,
 
 async def _handle_agent_chat_session_meta(state: _RelayState, agent_id: str,
                                           data: dict) -> None:
-    """W16 (Fixliste 14): chat.session_meta (Klartext-Legacy). Guards wie
+    """chat.session_meta (Klartext-Legacy). Guards wie
     chat.activity (Downgrade: bei E2E verworfen — das spart dem Phone das
     Drop-Frame), Struktur-Gate, Owner-Claim; session_meta bleibt oben-Level
     klar (Legacy-Session braucht den Plain-Pfad)."""
@@ -6977,11 +6961,11 @@ async def _handle_agent_chat_session_meta(state: _RelayState, agent_id: str,
         logger.debug("Agent %s: chat.session_meta gespoolt (Phone offline)", agent_id)
 
 
-# ── W19 (SIRS-Neued): agent.status — Live-Arbeitszustand je Agent ────────────
+# ── agent.status — Live-Arbeitszustand je Agent ───────────────────────
 
 
 def _agent_status_ok(data) -> Optional[dict]:
-    """W19 Struktur-Gate für agent.status/.enc-Bodies (pure, ohne Log).
+    """Struktur-Gate für agent.status/.enc-Bodies (pure, ohne Log).
 
     Pflichtfelder: agent_id (str ≤64), working (bool), started_at (endliche
     ms) — Verstoß → None = Frame verwerfen (Parität chat.activity: Fail-soft
@@ -7030,8 +7014,8 @@ def _agent_status_ok(data) -> Optional[dict]:
 
 
 def _cap_agent_status(state: _RelayState) -> None:
-    """W19: FIFO-RAM-Schutz der agent_status-Map (Parität _cap_chat_activity);
-    W28-LaneE: die zugehörigen Sub-Slots räumen MIT (Band-Eviction = Slot-
+    """FIFO-RAM-Schutz der agent_status-Map (Parität _cap_chat_activity);
+    die zugehörigen Sub-Slots räumen MIT (Band-Eviction = Slot-
     Eviction). Absolut gilt das 'nie Slots ohne Haupt-Stand' NICHT: die
     Replay-Slot-Loop sendet Slots auch ohne Band-Eintrag (ungültiger/
     fehlender Haupt-Frame) bewusst mit — live-paritätisch, die App faltet
@@ -7045,14 +7029,14 @@ def _cap_agent_status(state: _RelayState) -> None:
 
 def _agent_sub_slot_track(state: _RelayState, agent_id: str,
                           fields: dict) -> None:
-    """W28-LaneE: offene Sub-Slots je Slot-Verband-Frame pflegen (Replay-
+    """Offene Sub-Slots je Slot-Verband-Frame pflegen (Replay-
     Wahrheit). end=True räumt den Slot (Leichen-Regel: geräumte Slots sind
     aus dem Replay WEG), sonst Upsert je sub.id mit (name, working). Cap je
     Agent = 16 (FIFO, Parität Adapter _STATUS_SUB_SLOTS_CAP und App
     MAX_SUBS_PER_AGENT; der frisch upsertete Key fliegt nie selbst). end-
     Frame ohne sub = kein Slot-Bezug → No-op (die App faltet ihn als
     Haupt-Frame). Aufruf NUR unter broker_lock; enc-Pfad läuft automatisch
-    mit — working/sub/end sind auch dort klar am Top-Level (W19-Spiegel)."""
+    mit — working/sub/end sind auch dort klar am Top-Level."""
     sub = fields.get("sub")
     if sub is None:
         return
@@ -7073,8 +7057,8 @@ def _agent_sub_slot_track(state: _RelayState, agent_id: str,
 
 def _agent_status_dedup_allow(state: _RelayState, agent_id: str,
                               fields: dict) -> bool:
-    """W19 Transition/Slot-Verband: Dedup JE agent_id über das (working,
-    label)-Paar — J4-Fund 3: ein Label-Wechsel bei gleichem working ist ein
+    """Transition/Slot-Verband: Dedup JE agent_id über das (working,
+    label)-Paar — ein Label-Wechsel bei gleichem working ist ein
     Transition („Sucht im Web" muss die App erreichen), der gleiche Verband
     ist stilles No-Op (je Wechsel genau 1 Frame). Frames des Slot-Verbands
     (sub/end) sind KEIN Dedup — je Frame durchreichen, die App verwaltet
@@ -7085,8 +7069,8 @@ def _agent_status_dedup_allow(state: _RelayState, agent_id: str,
     Write NUR unter broker_lock."""
     slot_verband = "sub" in fields or fields.get("end") is not None
     if slot_verband:
-        # W28-LaneE: Slot-Wahrheit fürs Geräte-Replay mitschreiben (der
-        # Band bleibt unberührt — W19: Slot-Frames überschreiben NIE das
+        # Slot-Wahrheit fürs Geräte-Replay mitschreiben (der
+        # Band bleibt unberührt — Slot-Frames überschreiben NIE das
         # Haupt-Aggregat, sonst druckt der nächste parent-Frame doppelt).
         _agent_sub_slot_track(state, agent_id, fields)
         return True  # Slot-Verband ohne Dedup UND ohne Aggregat-Write
@@ -7099,7 +7083,7 @@ def _agent_status_dedup_allow(state: _RelayState, agent_id: str,
 
 
 async def _deliver_agent_status_to_phone(state: _RelayState, frame: dict) -> bool:
-    """W18/W19: agent.status = Live-Zustand, KEIN Verlauf — Zustellung NUR
+    """agent.status = Live-Zustand, KEIN Verlauf — Zustellung NUR
     bei online Geräten (B1: Fan-out an ALLE lebenden Slots, _deliver_locked
     mit spool=False). Kein Gerät verbunden/tote WS = False = bewusst verworfen:
     KEIN Outbox-Append, kein Spool (ein 'arbeitet…'-Zustand ist beim
@@ -7111,30 +7095,30 @@ async def _deliver_agent_status_to_phone(state: _RelayState, frame: dict) -> boo
 async def _replay_agent_status_to_device(
         state: _RelayState, ws: web.WebSocketResponse, device_key: str,
 ) -> None:
-    """W28-LaneE (Soll-Check-Fund 8): Slot-Replay an DIESE Geräte-WS.
+    """Slot-Replay an DIESE Geräte-WS.
 
     Verbindet sich ein Gerät NACH agent-/subagent-Start mit dem Relay, sah
     es offene Sub-Slots und arbeitende Agenten NICHT: der Adapter emittiert
-    seinen W20-Status-Snapshot nur bei ADAPTER-(Re)Connect, das Relay
+    seinen Status-Snapshot nur bei ADAPTER-(Re)Connect, das Relay
     meldete am Geräte-Connect nur agents/devices/session_active
     (_send_phone_state). Jetzt bekommt JEDES Gerät beim (Re)Connect den
     letzten bekannten Stand je Agent: EIN agent.status-Haupt-Frame
     (working/label aus dem Dedup-Band) + je offenem Sub-Slot EINEN Upsert-
     Frame (end=False) — exakt die Frame-Form des Live-Wegs
-    (_handle_agent_status) und der W20-Adapter-Snapshot-Welt. KEIN neuer
+    (_handle_agent_status) und dem Adapter-Snapshot. KEIN neuer
     Frame-Typ: Handler + Dispatch der App existieren (RelayClient
     'agent.status' → handleAgentStatusFrame → AgentStatusRules); die App
     faltet idempotent (Haupt-Status last-write-wins, Slots Upsert je
     sub.id) und räumt agentStatus/agentSubs an allen 3 Verbindungs-
     verlust-Punkten — das Replay ERSETZT den Stand, es addiert nie.
 
-    started_at = JETZT (W20-Parität: der Adapter-Snapshot sendet ebenso die
+    started_at = JETZT (Parität zum Adapter-Snapshot: der sendet ebenso die
     Gegenwart statt einer mitgeführten Startzeit; die App fällt ohnehin auf
     now zurück — AgentStatusRules.parse).
 
     enc-Parität: das Replay ist Relay-gebauter KLARTEXT — der Relay kann
     enc by design nicht (keine Keys, kein Klartext); working/label/sub sind
-    auch am enc-Live-Weg klare Top-Level-Felder (W19-Spiegel), die App
+    auch am enc-Live-Weg klare Top-Level-Felder (Spiegel zum Klartext), die App
     ingestet agent.status ohne Downgrade-Guard. Fail-soft: leerer Cache =
     kein Frame, kein Fehler; Sendefehler = Log, die Verbindung bleibt
     bestehen (Parität _send_phone_state). KEIN Spool, KEIN Broadcast —
@@ -7144,8 +7128,8 @@ async def _replay_agent_status_to_device(
     konsistent, der JÜNGERE Live-Stand gewinnt immer (Zustell-Disziplin
     wie _deliver_locked).
 
-    W29 P-2b: JE Send ist asyncio.wait_for gebunden — vorher hielt das
-    unbegrenzte send_json-Await den broker_lock UNENDLICH je einem Consumer,
+    JE Send ist asyncio.wait_for gebunden — ein unbegrenztes send_json-Await
+    hielte den broker_lock UNENDLICH je einem Consumer,
     der seinen TCP-Puffer nicht leert (Head-of-Line-Blockade des GANZEN
     Relay-Brokers: Session-Broker, Live-Delivery, Spool-Flush hängen am
     SELBEN Lock). Das Aufheben des Locks über das Send-Await wäre ein
@@ -7188,7 +7172,7 @@ async def _replay_agent_status_to_device(
                     "end": False,
                 })
             for frame in frames:
-                # W29 P-2b: JE Send unter dem broker_lock mit Timeout gebunden
+                # JE Send unter dem broker_lock mit Timeout gebunden
                 # (der unbegrenzte Await hielt den Broker-Verband endlos je
                 # steckendem Consumer — Head-of-Line des ganzen Relays).
                 try:
@@ -7270,9 +7254,8 @@ async def _handle_agent_cron_status_enc(state: _RelayState, agent_id: str,
     # agent.status.enc-Rebuild (Kotlin-AAD 'fb-v1|session_id|chat_id|agent_id').
     frame["chat_id"] = data.get("chat_id") or ""
     delivered = await _deliver_to_phone(state, frame)
-    # W32: Erfolgsmeldung der Cron-Zustellung als INFO (vorher war der
-    # Erfolgsfall still — die Leerstand-Diagnose "keine Cronjobs in der
-    # App" konnte den Bruch nicht orten).
+    # Erfolgsmeldung der Cron-Zustellung als INFO (die Leerstand-Diagnose
+    # "keine Cronjobs in der App" kann den Bruch sonst nicht orten).
     logger.info("Agent %s: cron.status.enc zugestellt=%s",
                 agent_id, bool(delivered))
     if not delivered:
@@ -7286,7 +7269,7 @@ async def _handle_agent_cron_status(state: _RelayState, agent_id: str,
     Struktur-Gate auf der Jobs-Liste (FAIL-CLOSED: keine Liste/kaputte
     Zeile = Verwurf, Parität agent.models-Liste), Downgrade-Schutz (bei
     bestätigter E2E-Session verworfen — der Agent muss cron.status.enc
-    senden), WS-Identität gewinnt, EIGENER Rate-Bucket. W26c F3-Rand: das
+    senden), WS-Identität gewinnt, EIGENER Rate-Bucket. Rand: das
     Downgrade-Gate läuft VOR der Rate je geteiltem Bucket — verworfene
     Klar-Frames verbrauchen KEINE enc-Plätze."""
     if await _plaintext_drop_guarded(state, agent_id, "cron.status"):
@@ -7313,11 +7296,9 @@ async def _handle_agent_cron_status(state: _RelayState, agent_id: str,
         "jobs": jobs,
         "ts": int(time.time() * 1000),
     }
-    # W29-G5 (SUB-G, Jäger D1): der Klartext-Pfad baute den Phone-Frame
-    # NEU und ließ jobs_truncated STILL fallen (grep=0 am ganzen Relay) —
-    # ein gekappter Klartext-Stand (Alt-Adapter ohne Session, genau die
-    # Welt, die W29-P0a heilen soll) zeigte der App „vollständig“ und
-    # RÄUMTE ihren Kappen-Merker (App liest das Flag aus dem Frame,
+    # Der Klartext-Pfad muss das jobs_truncated-Flag sauber weiterreichen
+    # — ein gekappter Klartext-Stand zeigte sonst der App „vollständig“
+    # und RÄUMTE ihren Kappen-Merker (App liest das Flag aus dem Frame,
     # RelayClient → CronStatusRules.replaceAgentTruncated). Vertrags-
     # Parität zum enc-Pfad (ct bleibt opak, das Flag wirkt im Payload):
     # strict-bool — NUR ein echtes JSON-true kommt in den Frame (der
@@ -7325,7 +7306,7 @@ async def _handle_agent_cron_status(state: _RelayState, agent_id: str,
     if data.get("jobs_truncated") is True:
         frame["jobs_truncated"] = True
     delivered = await _deliver_to_phone(state, frame)
-    # W32: Erfolgsmeldung der Cron-Zustellung als INFO (Jobs-Zahl im
+    # Erfolgsmeldung der Cron-Zustellung als INFO (Jobs-Zahl im
     # Klartext-Zweig sichtbar, im enc-Zweig bleibt die Liste opaque).
     logger.info("Agent %s: cron.status zugestellt=%s jobs=%s",
                 agent_id, bool(delivered),
@@ -7337,7 +7318,7 @@ async def _handle_agent_cron_status(state: _RelayState, agent_id: str,
 
 async def _handle_agent_status_enc(state: _RelayState, agent_id: str,
                                    data: dict) -> None:
-    """W19: agent.status.enc → Phone (Typ bleibt). Prüfkette = Klon der
+    """agent.status.enc → Phone (Typ bleibt). Prüfkette = Klon der
     chat.activity.enc-Kette: Struktur-Gate auf den KLAREN top-level-Feldern
     (working/started_at/label/sub/end bleiben klar = Dedup + Phone-UI-
     Fallback, Parität chat.activity.enc), _validate_enc_frame (Form),
@@ -7404,7 +7385,7 @@ async def _handle_agent_status_enc(state: _RelayState, agent_id: str,
 
 async def _handle_agent_status(state: _RelayState, agent_id: str,
                                data: dict) -> None:
-    """W19 (SIRS-Neued): agent.status (Klartext) → Live-Arbeitszustand ans
+    """agent.status (Klartext) → Live-Arbeitszustand ans
     Phone. Body {agent_id, working, started_at, label?, sub?, end?} — die
     WS-Identität gewinnt (Parität agent.register: eine im Frame
     mitgeschickte agent_id wird NIE als Zustell-Identität akzeptiert,
@@ -7413,7 +7394,7 @@ async def _handle_agent_status(state: _RelayState, agent_id: str,
     muss agent.status.enc senden), working-Dedup je agent_id (State
     parallel zu chat_activity), sub/end JE Frame durchgereicht. KEIN
     Rate-Bucket (Status ist Transition, niemals im chat.reply-Bucket), KEIN
-    Spool (W18: Live-Zustand, kein Verlauf)."""
+    Spool (Live-Zustand, kein Verlauf)."""
     fields = _agent_status_ok(data)
     if fields is None:
         logger.warning(
@@ -7453,7 +7434,7 @@ async def _handle_agent_status(state: _RelayState, agent_id: str,
 
 
 def _w23_notify_clear_ok(data: dict, agent_id: str) -> dict | None:
-    """W23-11-Hoch-Fix: Struktur-Gate für die KLAREN Notify-Frames des
+    """Struktur-Gate für die KLAREN Notify-Frames des
     Adapters (cron.remove_ok / agent.subagent_done / agent.idle_transition,
     Parität cron.status-Klartext-Pfad). Fail-closed: je Frame-Pflichtfeld
     fehlt/kaputt → None (Verwurf). Downgrade-Schutz je Handler (E2E-Session
@@ -7472,12 +7453,12 @@ _AGENT_NOTIFY_MAX_PER_10S = 10
 
 async def _handle_agent_cron_remove_ok(state: "_RelayState", agent_id: str,
                                        data: dict) -> None:
-    """W23-11-Hoch-Fix: cron.remove_ok (Klar, Acks je Remove-Verband) →
+    """cron.remove_ok (Klar, Acks je Remove-Verband) →
     Phone. Body {cron_id, ok, error?, request_id?, device_id?, ts} — je
     Downgrade-Schutz (E2E-Session aktiv → verworfen, Adapter muss .enc
     senden), EIGENER Rate-Bucket 'agentnotify:*' (nie geteilt mit
     chat.reply/cronstatus). Struktur-Gate: cron_id Pflicht (String), ok
-    Pflicht (bool). W26c F3-Rand: Downgrade-Gate VOR der Rate — verworfene
+    Pflicht (bool). Rand: Downgrade-Gate VOR der Rate — verworfene
     Klar-Acks burnen KEINE enc-Plätze je geteiltem Bucket."""
     if await _plaintext_drop_guarded(state, agent_id, "cron.remove_ok"):
         logger.warning(
@@ -7518,14 +7499,14 @@ async def _handle_agent_cron_remove_ok(state: "_RelayState", agent_id: str,
 
 async def _handle_agent_cron_ctrl_ok(state: "_RelayState", agent_id: str,
                                      data: dict) -> None:
-    """W26: cron.pause_ok/cron.resume_ok/cron.add_ok (Klar, Acks je Steuer-
+    """cron.pause_ok/cron.resume_ok/cron.add_ok (Klar, Acks je Steuer-
     Verband) → Phone — 1:1 am cron.remove_ok-Verband (Downgrade-Schutz,
     EIGENER Rate-Bucket 'agentnotify:*', WS-Identität gewinnt). Struktur-Gate
     je Typ: pause/resume_ok PFLICHT cron_id (String ≤ 128); add_ok PFLICHT
     name (String ≤ 128 — die Anlage beantwortet je Job-Namen), cron_id
     optional (je Fehlerfall fehlt die Store-ID), name kommt NUR bei add_ok
     durch. Der ACK-Aufbau (ok/error/cron_id/Fresh-Feed) lebt je Adapter-Lane.
-    W26c F3-Rand: Downgrade-Gate VOR der Rate (verworfene Klar-Acks burnen
+    Rand: Downgrade-Gate VOR der Rate (verworfene Klar-Acks burnen
     KEINE enc-Plätze je geteiltem Bucket)."""
     frame_type = str(data.get("type") or "")
     if await _plaintext_drop_guarded(state, agent_id, frame_type):
@@ -7586,7 +7567,7 @@ async def _handle_agent_cron_ctrl_ok(state: "_RelayState", agent_id: str,
                      agent_id, ack_type)
 
 
-# ── W26: agent.info-Live-Verband (Capabilities je Agent → App) ────────────────
+# ── agent.info-Live-Verband (Capabilities je Agent → App) ────────────────
 # Durchleitung je dem cron.status-Fanout-Muster: Klar nur OHNE E2E-Session
 # (Downgrade-Schutz — der Adapter sendet je aktiver Session agent.info.enc,
 # opaker Pass-Through), EIGENER Rate-Bucket 'agentinfo:*' (nie im heißen
@@ -7635,11 +7616,11 @@ def _agent_info_ok(data: dict) -> Optional[dict]:
 
 async def _handle_agent_info(state: "_RelayState", agent_id: str,
                              data: dict) -> None:
-    """W26: agent.info (Klar) → Phone. Body {agent_id?, display_name,
+    """agent.info (Klar) → Phone. Body {agent_id?, display_name,
     adapter_caps} — WS-Identität gewinnt (body-agent_id ≠ WS = Warning, Parität
     agent.status), Downgrade-Schutz (E2E-Session aktiv → verworfen, der
     Adapter muss agent.info.enc senden), EIGENER Rate-Bucket,
-    Struktur-Gate fail-closed. W26c F3-Rand: Downgrade-Gate VOR der Rate
+    Struktur-Gate fail-closed. Rand: Downgrade-Gate VOR der Rate
     (verworfene Klar-Frames burnen KEINE enc-Plätze je geteiltem Bucket)."""
     if await _plaintext_drop_guarded(state, agent_id, "agent.info"):
         logger.warning(
@@ -7675,7 +7656,7 @@ async def _handle_agent_info(state: "_RelayState", agent_id: str,
 
 async def _handle_agent_cron_ack_enc(state: "_RelayState", agent_id: str,
                                      data: dict) -> None:
-    """W26c (Jäger-Blocker 2): cron.{remove,pause,resume,add}_ok.enc → Phone —
+    """cron.{remove,pause,resume,add}_ok.enc → Phone —
     je agentinfo.enc-Verband (Typ bleibt, Body NUR im ct, der Relay
     entschlüsselt NIE): EIGENER Rate-Bucket 'agentnotify:*' (geteilt mit der
     Klar-Ack-Welt), _validate_enc_frame (Form), _enc_session_active
@@ -7729,7 +7710,7 @@ async def _handle_agent_cron_ack_enc(state: "_RelayState", agent_id: str,
 
 async def _handle_agent_info_enc(state: "_RelayState", agent_id: str,
                                  data: dict) -> None:
-    """W26: agent.info.enc → Phone (Typ bleibt, ct opak — Parität der
+    """agent.info.enc → Phone (Typ bleibt, ct opak — Parität der
     cron.status.enc-Kette): EIGENER Rate-Bucket, _validate_enc_frame (Form),
     _enc_session_active fail-closed, _relay_replay_allow (Fenster je Kette).
     KEIN Owner-Claim, KEIN Dedup."""
@@ -7777,7 +7758,7 @@ async def _handle_agent_info_enc(state: "_RelayState", agent_id: str,
 
 async def _handle_agent_subagent_done(state: "_RelayState", agent_id: str,
                                       data: dict) -> None:
-    """W23-11-Hoch-Fix: agent.subagent_done (Klar) → Phone. Body
+    """agent.subagent_done (Klar) → Phone. Body
     {child_session_id, child_status, child_summary?, child_goal?,
     parent_session_id?, duration_ms?} — je Downgrade-Schutz, Rate-Bucket
     'agentnotify:*' (Cap 10/10 s). Struktur: child_session_id + child_status
@@ -7828,7 +7809,7 @@ async def _handle_agent_subagent_done(state: "_RelayState", agent_id: str,
 
 async def _handle_agent_idle_transition(state: "_RelayState", agent_id: str,
                                         data: dict) -> None:
-    """W23-11-Hoch-Fix: agent.idle_transition (Klar) → Phone. Body
+    """agent.idle_transition (Klar) → Phone. Body
     {working: false, started_at?} — je Downgrade-Schutz, Rate-Bucket
     'agentnotify:*' (Cap 10/10 s). Struktur: working Pflicht und false."""
     if not _chat_rate_allow(f"agentnotify:{agent_id}", _AGENT_NOTIFY_MAX_PER_10S):
@@ -7863,7 +7844,7 @@ async def _handle_agent_idle_transition(state: "_RelayState", agent_id: str,
 
 async def _handle_agent_w23_notify_enc(state: "_RelayState", agent_id: str,
                                        data: dict) -> None:
-    """W23-11-Hoch-Fix: agent.subagent_done.enc / agent.idle_transition.enc
+    """agent.subagent_done.enc / agent.idle_transition.enc
     → Phone (Typ bleibt, ct opak — Parität cron.status.enc-Kette).
     EIGENER Rate-Bucket, _validate_enc_frame (Form), _enc_session_active
     fail-closed, _relay_replay_allow (Fenster je Kette). KEIN Owner-Claim,
@@ -7905,7 +7886,7 @@ async def _handle_agent_w23_notify_enc(state: "_RelayState", agent_id: str,
 
 
 def _agent_models_ok(models) -> bool:
-    """W16 (Fixliste 35): Struktur-Gate für agent.models-Listen — Liste ≤ 24,
+    """Struktur-Gate für agent.models-Listen — Liste ≤ 24,
     je Eintrag nicht-leerer String ≤ 64. Fail-closed: sonst verwerfen."""
     if models is None:
         return True
@@ -7917,7 +7898,7 @@ def _agent_models_ok(models) -> bool:
     return True
 
 
-# F1/J4-Fund 2: cron.status-Zeilen-Vertrag (Parität
+# cron.status-Zeilen-Vertrag (Parität
 # contrib/hermes-chat-plugin/adapter.py _cron_row + App-Parser
 # DashboardRules/parseCronJobs): name ≤ 64, status ∈ {planned, running,
 # paused}, next_at NUR bei planned mit strikt positivem ms. W26c:
@@ -7929,7 +7910,7 @@ _CRON_KNOWN_STATES = frozenset({"planned", "running", "paused"})
 def _agent_cron_jobs_ok(jobs) -> bool:
     """Struktur-Gate für die cron.status-Jobs-Liste (fail-closed: keine Liste
     oder eine kaputte Zeile = Frame verwerfen — Klartext-Pfad. Der enc-Pfad
-    liest die Liste NICHT, ct bleibt opak). W26c (Jäger-Blocker 1): die
+    liest die Liste NICHT, ct bleibt opak). Die
     Verbriefung cron_id (ECHTE Job-ID des Stores, App-Route für Toggle/
     Löschen) wird DURCHGELASSEN — Form: String ≤ 128, überlang wird geclippt,
     fehlend bleibt die Zeile gültig (Alt-Adapter); ein Form-Verstoß (Nicht-
@@ -7947,7 +7928,7 @@ def _agent_cron_jobs_ok(jobs) -> bool:
             return False
         cron_id = row.get("cron_id")
         if cron_id is not None:
-            # W26c: Verbriefung durchgelassen/geclippt — ohne `continue`,
+            # Verbriefung durchgelassen/geclippt — ohne `continue`,
             # die next_at-Streifen unten bleiben JE Zeile im Prüf-Weg.
             if (isinstance(cron_id, bool) or not isinstance(cron_id, str)
                     or not cron_id.strip()):
@@ -7970,7 +7951,7 @@ def _agent_cron_jobs_ok(jobs) -> bool:
 
 async def _handle_agent_models_enc(state: _RelayState, agent_id: str,
                                    data: dict) -> None:
-    """W16 (Fixliste 35): agent.models.enc → opak ans Phone (Typ bleibt,
+    """agent.models.enc → opak ans Phone (Typ bleibt,
     Listen liegen NUR im ct). Guards wie chat.reply.enc (Rate/Struktur/
     Session/Replay + Owner-Claim)."""
     config = _load_relay_config()
@@ -8009,7 +7990,7 @@ async def _handle_agent_models_enc(state: _RelayState, agent_id: str,
 
 
 async def _handle_agent_models(state: _RelayState, agent_id: str, data: dict) -> None:
-    """W16 (Fixliste 35): agent.models (Klartext-Legacy). Struktur-Gate +
+    """agent.models (Klartext-Legacy). Struktur-Gate +
     Durchreich ans Phone (App entscheidet Downgrade selbst)."""
     config = _load_relay_config()
     if not _chat_rate_allow(f"agentmeta:{agent_id}", _AGENT_META_LIGHT_MAX_PER_SECOND):
@@ -8132,7 +8113,7 @@ async def _handle_agent_media_ack(state: _RelayState, agent_id: str,
         logger.debug("Agent %s: chunk_ack gespoolt (Phone offline)", agent_id)
 
 
-# ── W21 (Anruf P1, Anruf-Konzept): Call-Signaling am Relay ─────────────
+# ── Call-Signaling am Relay ─────────────────────────────
 
 
 def _call_frame_valid_call_id(value) -> Optional[str]:
@@ -8207,7 +8188,7 @@ def _call_enc_passthrough_frame(frame_type: str, agent_id: str, data: dict,
 
 async def _handle_agent_call_invite(state: _RelayState, agent_id: str,
                                     data: dict) -> None:
-    """W21 (Anruf P1): call_invite.enc → opak ans Phone (§3.4: Vollbild
+    """call_invite.enc → opak ans Phone (§3.4: Vollbild
     'incoming call'). kind/reason/say liegen NUR im ct; Klar bleiben IDs.
     Owner-Claim (Parität chat.reply.enc): eine fremde chat_id (Owner =
     anderer Agent) wird verworfen; eine unbekannte chat_id wird vom ERSTEN
@@ -8228,7 +8209,7 @@ async def _handle_agent_call_invite(state: _RelayState, agent_id: str,
 
 async def _handle_agent_call_end(state: _RelayState, agent_id: str,
                                  data: dict) -> None:
-    """W21 (Anruf P1): call_end.enc → opak ans Phone (Auflegen: Agent-Initiative
+    """call_end.enc → opak ans Phone (Auflegen: Agent-Initiative
     ODER Echo des Tools). Gleiche Guards wie der Invite (eigenes Bucket-Member,
     Form, Session, Replay); Owner-Claim unverändert — ein End in einer fremden
     Konversation gilt nicht."""
@@ -8247,9 +8228,9 @@ async def _handle_agent_call_end(state: _RelayState, agent_id: str,
 
 async def _handle_phone_call_signal(state: _RelayState, sender_device_id: str,
                                     data: dict) -> None:
-    """W21 (Anruf P1) + W23-10 (ausgehender Anruf): Phone→Agent Call-Signaling
+    """Phone→Agent Call-Signaling (inkl. ausgehender Anruf):
     (call_ringing/accepted/declined/missed/ended.enc Quittungen + call_request.
-    enc = SIRS Rauf-Anruf aus der App) — fail-closed je SENDER-Gerät:
+    enc = der Rauf-Anruf aus der App) — fail-closed je SENDER-Gerät:
 
     EIGENER Rate-Bucket je Gerät; Session-Broker = Routing-Wahrheit: die
     Session muss BESTÄTIGT und geackt sein UND zu DIESEM Gerät gehören (ein
@@ -8351,7 +8332,7 @@ def _cap_chat_activity(state: _RelayState) -> None:
 
 
 def _chat_client_id_norm(raw) -> Optional[str]:
-    """W31-R3: client_msg_id normalisieren — Optional-Feld, KEINE Pflicht-
+    """client_msg_id normalisieren — Optional-Feld, KEINE Pflicht-
     Validierung (ABWÄRTSKOMPATIBILITÄT: alte Uhren senden das Feld nicht,
     Gift-Werte zählen als Abwesenheit statt 400). Vertragsform: String,
     1-64 Zeichen, UTF-8-codierbar, ohne Steuerzeichen. null = Feld fehlt/
@@ -8369,7 +8350,7 @@ def _chat_client_id_norm(raw) -> Optional[str]:
 
 
 def _prune_chat_client_ids(state: _RelayState) -> None:
-    """W31-R3: TTL-Räumung der client_msg_id-Merkliste (Abgelaufenes raus,
+    """TTL-Räumung der client_msg_id-Merkliste (Abgelaufenes raus,
     leere Geräte-Buckets mit). Aufruf NUR unter broker_lock."""
     cutoff = time.time() - _CHAT_CLIENT_ID_TTL_SECONDS
     for device in list(state.chat_client_ids):
@@ -8382,7 +8363,7 @@ def _prune_chat_client_ids(state: _RelayState) -> None:
 
 def _chat_client_id_claim(state: _RelayState, device_id: str,
                           client_msg_id: str, msg_id: str) -> Optional[dict]:
-    """W31-R3 Spool-Idempotenz: Prüfen + Buchen der client_msg_id je GERÄT
+    """Spool-Idempotenz: Prüfen + Buchen der client_msg_id je GERÄT
     (atomar unter broker_lock). Rückgabe: früherer Datensatz {"ts","msg_id"}
     = WIEDERHOLUNG (Verwurf STILL, ehrliche Log-Zeile am Aufrufer, Agenten-
     kanal nicht doppelt beliefert); None = frisch (jetzt gemarkt, FIFO-Cap
@@ -8497,7 +8478,7 @@ async def _handle_agent_chat_read(state: _RelayState, agent_id: str, data: dict)
     Body {chat_id, msg_id?}: mit msg_id wird genau diese Nachricht gelesen,
     ohne msg_id alle noch nicht gelesenen Nachrichten der chat_id.
     NICHT rate-limited; ungültige Frames = loggen + verwerfen.
-    PH2-FIX (Jäger B3): fremde chat_id (Owner = anderer Agent) wird wie bei
+    Fremde chat_id (Owner = anderer Agent) wird wie bei
     chat.reply verworfen + geloggt — read darf KEIN Cross-Agent-Orakel sein
     (Agent B darf Agent A nichts als 'gelesen' stempeln).
     FIN-T1 RED-03: bei bestätigter E2E-Session wird der KLARTEXT-frame
@@ -8521,7 +8502,7 @@ async def _handle_agent_chat_read(state: _RelayState, agent_id: str, data: dict)
 
 
 async def _reset_agent_activity(state: _RelayState, agent_id: str) -> None:
-    """PH2-FIX (Jäger B5): Agent-WS-Disconnect → Spinner-Reset je chat_id.
+    """Agent-WS-Disconnect → Spinner-Reset je chat_id.
 
     Alle working=true-Marker des Agenten werden zurückgesetzt und je
     betroffener chat_id ein chat.activity-Frame (working=false) ans Phone
@@ -8557,7 +8538,7 @@ async def _handle_agent_chat_activity(state: _RelayState, agent_id: str, data: d
     Body {chat_id, working: true/false, started_at?}. Gleicher working-Wert
     wie der letzte = stilles No-Op (keine Flood). started_at (Unix-ms) kommt
     vom Agenten, Fallback = jetzt. NICHT rate-limited.
-    PH2-FIX (Jäger B3): fremde chat_id (Owner = anderer Agent) wird wie bei
+    Fremde chat_id (Owner = anderer Agent) wird wie bei
     chat.reply verworfen + geloggt — Agent B darf in Agent A's Conversation
     KEINEN Arbeitsstatus vortäuschen.
     FIN-T1 RED-03: bei bestätigter E2E-Session wird der KLARTEXT-Frame
@@ -8594,7 +8575,7 @@ async def _handle_agent_chat_activity(state: _RelayState, agent_id: str, data: d
             return  # Dedup: je Wechsel genau 1 Frame
         state.chat_activity[key] = working
         _cap_chat_activity(state)
-    # W16 (Fixliste 14): klare session_meta am Activity-Frame (Adapter
+    # Klare session_meta am Activity-Frame (Adapter
     # _send_activity) — Struktur-Gate + Pass-Through; App liest sie im
     # Activity-Handler.
     session_meta = data.get("session_meta")
@@ -8638,12 +8619,12 @@ async def _flush_agent_queue(state: _RelayState, agent_id: str, ws: web.WebSocke
             return
         for index, (_ts, message) in enumerate(pending):
             try:
-                # JÄGER J3: enc-Spool-Frames bekommen beim Flush eine frische
+                # enc-Spool-Frames bekommen beim Flush eine frische
                 # ts — sonst verwirft der Adapter alles >10 min STILL, obwohl
                 # der Flush unten schon 'delivered' markiert hat.
-                # W33-S1: Send MIT Timeout-Horizont (Parität zum Phone-
-                # Spool-Flush W29-B1 und zum Live-Pfad G9/_deliver_locked) —
-                # der UNGEBUNDENE send_json-Await war die vierte HoL-Lücke
+                # Send MIT Timeout-Horizont (Parität zum Phone-
+                # Spool-Flush und zum Live-Pfad _deliver_locked) — ein
+                # UNGEBUNDENER send_json-Await wäre eine weitere HoL-Lücke
                 # am selben broker_lock.
                 await asyncio.wait_for(
                     ws.send_json(_refresh_enc_frame_ts(message)),
@@ -8684,7 +8665,7 @@ async def _flush_agent_queue(state: _RelayState, agent_id: str, ws: web.WebSocke
 
 
 def _refresh_enc_frame_ts(message: dict) -> dict:
-    """JÄGER J3 (P1, JAEGE-RFULL 02.11.2026): E2E-Spool vs. 10-min-Freshness.
+    """E2E-Spool vs. 10-min-Freshness.
 
     Der Spool hält enc-Frames bis zu 24 h (_chat_retention_seconds), aber die
     Empfänger-Freshness (adapter.py decrypt_frame / PhoneCryptoPeer.decrypt-
@@ -8752,10 +8733,10 @@ async def _deliver_to_agent(state: _RelayState, agent_id: str, message: dict) ->
         if ws is None or ws.closed:
             return False
         try:
-            # W33-S1: Send MIT Timeout-Horizont (Parität zum Replay-Pfad
-            # _AGENT_REPLAY_SEND_TIMEOUT_S, zum Phone-Live-Pfad G9 und zum
-            # Phone-Spool-Flush W29-B1) — der UNGEBUNDENE send_json-Await
-            # war die fünfte HoL-Lücke am selben broker_lock. Bei Timeout
+            # Send MIT Timeout-Horizont (Parität zum Replay-Pfad
+            # _AGENT_REPLAY_SEND_TIMEOUT_S, zum Phone-Live-Pfad und zum
+            # Phone-Spool-Flush) — ein UNGEBUNDENER send_json-Await
+            # wäre eine weitere HoL-Lücke am selben broker_lock. Bei Timeout
             # bleibt die Message in der Queue (Spool-Erhaltung, M4) und der
             # steckende Socket wird force-closed (Reconnect-Welt).
             await asyncio.wait_for(ws.send_json(message),
@@ -8796,7 +8777,7 @@ async def _deliver_to_phone(state: _RelayState, message: dict,
     - Frame OHNE session_id (Klar-Chat/Status/Presence) → Broadcast an JEDES
       bekannte Gerät (Registry ∪ Slots): live = send, offline = je Gerät
       EIGENE Outbox (spool) — oder bewusst verworfen (spool=False).
-    - W29-G1 (SUB-G): explizite targets überspringen das Session-Routing —
+    - Explizite targets überspringen das Session-Routing —
       der Aufrufer hat die Ziel-Geräte VOR dem Broker-Pop materialisiert
       (Steuer-Reset-Verband: _invalidate_agent_sessions/_handle_agent_
       session_reset poppen die Session VOR dem Push, das session_id-Routing
@@ -8832,7 +8813,7 @@ async def _deliver_to_phone(state: _RelayState, message: dict,
                 state.chat_owner[chat_id] = (claiming_agent, time.time())
                 _cap_chat_owner(state)
         # ── B1-Routing: session_id → Ziel-Gerät, sonst Broadcast ────────────
-        # W29-G1: explizite targets (vom Aufrufer materialisiert) GEWINNEN —
+        # Explizite targets (vom Aufrufer materialisiert) GEWINNEN —
         # kein Routing-Rückfall, kein Broadcast.
         _prune_crypto_sessions(state)
         if targets is None:
@@ -8874,8 +8855,8 @@ async def _deliver_locked(state: _RelayState, message: dict,
             _prune_chat_queue(bucket, _chat_retention_seconds())
             bucket.append((time.time(), message))
         try:
-            # W29-G9 (SUB-G, Jäger F4): Send unter broker_lock MIT Timeout-
-            # Horizont (Parität zum Replay-Pfad d138a76) — vor hier hielt
+            # Send unter broker_lock MIT Timeout-
+            # Horizont — sonst hielt
             # EIN steckender Consumer den GESAMTEN Broker endlos (HoL über
             # Session-Broker/Live-Delivery/Spool-Flush am selben Lock).
             # Timeout → force_close: der steckende Socket ist tot, die
@@ -8925,9 +8906,9 @@ async def _flush_phone_outbox(state: _RelayState,
     SEC-W1 W1C-1: Flush läuft komplett unter broker_lock — Deliver und Flush
     können dasselbe Frame nicht mehr doppelt senden.
 
-    W29-B1: JE Send im Flush-Loop ist wait_for-gebunden
+    JE Send im Flush-Loop ist wait_for-gebunden
     (_PHONE_DELIVER_SEND_TIMEOUT_S, Parität zum Live-Pfad _deliver_locked und
-    zum Replay-Pfad d138a76) — der ungebundene Await wäre der dritte HoL-Weg
+    zum Replay-Pfad) — der ungebundene Await wäre ein weiterer HoL-Weg
     am broker_lock. Timeout → force_close des steckenden Sockets (fail-
     secure, Reconnect-Welt) + Rest INKLUSIVE des aktuellen Frames zurück in
     die Queue (kein Spool-Verlust).
@@ -8955,15 +8936,14 @@ async def _flush_phone_outbox(state: _RelayState,
             return
         for index, (_ts, message) in enumerate(pending):
             try:
-                # JÄGER J3: enc-Spool-Frames bekommen beim Flush eine frische
+                # enc-Spool-Frames bekommen beim Flush eine frische
                 # ts — sonst verwirft das Phone (PhoneCryptoPeer.decryptFrame)
                 # alles >10 min STILL, obwohl der Chip 'delivered' sagt.
                 #
-                # W29-B1 (Jäger W29-B1): Send MIT Timeout-Horizont (Parität
-                # zum Live-Pfad G9/_deliver_locked und zum Replay-Pfad
-                # d138a76) — der UNGEBUNDENE send_json-Await war der DRITTE
-                # HoL-Weg am selben broker_lock (Session-Broker, Live-
-                # Delivery und Spool-Flush).
+                # Send MIT Timeout-Horizont (Parität
+                # zum Live-Pfad _deliver_locked und zum Replay-Pfad) — ein
+                # UNGEBUNDENER send_json-Await wäre weiterer HoL-Weg am selben
+                # broker_lock (Session-Broker, Live-Delivery und Spool-Flush).
                 await asyncio.wait_for(
                     ws.send_json(_refresh_enc_frame_ts(message)),
                     _PHONE_DELIVER_SEND_TIMEOUT_S)
@@ -9148,7 +9128,7 @@ async def _handle_crypto_hello(request: web.Request, state: _RelayState) -> web.
     # device_id kommt aus dem Body (bevorzugt, Parität /key_publish) ODER dem
     # WS-Header-Feld der Kopplung (X-Device-Id); LEGACY-Default = "phone".
     # NUR Durchreichung/Verband — keine Krypto-Änderung, keine neuen Primitives;
-    # der Adapter je Gerät (spätere Welle) führt je (agent, Gerät) die eigne
+    # der Adapter je Gerät führt je (agent, Gerät) die eigne
     # E2E-Session. Eingebene Kennung mit schlechter Form = 400 (fail-closed
     # Input-Gate, Parität zur WS-_parse_device_id-Verwerf-Route).
     raw_device = str(body.get("device_id") or "").strip()
@@ -9302,7 +9282,7 @@ async def _handle_chat(request: web.Request, state: _RelayState) -> web.StreamRe
         if not _utf8_encodable(chat_id):
             return web.json_response(
                 {"error": "chat_id not UTF-8 encodable"}, status=400)
-        # W31-R3 Spool-Idempotenz (client_msg_id, optional): sauberes Token
+        # Spool-Idempotenz (client_msg_id, optional): sauberes Token
         # nehmen; Alles andere (alte Uhr ohne Feld, Gift-Wert) = Abwesenheit
         # → Alt-Verhalten, KEIN 400, keine Pflicht-Validierung.
         cmid = _chat_client_id_norm(body.get("client_msg_id"))
@@ -9331,7 +9311,7 @@ async def _handle_chat(request: web.Request, state: _RelayState) -> web.StreamRe
         }
         async with state.broker_lock:
             _prune_chat_status(state)
-            # W31-R3 Spool-Idempotenz: Genau-Einmal-Merkliste je Gerät —
+            # Spool-Idempotenz: Genau-Einmal-Merkliste je Gerät —
             # WIEDERHOLUNG desselben client_msg_id = Verwurf STILL + ehrliche
             # Log-Zeile (keine Inhalte/Secrets) + Agenten-Kanal nicht doppelt
             # beliefert. Prüfen + Buchen ATOMAR unter diesem Lock (zwei
@@ -9396,7 +9376,7 @@ async def _handle_chat(request: web.Request, state: _RelayState) -> web.StreamRe
     # PH-3: Downgrade-Schutz — besteht eine bestätigte E2E-Session für diesen
     # Agenten, wird Klartext verworfen (kein silent Downgrade; ein reset-ter
     # Agent ohne Session bleibt v0.14-legacy-kompatibel, Spec §3.2).
-    # FIN-T1 RED-03: einheitlicher Guard-Helfer (Warheit des Session-Brokers).
+    # Einheitlicher Guard-Helfer (Wahrheit des Session-Brokers).
     if await _plaintext_drop_guarded(state, agent_id, "http_chat"):
         logger.warning(
             "HTTP /chat: Klartext-Downgrade verworfen — E2E-Session aktiv (Agent %s)", agent_id)
@@ -9416,7 +9396,7 @@ async def _handle_chat(request: web.Request, state: _RelayState) -> web.StreamRe
     }
     if file_ref:
         message["file_ref"] = file_ref
-    # Komposer Welle 12: optionale Composer-Felder (Klartext-Zweig) —
+    # Optionale Composer-Felder (Klartext-Zweig) —
     # nur saubere kurze Tokens weiterreichen; enc-Zweig trägt sie im ct.
     _cm = str(body.get("model") or "").strip()
     _ce = str(body.get("effort") or "").strip()
@@ -9490,12 +9470,12 @@ async def _handle_chat_event(request: web.Request, state: _RelayState) -> web.St
         return web.json_response(
             {"error": f"text too large (max {_CHAT_TEXT_MAX_CHARS} chars)"}, status=413)
 
-    # PH-3 F1 (Jäger P1): Downgrade-SYMMETRIE — /chat_event bekommt den
+    # Downgrade-SYMMETRIE — /chat_event bekommt den
     # gleichen Guard wie /chat: ist für diesen Agenten eine bestätigte E2E-
     # Session aktiv, wird ein KLARTEXT-Frame verworfen (403, kein silent
     # Downgrade — der Agent muss chat.reply.enc senden). Reset-te Agenten
     # ohne Session bleiben v0.14-legacy-kompatibel (Spec §3.2).
-    # FIN-T1 RED-03: einheitlicher Guard-Helfer (Warheit des Session-Brokers).
+    # Einheitlicher Guard-Helfer (Wahrheit des Session-Brokers).
     if await _plaintext_drop_guarded(state, agent_id, "http_chat_event"):
         logger.warning(
             "HTTP /chat_event: Klartext-Downgrade verworfen — E2E-Session aktiv (Agent %s)",
@@ -9824,7 +9804,7 @@ async def _handle_http(
         # langsamen HTTP-Konsumenten warten (put_nowait + bewusster Abbruch
         # bei Überlauf, siehe _on_phone_binary).
         stream_queue = asyncio.Queue(maxsize=256)
-        # W33-N5: Merker je Gerät — Ersatz-Handshake bricht nur DIESEN
+        # Merker je Gerät — Ersatz-Handshake bricht nur DIESEN
         # offenen Vorgang ab, nicht die anderer Geräte.
         stream_queue.device_id = device_for_cmd
         async with state.streams_lock:
