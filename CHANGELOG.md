@@ -4,8 +4,27 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
-### Behoben
+## [0.20.1] – 2026-12-07
+
+**Behoben (Anruf):**
+- **Anruf-Aufrufdaten korrigiert:** Je nach Version des Agenten-Programms kamen die Angaben für einen Anruf (Ansagetext „say“, Antwort erwarten „expect_answer“) nicht beim Werkzeug an — der Anruf klingelte dann ohne Durchsage und meldete trotzdem Erfolg. Das Werkzeug nimmt jetzt beide Aufrufarten entgegen. Erwartetes Aufrufverhalten: „say“ = Text, den die Stimme beim Anruf spricht (leer = nur klingeln); „expect_answer“ = wahr, wenn die gesprochene Antwort als Ergebnis zurückkommen soll.
+- **Anruf ohne vorherige Nachricht:** Ein frisch gekoppeltes Handy kann angerufen werden, auch wenn es noch niemals eine Nachricht geschickt hat — auch nach einem Neustart des Agenten.
+- **Durchsage hören:** Bei einem Anruf mit Ansagetext wartet der Agent, bis der Text zu Ende gesprochen ist, bevor er auflegt.
+- **Anruf-Bildschirm:** In Querlage und bei kleinem Fenster sind „Annehmen“ und „Ablehnen“ wieder erreichbar; Beschriftungen laufen mehrzeilig statt abgeschnitten; die Sprechtaste bleibt nach einem Fehler der Spracherkennung sichtbar.
 - **Anruf nach Erneuerung der verschlüsselten Verbindung:** Nach einer Erneuerung der Verbindung zwischen Handy und Server (sie erneuert sich spätestens täglich) konnte der Agent dich nicht anrufen, bis das Handy dem Server wieder etwas geschickt hatte. Die Kennung der Unterhaltung bleibt bei der Erneuerung jetzt erhalten; der Anruf funktioniert sofort wieder. (Nur Server-Seite, die App bleibt unverändert.)
+
+**Behoben (Vorlesen und Übersetzung):**
+- **Vorlesen in der Systemsprache:** Das Vorlesen und die Sprachausgabe folgen der App- oder Systemsprache (nicht mehr fest Deutsch); Fehlermeldungen dazu sind übersetzt. Ein Text, der direkt nach dem App-Start zum Vorlesen kommt, geht nicht mehr verloren.
+
+**Hinzugefügt:**
+- **Absturzbericht:** Stürzt die App ab, bleibt ein Bericht in der App; beim nächsten Start erscheint ein Hinweis mit „Bericht anzeigen und senden“ (Teilen-Menü, Eintrag unter „Über“). Ohne Nachrichten, Serveradressen oder Schlüssel.
+- **Mehr Schutz für gespeicherte Daten:** Der Chat-Verlauf und der Kopplungscode liegen jetzt verschlüsselt auf dem Handy; vorhandene Daten werden beim ersten Start übernommen.
+
+**Behoben (Senden):**
+- **Zuverlässiger senden:** Eine nicht zustellbare Nachricht wird automatisch bis zu zweimal erneut gesendet (nach 30 und 60 Sekunden). Ohne verschlüsselte Verbindung wird eine Nachricht nicht mehr unverschlüsselt gesendet, sondern es erscheint ein Hinweis. Antworten, die länger zwischengelagert waren, gehen nicht verloren.
+
+**Kleinere Korrekturen:**
+- Start mit belegtem Anschluss (Port) des lokalen Diensts stürzt nicht mehr ab; Datumsangaben folgen der Systemsprache; Bildschirmaufzeichnung startet wieder auf Android 8 bis 11; das Einstellungs-Blatt „Modell & Denken“ lässt sich scrollen.
 
 ## [0.20.0] – 2026-12-05
 
