@@ -2874,6 +2874,13 @@ _AGENT_REPLAY_SEND_TIMEOUT_S = 2.0
 # Horizont — alle DREI Send-Awaits am broker_lock (Session-Broker d138a76,
 # Live-Delivery G9, Spool-Flush) sind jetzt wait_for-gebunden.
 _PHONE_DELIVER_SEND_TIMEOUT_S = 5.0
+# W33-S1: die Agent-Seite des Broker (App→Agent) trug die vierte und fünfte
+# UNGEBUNDENE Send-Await-Lücke am selben broker_lock (_deliver_to_agent
+# Live + _flush_agent_queue Spool-Flush). Selber Horizont und Selber
+# fail-secure-Verband wie der Phone-Pfad: ein Agent, der 5 s lang nicht
+# druckt, ist als Socket tot (force_close + Reconnect-Welt; der Agent-Spool
+# bleibt vollständig in state.chat_inbound — kein Spool-Verlust).
+_AGENT_DELIVER_SEND_TIMEOUT_S = 5.0
 # W4-FIX-JAG2 (S6): chat_status-Cap — die 24-h-Retention (_prune_chat_status)
 # hilft nicht gegen einen Flood FRISCHER msg_ids binnen der Retention (RAM-
 # Flood-Schwester von SEC-W1 D2, nur je msg_id statt je chat_id). FIFO-Cap
@@ -8540,10 +8547,34 @@ async def _flush_agent_queue(state: _RelayState, agent_id: str, ws: web.WebSocke
                 # JÄGER J3: enc-Spool-Frames bekommen beim Flush eine frische
                 # ts — sonst verwirft der Adapter alles >10 min STILL, obwohl
                 # der Flush unten schon 'delivered' markiert hat.
-                await ws.send_json(_refresh_enc_frame_ts(message))
+                # W33-S1: Send MIT Timeout-Horizont (Parität zum Phone-
+                # Spool-Flush W29-B1 und zum Live-Pfad G9/_deliver_locked) —
+                # der UNGEBUNDENE send_json-Await war die vierte HoL-Lücke
+                # am selben broker_lock.
+                await asyncio.wait_for(
+                    ws.send_json(_refresh_enc_frame_ts(message)),
+                    _AGENT_DELIVER_SEND_TIMEOUT_S)
                 # PH2-T10: Spool-Auslieferung = delivered (wie ein Live-Send).
                 if _mark_chat_delivered_if_sent(message):
                     delivered_msgs.append(message)
+            except asyncio.TimeoutError:
+                # Rest inklusive des aktuellen Frames VORNE wieder einreihen
+                # (FIFO-Reihenfolge erhalten — kein Spool-Verlust, Zustellung
+                # über den Reconnect-Flush) + fail-secure force_close:
+                rest = pending[index:]
+                state.chat_inbound.setdefault(
+                    agent_id, _ByteBoundedDeque(maxlen=_CHAT_QUEUE_MAXLEN)
+                ).extendleft(reversed(rest))
+                logger.warning(
+                    "Agent %s: Spool-Auslieferung über %.1f-s-Send-Timeout — "
+                    "steckender Socket force-closed, %d Frame(s) bleiben "
+                    "gespoolt (Broker-Verband bleibt frei)",
+                    agent_id, _AGENT_DELIVER_SEND_TIMEOUT_S, len(rest))
+                try:
+                    ws.force_close()
+                except Exception:
+                    pass
+                return
             except Exception as exc:
                 rest = pending[index:]
                 state.chat_inbound.setdefault(
@@ -8627,7 +8658,24 @@ async def _deliver_to_agent(state: _RelayState, agent_id: str, message: dict) ->
         if ws is None or ws.closed:
             return False
         try:
-            await ws.send_json(message)
+            # W33-S1: Send MIT Timeout-Horizont (Parität zum Replay-Pfad
+            # _AGENT_REPLAY_SEND_TIMEOUT_S, zum Phone-Live-Pfad G9 und zum
+            # Phone-Spool-Flush W29-B1) — der UNGEBUNDENE send_json-Await
+            # war die fünfte HoL-Lücke am selben broker_lock. Bei Timeout
+            # bleibt die Message in der Queue (Spool-Erhaltung, M4) und der
+            # steckende Socket wird force-closed (Reconnect-Welt).
+            await asyncio.wait_for(ws.send_json(message),
+                                   _AGENT_DELIVER_SEND_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            logger.warning(
+                "Chat-Zustellung an Agent %s über %.1f-s-Send-Timeout — "
+                "steckender Socket force-closed, Message bleibt gespoolt",
+                agent_id, _AGENT_DELIVER_SEND_TIMEOUT_S)
+            try:
+                ws.force_close()
+            except Exception:
+                pass
+            return False
         except Exception as exc:
             logger.warning("Chat-Zustellung an Agent %s fehlgeschlagen: %s", agent_id, exc)
             return False
