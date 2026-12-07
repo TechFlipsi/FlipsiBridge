@@ -39,6 +39,14 @@ def relay_state_isolation(tmp_path_factory, monkeypatch):
     # Test-Geräte device-b4a/b in die Live-Ablage; der nächste Lauf las sie.
     monkeypatch.setenv("FLIPSI_PHONE_CHAT_ID_FILE",
                        str(relay_state / "phone-chat-ids.json"))
+    # W33 (OFFEN vom 07.12.): Der Chat-Ziel-Speicher des Adapters
+    # (<state-dir>/<agent>.chats.json, Default ~/.flipsibridge/chat-state) war
+    # ohne Isolation — tests/test_w29_composer_switch.py schrieb die Test-ID
+    # „agent-a“ mit chat-comp-002 in die LIVE-Ablage (bewiesen: Datei gelöscht,
+    # Testlauf erzeugte sie wieder). _cfg fällt auf die Env zurück, deshalb
+    # genügt das Override hier; es kapselt auch relay-identity-pins.json.
+    monkeypatch.setenv("FLIPSI_META_STATE_DIR",
+                       str(relay_state / "meta-state"))
     # W30-W12 (H-1): Revoke-Tombstones gehören zur gekapselten State-Welt —
     # ohne Env fiel je Revoke-Testlauf die /opt-/Plugin-Ablage an (bewiesen:
     # ein Bestandstest schrieb die TEST-ID 'watch-...' als Tombstone in
