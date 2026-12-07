@@ -1,0 +1,133 @@
+package com.hermesandroid.bridge.client
+
+/**
+ * W33-SE6 (S3) — Send-Warteschlange mit begrenztem Neu-Senden: rein, JVM-
+ * testbar (RelayClient führt nur aus; kein Android-Bezug). Vorbild:
+ * WearRelaySpoolRules (fail-soft FIFO + Cap + ehrliche Verlust-Zählung) und
+ * die WearRelayBackoff-Kurve.
+ *
+ * Bisher wurde eine nicht zustellbare Nachricht in sendChat nur als
+ * „✕ Fehlgeschlagen“ markiert — keine Warteschlange, kein automatisches
+ * Neu-Senden. Jetzt: vorübergehende Sende-Arten (keine Verbindung, Warte-
+ * Pflicht auf die E2E-Session, 5xx-Ablehnung, Netz-Ausnahme) landen in der
+ * FIFO-Warteschlange und werden beim nächsten Connect bzw. hello_ack neu
+ * gesendet — BEGRENZT: je Nachricht max. [MAX_ATTEMPTS] Versuche, danach
+ * endgültig raus (ehrlich gezählt, nie still). Endgültige Ablehnungen
+ * (4xx, fehlende Konfiguration) kommen NIE in die Warteschlange.
+ */
+object ChatSendQueueRules {
+
+    /** Cap der wartenden Nachrichten (fail-soft, Parität WearRelaySpoolRules). */
+    const val QUEUE_CAP = 16
+
+    /** Begrenztes Neu-Senden: max. GESAMT-VERSUCHE je Nachricht (Danach ENDE). */
+    const val MAX_ATTEMPTS = 3
+
+    /** Basis-Pause zwischen zwei Versuchen (Drain läuft an Connect-Knoten). */
+    const val RETRY_BASE_MS = 30_000L
+
+    /** Kurven-Deckel (30 s → 60 s → 120 s, Parität Backoff-Verband). */
+    const val RETRY_CAP_MS = 120_000L
+
+    /** Sende-Arten je Fehlerpfad — die Einordnung passiert am Aufrufort. */
+    enum class SendFailureKind {
+        RELAY_UNREACHABLE,        // kein scope / WS nicht verbunden
+        WAIT_VISIBLE_SESSION,     // fail-closed: noch keine E2E-Session (SE1)
+        RELAY_REJECT_5XX,         // Relay antwortet 5xx (vorübergehend)
+        NETWORK,                  // Netz-/URL-Ausnahme beim Senden
+        RELAY_REJECT_FINAL,       // Relay antwortet 4xx (endgültig)
+        NO_CONFIG,                // kein Relay-Server konfiguriert (endgültig)
+    }
+
+    /**
+     * Nur VORÜBERGEHENDE Arten dürfen neu gesendet werden — endgültige
+     * Ablehnungen bleiben beim ehrlichen Chip (kein Endlos-Hammer).
+     */
+    fun retriable(kind: SendFailureKind): Boolean = when (kind) {
+        SendFailureKind.RELAY_UNREACHABLE,
+        SendFailureKind.WAIT_VISIBLE_SESSION,
+        SendFailureKind.RELAY_REJECT_5XX,
+        SendFailureKind.NETWORK,
+        -> true
+        SendFailureKind.RELAY_REJECT_FINAL,
+        SendFailureKind.NO_CONFIG,
+        -> false
+    }
+
+    /** Wartende Sendung (id = RelayClient-Spender, monoton). */
+    data class Item(
+        val id: Long,
+        val agentId: String,
+        val text: String,
+        val sentAtMs: Long,
+        val model: String? = null,
+        val effort: String? = null,
+        val attempts: Int = 1,
+        val nextAttemptMs: Long = 0L,   // 0 = sofort fällig (Drain am Connect)
+    )
+
+    /**
+     * Warteschlangen-Stand: FIFO + kumulative Ehrlichkeits-Zählung (gelungen /
+     * endgültig verworfen — niemals still).
+     */
+    data class State(
+        val items: List<Item> = emptyList(),
+        val deliveredTotal: Int = 0,
+        val droppedTotal: Int = 0,
+    )
+
+    fun empty(): State = State()
+
+    /** FIFO-Cap: der ÄLTESTE fliegt bei Überschuss zuerst raus (gezählt). */
+    fun enqueue(state: State, item: Item): State {
+        val fresh = state.items + item
+        return if (fresh.size <= QUEUE_CAP) {
+            State(fresh, state.deliveredTotal, state.droppedTotal)
+        } else {
+            State(fresh.drop(fresh.size - QUEUE_CAP), state.deliveredTotal,
+                state.droppedTotal + 1)
+        }
+    }
+
+    /** Fällige Einträge (fällig = nächster Versuch-Zeitpunkt <= nowMs). */
+    fun due(state: State, nowMs: Long): List<Item> =
+        state.items.filter { it.nextAttemptMs <= nowMs }
+
+    fun backoffMs(attempt: Int): Long {
+        val shift = (attempt - 1).coerceIn(0, 2)
+        return (RETRY_BASE_MS shl shift).coerceAtMost(RETRY_CAP_MS)
+    }
+
+    /**
+     * Versuch-Ergebnis: gelungen → raus (deliveredTotal++). Gescheitert →
+     * attempts+1 mit Backoff weiter in der Reihe, GRENZE [MAX_ATTEMPTS]
+     * erreicht → endgültig raus (droppedTotal++). Fremde id = unverändert
+     * (idempotent, kein Zähl-Desaster bei Doppel-Lieferung).
+     */
+    fun onAttempt(state: State, id: Long, ok: Boolean, nowMs: Long): State {
+        val item = state.items.firstOrNull { it.id == id } ?: return state
+        val rest = state.items.filterNot { it.id == id }
+        if (ok) return State(rest, state.deliveredTotal + 1, state.droppedTotal)
+        val attempts = item.attempts + 1
+        if (attempts >= MAX_ATTEMPTS) {
+            return State(rest, state.deliveredTotal, state.droppedTotal + 1)
+        }
+        // Backoff nach dem gerade verbrauchten Versuch (Versuch 1 → +30 s,
+        // Versuch 2 → +60 s; Deckel RETRY_CAP_MS).
+        val again = item.copy(
+            attempts = attempts,
+            nextAttemptMs = nowMs + backoffMs(item.attempts),
+        )
+        return State(rest + again, state.deliveredTotal, state.droppedTotal)
+    }
+
+    /**
+     * Endgültiger Verwurf ohne Verbrauch eines Versuchs (z. B. lehnt das
+     * Relay im Nachversand endgültig mit 4xx ab) — raus und gezählt.
+     */
+    fun onGiveUp(state: State, id: Long): State {
+        val item = state.items.firstOrNull { it.id == id } ?: return state
+        val rest = state.items.filterNot { it.id == id }
+        return State(rest, state.deliveredTotal, state.droppedTotal + 1)
+    }
+}

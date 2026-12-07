@@ -1204,6 +1204,11 @@ object RelayClient {
     // W33-SE6 (S2): Agents mit während der Session unzustellbar verworfener
     // Antwort — ermächtigt EIN Verlauf-Nachfordern trotz Bestand (Re-Arm).
     private val backfillGaps = HashSet<String>()
+    // W33-SE6 (S3): Send-Warteschlange mit begrenztem Neu-Senden (Regel in
+    // ChatSendQueueRules — hier nur Ausführung: FIFO-Stand + id-Spender).
+    private val chatSendQueueGate = Any()
+    private var chatSendQueueState = ChatSendQueueRules.empty()
+    private val chatSendQueueIds = java.util.concurrent.atomic.AtomicLong(0L)
     private val syncEchoSeen = LinkedHashSet<String>()  // FIFO 256 (ChatSyncRules.SEEN_CAP)
 
 
@@ -1933,6 +1938,9 @@ object RelayClient {
                 // Verlauf-Request-Spielraum gilt je Connect EINMAL je Agent.
                 synchronized(frameGate) { backfillRequested.clear() }
                 _backfillSyncing.value = emptySet()
+                // W33-SE6 (S3): Verbindung wieder da — fällige Sendungen aus
+                // der Neu-Send-Warteschlange (begrenzt) nachsenden.
+                flushChatSendQueue()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -3526,6 +3534,9 @@ object RelayClient {
             // B5 (Multi-Gerät): frisches Gerät ohne Verlauf fordert den Gateway-
             // Verlauf an (Gate: leerer Verlauf, einmal je Connect × Agent).
             maybeRequestBackfill(agentId)
+            // W33-SE6 (S3): Session steht — Sendungen, die auf die E2E-Session
+            // gewartet hatten, jetzt nachsenden (begrenzt, Regel ChatSendQueueRules).
+            flushChatSendQueue()
             Log.i(TAG, "PH-3: E2E-Session ${sessionId.take(8)} aktiv (Agent ${agentId.take(24)})")
         } catch (e: Exception) {
             // Wrong-Key/PSK → Session verwerfen, KEIN Cleartext-Fallback (Spec §6).
@@ -5779,6 +5790,10 @@ object RelayClient {
         // Default null/false = normale Chat-Nachricht OHNE Felder.
         callId: String? = null,
         spoken: Boolean = false,
+        // W33-SE6 (S3): null = normaler Versand — beim Neu-Send-Abholen trägt
+        // der Aufruf die Warteschlangen-id (Versuch-Buchhaltung: Erfolg = raus,
+        // Vorübergehend-Scheitern = Backoff, MAX_ATTEMPTS-Grenze = ENDE).
+        queueId: Long? = null,
         onResult: (ok: Boolean, error: String?, msgId: String?) -> Unit,
     ) {
         val activeScope = scope
@@ -5788,6 +5803,12 @@ object RelayClient {
             // W18-1a: persist=false (FP-Abgleich) — KEINE Verlaufs-Bubble.
             if (persist) persistChatBubble(agentId, chatId = "", fromAgent = false, text,
                 sentAtMs, status = "failed")
+            // W33-SE6 (S3): statt nur Chip — Warteschlange mit begrenztem
+            // Neu-Senden; der ehrliche '✕ Fehlgeschlagen'-Chip bleibt unverändert.
+            enqueueForChatRetry(
+                ChatSendQueueRules.SendFailureKind.RELAY_UNREACHABLE,
+                agentId, text, sentAtMs, model, effort, queueId,
+            )
             deliverChatResult(onResult, false, "Keine Verbindung zum Relay", null)
             return
         }
@@ -5806,6 +5827,12 @@ object RelayClient {
         ) {
             if (persist) persistChatBubble(agentId, chatId = "", fromAgent = false, text,
                 sentAtMs, status = "failed")
+            // W33-SE6 (S3): Warte-Pflicht auf die Session ist vorübergehend —
+            // nach hello_ack wird nachgesendet (begrenzt).
+            enqueueForChatRetry(
+                ChatSendQueueRules.SendFailureKind.WAIT_VISIBLE_SESSION,
+                agentId, text, sentAtMs, model, effort, queueId,
+            )
             deliverChatResult(onResult, false, chatSendWaitError(), null)
             return
         }
@@ -5881,8 +5908,17 @@ object RelayClient {
                     if (code in 200..299) null else "failed",
                     msgId = msgId)
                 if (code in 200..299) {
+                    // W33-SE6 (S3): Neu-Versand gelungen — Warteschlang-Eintrag
+                    // ehrlich raus (deliveredTotal++).
+                    queueId?.let { chatSendQueueOutcome(it, ok = true, agentId = agentId) }
                     deliverChatResult(onResult, true, null, msgId)
                 } else {
+                    // W33-SE6 (S3): 5xx = vorübergehend → begrenzt neu senden;
+                    // 4xx = endgültige Ablehnung → NUR der ehrliche Chip
+                    // (kein Hammer gegen ein echtes Nein des Relays).
+                    val kind = if (code >= 500) ChatSendQueueRules.SendFailureKind.RELAY_REJECT_5XX
+                        else ChatSendQueueRules.SendFailureKind.RELAY_REJECT_FINAL
+                    enqueueForChatRetry(kind, agentId, text, sentAtMs, model, effort, queueId)
                     deliverChatResult(onResult, false, "Relay lehnte ab (HTTP $code)", null)
                 }
             }.onFailure { e ->
@@ -5890,6 +5926,11 @@ object RelayClient {
                 // verdeckten Versand NICHT (keine Chat-Zeile, W18-1a).
                 if (persist) persistChatBubble(agentId, historyChatId, fromAgent = false, text,
                     sentAtMs, status = "failed")
+                // W33-SE6 (S3): Netz-/URL-Ausnahme = vorübergehend — Warteschlange.
+                enqueueForChatRetry(
+                    ChatSendQueueRules.SendFailureKind.NETWORK,
+                    agentId, text, sentAtMs, model, effort, queueId,
+                )
                 deliverChatResult(onResult, false, e.message?.take(80) ?: "Senden fehlgeschlagen", null)
             }
         }
@@ -5901,6 +5942,105 @@ object RelayClient {
             JsonParser.parseString(it).asJsonObject
                 .get("msg_id")?.takeIf { p -> p.isJsonPrimitive }?.asString
         }.getOrNull()
+    }
+
+    /**
+     * W33-SE6 (S3): Neu-Send-Warteschlange — EINHÄNGE-AUFGABE am Sende-Fehler.
+     * Einordnung nach [ChatSendQueueRules.retriable]: vorübergehende Arten
+     * (Relay unreachable, Session-Warte-Pflicht, 5xx, Netz) kommen in die
+     * begrenzte FIFO; endgültige (4xx, ohne Konfig) bleiben beim ehrlichen
+     * Chip ('✕ Fehlgeschlagen', unverändert). Ein Neu-Versuch-Aufruf mit
+     * [queueId] bucht stattdessen diesen Versuch (Erfolg = raus; vorübergehend
+     * = Backoff; Grenze MAX_ATTEMPTS = endgültig gezählter Verwurf).
+     */
+    private fun enqueueForChatRetry(
+        kind: ChatSendQueueRules.SendFailureKind,
+        agentId: String,
+        text: String,
+        sentAtMs: Long,
+        model: String?,
+        effort: String?,
+        queueId: Long?,
+    ) {
+        if (!ChatSendQueueRules.retriable(kind)) {
+            // Endgültige Ablehnungs-Art: nur der Chip — kein Neu-Senden.
+            queueId?.let { chatSendQueueOutcome(it, ok = false, agentId = agentId, giveUp = true) }
+            return
+        }
+        if (queueId != null) {
+            chatSendQueueOutcome(queueId, ok = false, agentId = agentId)
+            return
+        }
+        val id = chatSendQueueIds.incrementAndGet()
+        val after = synchronized(chatSendQueueGate) {
+            val next = ChatSendQueueRules.enqueue(
+                chatSendQueueState,
+                ChatSendQueueRules.Item(id, agentId, text, sentAtMs, model, effort),
+            )
+            chatSendQueueState = next
+            next
+        }
+        Log.i(
+            TAG,
+            "SE3: Sendung in Neu-Send-Warteschlange (Agent ${agentId.take(24)}, " +
+                "wartend ${after.items.size}, Cap ${ChatSendQueueRules.QUEUE_CAP})",
+        )
+        if (after.droppedTotal > 0 && after.items.size == ChatSendQueueRules.QUEUE_CAP) {
+            Log.w(TAG, "SE3: Warteschlange voll — älteste Sendung endgültig verworfen (gezählt)")
+        }
+    }
+
+    /** Versuch-Buchhaltung: thread-safe, ehrlich gezählt (Erfolg/Verwurf). */
+    private fun chatSendQueueOutcome(id: Long, ok: Boolean, agentId: String, giveUp: Boolean = false) {
+        synchronized(chatSendQueueGate) {
+            val next = if (giveUp) {
+                ChatSendQueueRules.onGiveUp(chatSendQueueState, id)
+            } else {
+                ChatSendQueueRules.onAttempt(
+                    chatSendQueueState, id, ok, System.currentTimeMillis(),
+                )
+            }
+            if (next.droppedTotal > chatSendQueueState.droppedTotal) {
+                Log.w(
+                    TAG,
+                    "SE3: Sendung endgültig verworfen nach " +
+                        "${ChatSendQueueRules.MAX_ATTEMPTS} Versuchen " +
+                        "(Agent ${agentId.take(24)}, verworfen ${next.droppedTotal})",
+                )
+            }
+            chatSendQueueState = next
+        }
+    }
+
+    /**
+     * W33-SE6 (S3): Neu-Send-Abholung — läuft an den Connect-Knoten (WS wieder
+     * da) und nach hello_ack (Session-Warte-Pflicht geheilt). Begrenzt durch
+     * die Regel (QUEUE_CAP, MAX_ATTEMPTS, Backoff); gesendet wird über den
+     * normalen sendChat-Pfad (persist=false — der ehrliche 'Fehlgeschlagen'-
+     * Chip der ersten Zustellung bleibt, keine Doppel-Zeile).
+     */
+    private fun flushChatSendQueue() {
+        val activeScope = scope ?: return
+        if (!isConnected) return
+        val due = synchronized(chatSendQueueGate) {
+            ChatSendQueueRules.due(chatSendQueueState, System.currentTimeMillis())
+        }
+        if (due.isEmpty()) return
+        Log.i(TAG, "SE3: Neu-Senden abholen (${due.size} fällige Sendung(en))")
+        for (item in due) {
+            activeScope.launch {
+                if (!isConnected) return@launch
+                sendChat(
+                    item.agentId, item.text,
+                    sentAtMs = item.sentAtMs,
+                    model = item.model,
+                    effort = item.effort,
+                    persist = false,
+                    queueId = item.id,
+                    onResult = { _, _, _ -> },
+                )
+            }
+        }
     }
 
     /** Chat-Sende-Ergebnis immer auf den Main-Thread posten (UI-Bindung). */
