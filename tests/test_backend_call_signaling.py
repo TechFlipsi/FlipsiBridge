@@ -567,6 +567,32 @@ class TestAdapterCallUser:
         await a.disconnect()
 
     @pytest.mark.asyncio
+    async def test_open_ws_closes_session_on_connect_error(
+            self, tmp_path, monkeypatch):
+        """W33-S6: scheitert ws_connect, wird die frisch geöffnete
+        ClientSession geschlossen (kein Verwaister-Leak je Fehlversuch)."""
+        a, ws = _crypto_adapter(tmp_path)
+        a._ws_factory = None  # echter _open_ws-Pfad (aiohttp gespiegelt)
+        opened = []
+
+        class _FailingSession:
+            def __init__(self):
+                opened.append(self)
+                self.closed = False
+
+            async def ws_connect(self, *args, **kwargs):
+                raise RuntimeError("ws klemmt")
+
+            async def close(self):
+                self.closed = True
+
+        monkeypatch.setattr(aiohttp, "ClientSession", _FailingSession)
+        with pytest.raises(RuntimeError, match="ws klemmt"):
+            await a._open_ws("wss://relay.example.internal/agent_ws")
+        assert len(opened) == 1 and opened[0].closed, \
+            "Session bei jedem Connect-Fehler geschlossen"
+
+    @pytest.mark.asyncio
     async def test_tts_seq_monotonic_and_call_mode_marker(self, tmp_path):
         """call_chunk_seq bleibt monoton je Anruf — Durchsage + Call-Modus-
         Antworten teilen sich denselben Zähler; ohne offenen Anruf kein Marker."""

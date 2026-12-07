@@ -1695,10 +1695,16 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except ImportError as exc:
             raise RuntimeError("aiohttp fehlt — pip install aiohttp") from exc
         session = ClientSession()
-        ws = await session.ws_connect(
-            url, headers={"Authorization": f"Bearer {bearer}"},
-            heartbeat=45.0,  # Präsenz-Heartbeat (Reuse 15-s-Relay-Erkennung, gedrosselt)
-            max_msg_size=2 * 1024 * 1024)  # REL-04: 2-MB-Frame-Limit NICHT anheben
+        try:
+            ws = await session.ws_connect(
+                url, headers={"Authorization": f"Bearer {bearer}"},
+                heartbeat=45.0,  # Präsenz-Heartbeat (Reuse 15-s-Relay-Erkennung, gedrosselt)
+                max_msg_size=2 * 1024 * 1024)  # REL-04: 2-MB-Frame-Limit NICHT anheben
+        except Exception:
+            # W33-S6: Sitzung bei jedem Connect-Fehler schließen — sonst
+            # bleibt eine verwaiste ClientSession offen (Leak je Fehlversuch).
+            await session.close()
+            raise
         ws._flipsi_own_session = session
         setattr(ws, "_flipsi_session", session)  # Cleanup-Referenz für disconnect()
         return ws
