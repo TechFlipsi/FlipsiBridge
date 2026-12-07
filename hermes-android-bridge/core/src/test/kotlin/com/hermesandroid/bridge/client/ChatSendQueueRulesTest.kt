@@ -277,8 +277,8 @@ class ChatSendQueueRulesTest {
         assertEquals("t${ChatSendQueueRules.HEALED_CAP + 5}", list.last().text)
         assertFalse(list.any { it.text == "t1" })
         assertTrue(list.any { it.text == "t6" })
-        // Anfügen unter dem Deckel ändert nichts an der Reihenfolge.
-        assertEquals("t7", list.first().text)
+        // Reihenfolge bleibt: der älteste behaltene Eintrag steht zuerst.
+        assertEquals("t6", list.first().text)
     }
 
     // ── W33-L27 (K1): Wecker-Merker nach dem Beenden des Aufgabenbereichs ────
