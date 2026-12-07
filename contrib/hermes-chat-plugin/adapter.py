@@ -5874,6 +5874,59 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             chunks = chunks[:_CALL_CHUNKS_MAX]
         return chunks
 
+    def _consume_call_voice_answer(self, chat_id: str, name: str,
+                                   answer_text: str, msg_id: str) -> bool:
+        """W33 (Issue-9-Rest, expect_answer Vertrag f): eine im ANRUF gespro-
+        chene Tondatei (Media kind 'voice', Dateiname callAudioName-Format
+        '<call_id>-turnNNN.m4a', App sendet sie NUR im aktiven Call) zählt
+        als Antwort des wartenden Werkzeug-Aufrufs — vorher gab das Tool
+        expect_answer-Zeitablauf zurück, obwohl die App die Antwort längst
+        hochgeladen hatte. KEIN eigener Agenten-Durchlauf (Parität
+        _consume_call_answer): True = konsumiert, Media-Text geht NUR als
+        Tool-Antwort zurück."""
+        if not name:
+            return False
+        m = re.fullmatch(r"([^/\\]+)-turn\d{1,3}\.m4a", name)
+        if not m:
+            return False
+        msg_call_id = m.group(1).strip()
+        if not _CALL_ID_RE.fullmatch(msg_call_id):
+            return False
+        if not answer_text:
+            return False
+        resolved: Optional[tuple] = None
+        with self._calls_lock:
+            for call in self._calls.values():
+                a_fut = call.get("answer_fut")
+                if a_fut is None or a_fut.done():
+                    continue
+                if call.get("call_id") != msg_call_id:
+                    continue
+                allowed = {str(call.get("wire_chat_id") or ""),
+                           str(call.get("gw_chat_id") or "")}
+                bound = call.get("bound_session")
+                if bound is not None and getattr(bound, "chat_id", None):
+                    allowed.add(str(bound.chat_id))
+                allowed.discard("")
+                if chat_id and allowed and chat_id not in allowed:
+                    continue
+                call["answer_fut"] = None
+                resolved = (a_fut, answer_text)
+                break
+        if resolved is None:
+            return False
+        a_fut, answer = resolved
+        if not a_fut.done():
+            a_fut.set_result(answer)
+        if msg_id:
+            try:
+                self._send_read_receipt(chat_id, msg_id)
+            except Exception:
+                logger.debug("FlipsiBridge: chat.read nach Call-Tondatei verworfen")
+        logger.info("FlipsiBridge: Anruf %s — Tondatei-Antwort übernommen (%s)",
+                    _log_id(msg_call_id, 24), name)
+        return True
+
     def _handle_call_signal(self, envelope: dict, etype: str, chat_id: str) -> None:
         """W21 (Anruf P1/P2): call_ringing/accepted/declined/missed/ended.enc →
         Call-Zustandsmaschine (KEIN Gateway-Push — Signaling ist kein Chat-
@@ -6370,6 +6423,15 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         label = _media_kind_label(kind)
         text = (f"[{label}] {name} ({_format_media_bytes(size)}) — "
                 f"gespeichert unter: {path}")
+        # W33 (Issue-9-Rest): Call-Tondatei (kind voice, callAudioName-Format)
+        # während expect_answer → als ANTWORT des wartenden Werkzeug-Aufrufs
+        # konsumieren (kein eigener Agenten-Durchlauf — Parität
+        # _consume_call_answer). Normale Sprachnachrichten (anderer Name)
+        # laufen unverändert in die Deliver-Pipeline.
+        if kind == "voice" and self._consume_call_voice_answer(
+                chat_id, name, text,
+                str(envelope.get("msg_id", "") or "")):
+            return
         # PH2-FIX (Jäger B4)-Parität: verarbeitet → read. W4-B3 (Read-Ack-P3-
         # Fix): die Broker-msg_id des CHUNKS, der das Assembly abgeschlossen
         # hat, wandert in den Deliver-Envelope — danach trägt der EXISTIERENDE
