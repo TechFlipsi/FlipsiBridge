@@ -67,21 +67,21 @@ _INBOUND_ENVELOPE_ALLOWLIST = frozenset(
      # B4 (Multi-Gerät): Backfill-Router-Frame des Relays (ids-only, Klar-
      # Steuer) + Revoke-Verband (Session/Pin-Kappung je Agent).
      "chat.backfill_request", "device.revoked",
-     # W23-11: cron.remove-Rückkanal (Phone→Relay→Agent-WS, ids-only Klar-
+     # cron.remove-Rückkanal (Phone→Relay→Agent-WS, ids-only Klar-
      # Steuer-Frame — Admin-Aktion über die authentifizierte Relay-Kette).
-     # W26: Cron-Steuer-Familie je remove-Muster (pause/resume/add).
+     # Cron-Steuer-Familie je remove-Muster (pause/resume/add).
      "cron.remove", "cron.pause", "cron.resume", "cron.add",
-     # W26: agent.register_ok (Relay→Agent je Einladungscode-Start —
+     # agent.register_ok (Relay→Agent je Einladungscode-Start —
      # dauerhafter Token; ohne aktive Einladung neutraler Zähler-Frame).
      "agent.register_ok",
      # PH-4-T2: Relay-Instanz-Identität je Connect (signed; TOFU-Pin-Verband
      # unten — Chat-Text bleibt Daten, kein Tool-Call-Pfad).
      "agent.ident",
-     # W21 (Anruf P1, Anruf-Konzept): Call-Signaling Rückkanal je
+     # Call-Signaling Rückkanal je
      # Geräte-Session (E2E enc) — KEIN Gateway-Push, nur Call-Zustandsmaschine.
      "call_ringing.enc", "call_accepted.enc", "call_declined.enc",
      "call_missed.enc", "call_ended.enc",
-     # W23-10-Hoch-Fix (Jäger): ausgehender Anruf APP→Agent („Telefon-Knopf
+     # ausgehender Anruf APP→Agent („Telefon-Knopf
      # im Chat-Header") — der Adapter antwortet per call_invite.enc mit
      # DERSSELBEN call_id (Pickup je Brief lane-outbound-call.md).
      "call_request.enc"}
@@ -117,7 +117,7 @@ def _relay_verify_sig(bare: dict, verify_key_hex: str, sig_b64: str) -> bool:
     except Exception:
         return False
 
-# PH-3 (Welle 1): E2E-Crypto-Kern — `cryptography` ist die EINE neue Python-
+# PH-3: E2E-Crypto-Kern — `cryptography` ist die EINE neue Python-
 # Dependency (PH3-CRYPTO-SPEC §0/§1 (i)). Fehlt sie, läuft der Adapter im
 # Legacy-Klartext-Modus (v0.14-Migration §3.2) und lehnt crypto.hello ab.
 try:
@@ -133,7 +133,7 @@ except ImportError:  # pragma: no cover — nur ohne cryptography-Install
     _HAS_CRYPTO = False
 
 # ── PH-3: fb-v1-Protokoll-Parameter (Byte-exakter Vertrag: siehe
-# KDF-Testvektoren-Doku (intern) — Kotlin Welle 2 implementiert DAEGEN) ──
+# KDF-Testvektoren-Doku (intern) — Kotlin-Seite implementiert DAEGEN) ──
 _REPLAY_WINDOW = 100              # Counter-Fenster je Richtung
 _FRAME_MAX_AGE_MS = 10 * 60 * 1000  # Frame-Altersgrenze (Replay-Fenster 100 + 10 min)
 _SKIPPED_KEY_CACHE_MAX = 100      # OOO-Nachrichten-Cache (Cap = Replay-Bound)
@@ -153,14 +153,14 @@ _SEEN_PEER_PUBS_MAX = 4           # Replay-Schutz: gesehene Peer-Ratchet-Pubs
 # seq=0 zusätzlich kind/name/mime/size), Daten NUR im AES-GCM-ct (Payload:
 # {media_id, seq, total, data(b64), sha256(Chunk 0)}). Der Agent bestätigt
 # JE Chunk mit chat.media.chunk_ack (Progress für die Phone-UI). Parität
-# zu tools/android_relay.py (MEDIA-T1) und PhoneCryptoPeer (Kotlin Welle).
+# zu tools/android_relay.py (MEDIA-T1) und PhoneCryptoPeer (Kotlin-Seite).
 _MEDIA_CHUNK_BYTES = 192 * 1024   # raw je Chunk → Frame ~350 KB (J4: < 2 MB)
 _MEDIA_MAX_CHUNKS = 4096
 _MEDIA_MAX_BYTES = 50 * 1024 * 1024      # Deckel je Datei (Relay prüft size)
 _MEDIA_DIR_MAX_BYTES = 200 * 1024 * 1024  # Retention: Media-Dir-Gesamtbudget
 _MEDIA_ASSEMBLERS_MAX = 8                 # gleichzeitige halbfertige Uploads
 _MEDIA_ASSEMBLER_TTL_S = 30 * 60          # halbfertige Assemblies entsorgen
-# W21 (G12, Anruf-Konzept): "screengrab" = Agent-Screenshot aus dem
+# "screengrab" = Agent-Screenshot aus dem
 # Bedienungshilfen-Pfad — Bild lebt beim Agent NUR für die Vision-Analyse;
 # KEIN Galerie-/MediaStore-Weg am Phone (App-Lane), Meta-Lauf hier identisch.
 _MEDIA_KINDS = frozenset({"image", "video", "file", "voice", "screengrab"})
@@ -176,7 +176,7 @@ _MEDIA_KINDS = frozenset({"image", "video", "file", "voice", "screengrab"})
 # Agent-Antworten laufen nie durch _dispatch_frame (kein Loop-Risiko).
 _SLASH_COMMANDS = frozenset({"new", "status", "help"})
 
-# Komposer Welle 12: Whitelist für die /model-Übersetzung (Injection-Schutz)
+# Whitelist für die /model-Übersetzung (Injection-Schutz)
 _COMPOSER_MODEL_RE = re.compile(r"^[A-Za-z0-9._:@/+-]{1,64}$")
 _COMPOSER_EFFORTS = frozenset({"low", "medium", "high", "max"})
 _HELP_TEXT = (
@@ -187,7 +187,7 @@ _HELP_TEXT = (
     "Hinweis: Befehle steuert der Adapter, nicht die App."
 )
 
-# ── W18 (17.11.2026): agent.models-Broadcast (Fixliste 35) ───────────────
+# ── agent.models-Broadcast ───────────────
 # Das Modell & Denken-Sheet der App braucht die WÄHLISTE vom Server, sonst
 # bleibt nur „Auto". Der Adapter sammelt den Katalog + aktuelles Modell/
 # Denk-Stufe aus der Agenten-Konfiguration und broadcastet sie:
@@ -198,7 +198,7 @@ _HELP_TEXT = (
 # Verband: chat.session_meta (Fixliste 14) — enc-Spiegel bei aktiver Session,
 # Klartext nur, wenn KEINE Session aktiv (der App-Downgrade-Guard verwirft
 # Klartext bei aktiver Session). Der Relay ist opaker Pass-Through mit den
-# Typen 'agent.models'/'agent.models.enc' (Fixliste 35, W16-Verband); Struktur-
+# Typen 'agent.models'/'agent.models.enc'; Struktur-
 # Gate-Parität zum Relay-_agent_models_ok + App-MAX_AGENT_MODELS.
 AGENT_MODELS_FRAME = "agent.models"
 AGENT_MODELS_ENC_FRAME = "agent.models.enc"
@@ -212,7 +212,7 @@ AGENT_MODELS_DEFAULT_CATALOG: tuple[str, ...] = (
     "mistral-large-4", "minimax-m3", "kimi-k3:cloud",
 )
 
-# ── W19 (17.11.2026): agent.status-Broadcast (Hook-Verband) ─────────────
+# ── agent.status-Broadcast (Hook-Verband) ──────────
 # Live-Arbeitszustand je Agent auf der bestehenden Agent-WS: der Dashboard-
 # Pill/Slot-Verband der App (AgentStatusRules.kt, Relay-Vertrag bff3e63) liest
 #   {agent_id, working, started_at, label?(≤64), sub?{id≤64,name≤64}, end?}.
@@ -234,7 +234,7 @@ AGENT_MODELS_DEFAULT_CATALOG: tuple[str, ...] = (
 AGENT_STATUS_FRAME = "agent.status"
 AGENT_STATUS_ENC_FRAME = "agent.status.enc"
 _STATUS_PLATFORM_ID = "flipsibridge"   # Plattform-ID dieses Adapters (Whitelist-Kopf)
-# W19-Verband (17.11., Befund: Pill zeigte Discord/Telegram-Turns nie): Agentarbeit ist
+# Agentarbeit ist
 # plattformübergreifend sichtbar — Events dieser Plattformen zählen als eigener Agent-Status.
 _STATUS_PLATFORM_WHITELIST = frozenset({_STATUS_PLATFORM_ID, "discord", "telegram"})
 _STATUS_LABEL_CAP = 64                 # Relay-Gate-Parität: label/sub je str ≤ 64
@@ -248,10 +248,10 @@ _STATUS_WEB_LABEL = "Sucht im Web"     # web-Verband-Label (fester Vertrag an di
 # APP-GENERISCH (der App ist es egal, welcher Agent schickt): Frame lebt je
 # AGENT (chat_id "agent-global", Parität agent.status), Payload nur Bekanntes:
 #   {jobs: [{name ≤64, cron_id ≤128 (Verbriefung = ECHTE Job-ID des Gateway-
-#   stores, dieselbe Kennung wie remove/pause/resume_job — W26c; fehlt sie
+#   stores, dieselbe Kennung wie remove/pause/resume_job; fehlt sie
 #   im Record bleibt die Zeile ehrlich ohne Verbriefung), status:
 #   running|planned|paused, next_at?: unix-ms}]}
-# W29 (SUB-E F5, RC-4) — NEUES Feld = APP-VERTRAG (App-Lane baut danach):
+# NEUES Feld = APP-VERTRAG (App-Lane baut danach):
 #   jobs_truncated: true  (Boolsch, NUR im gekappten Zustand — Feld FEHLT
 #   komplett, solange alle Zeilen passen; NIE false im Wire)
 #   Semantik: die jobs-Liste hält JE Agent-Frame _CRON_STATUS_JOBS_MAX
@@ -276,7 +276,7 @@ CRON_STATUS_ENC_FRAME = "cron.status.enc"
 # ehrliche Kappen-Schutz — jetzt sichtbar je jobs_truncated-Vertrag oben.
 _CRON_STATUS_JOBS_MAX = 32             # Liste gekappt (RAM-/Frame-Schutz, ehrlich)
 
-# ── W29 P-0a (30.11.2026): E2E-Session-Re-Establishment ─────────────────
+# ── E2E-Session-Re-Establishment ──────────
 # Der Adapter hält E2E-Session-Keys NUR im RAM (_crypto_sessions) — nach
 # einem Gateway-Neustart sind ALLE Keys weg, während Phone + Relay-Broker
 # die Session weiterhalten: der Adapter sendet dann ALLES in Klartext, der
@@ -291,7 +291,7 @@ _CRON_STATUS_JOBS_MAX = 32             # Liste gekappt (RAM-/Frame-Schutz, ehrli
 # im Klartext-crypto.hello-Verband ohnehin öffentlich. Frame-Typ muss in
 # der Relay-Allowlist (_AGENT_FRAME_TYPES) stehen (EMIT-ALLOWLIST-Verband).
 AGENT_SESSIONS_FRAME = "agent.sessions"
-# W29-G8 (SUB-G, Jäger-Fund D3): echte Konstanten-Kopplung statt Kommentar —
+# echte Konstanten-Kopplung statt Kommentar —
 # _emit_agent_sessions listet ids[:B3_SESSIONS_CAP] LIVE aus derselben
 # Konstante, die auch die Session-Map begrenzt (Eviction in _adopt_session).
 # Divergierte der Report-Cap (früher hartkodiertes 8 mit nur einem Kommentar
@@ -305,10 +305,10 @@ _CRON_STATUS_NAME_CAP = 64             # Parität Label-Cap (Relay-Gate-Welt)
 _CRON_STATUS_SEND_TIMEOUT_S = 0.5      # Status-Send-Gate (fail-soft, Parität)
 _CRON_STATES_ORDER = {"running": 0, "planned": 1, "paused": 2}
 _CRON_REFRESH_S = 2.0                  # Refresh/Change-Poll (env FLIPSI_CRON_REFRESH_S)
-                                       # W23-11: je Änderung ≤ 2 s (stat + Change-Detect)
+                                       # je Änderung ≤ 2 s (stat + Change-Detect)
 _CRON_STORE_TTL_S = 15.0               # Store-Lese-Cache-Fallback (read-only, kein Lock-I/O)
 
-# ── W23-11 (23.11.2026): Cron-Feed je Änderung + cron.remove-Rückkanal ───
+# ── Cron-Feed je Änderung + cron.remove-Rückkanal ──
 # + Sub-Agent-/Agent-FERTIG-Benachrichtigung (Phone-Fan-out):
 # (1) FEED je Änderung: emit_cron_status liest den Store JE Mal live (mtime-
 #     Live-Prüfung, keine TTL-Stale-Fenster); der Refresh-Poll (≤ 2 s) feuert
@@ -322,7 +322,7 @@ _CRON_STORE_TTL_S = 15.0               # Store-Lese-Cache-Fallback (read-only, k
 #     authentifizierte Relay-Kette (Phone-WS-Bearer / Agent-Token); der
 #     Adapter prüft zusätzlich die agent_id-Namespace-Grenze.
 # (3) agent.subagent_done (Klar je Agent / E2E je Geräte-Session): nach
-#     subagent_stop (W19-Hook existiert) — Phone-Fan-out über die bestehende
+#     subagent_stop (Hook existiert) — Phone-Fan-out über die bestehende
 #     Agent-WS; Payload {child_session_id, parent_session_id, child_status,
 #     child_summary, child_goal, duration_ms}. Fail-soft: leere summary ok
 #     (goal als Fallback), Cap 64 Z je Text (Parität Label-Cap).
@@ -340,7 +340,7 @@ IDLE_TRANSITION_FRAME = "agent.idle_transition"
 IDLE_TRANSITION_ENC_FRAME = "agent.idle_transition.enc"
 CRON_REMOVE_REQUEST_FRAME = "cron.remove"
 CRON_REMOVE_OK_FRAME = "cron.remove_ok"
-# ── W26: Cron-Steuer-Familie (pause/resume/add) je remove-Muster ───────
+# ── Cron-Steuer-Familie (pause/resume/add) je remove-Muster ────
 # Dieselbe Kette wie cron.remove (Phone→Relay→Agent-WS, ids-only Klar-Steuer):
 # in-process Gateway-API (cron.jobs.pause_job/resume_job/create_job — NIE
 # jobs.json roh schreiben), ACK *_ok {ok, error?, cron_id, …, agent_id}, NIE
@@ -357,8 +357,8 @@ CRON_RESUME_REQUEST_FRAME = "cron.resume"
 CRON_RESUME_OK_FRAME = "cron.resume_ok"
 CRON_ADD_REQUEST_FRAME = "cron.add"
 CRON_ADD_OK_FRAME = "cron.add_ok"
-# ── W26c (Jäger-Blocker 2): die *_ok-ACK-Familie stirbt NIE je aktiver ───────
-# E2E-Session. Bis W26b flog das ACK im Klartext auf den Agent-WS — bei einer
+# ── Die *_ok-ACK-Familie stirbt NIE je aktiver ────
+# E2E-Session. Das ACK geht nie im Klartext auf die Agent-WS — bei einer
 # aktiven Session verwirft der Relay den Klartext (Downgrade-Schutz) und das
 # Phone hörte die Antwort NIE (Fehl-Snacks, getretene Toggles). Wie
 # emit_cron_status enc-first: JE offene Geräte-Session ihr eigenes *.enc
@@ -377,7 +377,7 @@ _CRON_ADD_DELIVER_CAP = 64             # deliver-Pass-through (Kurzfeld)
 _CRON_ADD_JOB_JSON_MAX = 8192          # job-JSON ≤ 8 KB (Frame-/RAM-Schutz)
 _CRON_CTRL_RATE_WINDOW_S = 10.0        # Rate-Schild je Adapter (Parität remove)
 _CRON_CTRL_RATE_MAX = 10               #  — eigener Budget-Topf der Steuer-Aktionen
-# ── W26: agent.info je Connect/Reconnect/Handshake (Caps-Familie) ────────────
+# ── agent.info je Connect/Reconnect/Handshake (Caps-Familie) ────────
 # {type:"agent.info", v:1, agent_id, display_name, adapter_caps, gateway:{}} —
 # caps = die Frame-Typen, die DIESE Adapter-Version wirklich unterstützt
 # (versions-fail-soft: die App zeigt nur Buttons je caps, ältere Adapter
@@ -388,7 +388,7 @@ AGENT_INFO_ENC_FRAME = "agent.info.enc"
 _AGENT_INFO_ADAPTER_CAPS = (
     "cron.status", "cron.remove", "cron.pause", "cron.resume", "cron.add",
     "models", "status")
-# ── W26: Agent-Einladungscode beim Start (FLIPSI_AGENT_INVITE) ───────────────
+# ── Agent-Einladungscode beim Start (FLIPSI_AGENT_INVITE) ──────────
 # Einmal-Code → dauerhafter Token: der Adapter verbindet mit
 # Authorization: Bearer <Einladungscode> (je Relay-Lane-Vertrag) und erwartet
 # agent.register_ok {agent_token}. Der dauerhafte Token wandert in die
@@ -406,11 +406,11 @@ _CRON_REMOVE_RATE_WINDOW_S = 10.0      # Rate-Schild je Adapter (DoS-Grenze am
 _CRON_REMOVE_RATE_MAX = 10             #  WS-Loop; der Relay-Admin-Auth bleibt der
                                        #  eigentliche Gate)
 
-# ── F3 (18.11.2026, offener Verband seit W19): chat.session_meta ────────
+# ── F3: chat.session_meta ────
 # push_session_meta aus dem hermes-android-plugin (P40-Verband) in den Live-
 # Adapter nachziehen: Entry-Point der Gateway-Side-Hooks (flipsi-session-meta —
 # beobachtet agent:start/step/end + async_delegations, pusht Session-Quelle +
-# aktives Modell + laufende Sub-Agenten). Seit W19 liefen diese Pushes INS LEERE
+# aktives Modell + laufende Sub-Agenten). Diese Pushes liefen lange INS LEERE
 # (Hook skippte bei is_connected=False; Adapter hatte die Methode nicht — jeder
 # Aufruf = Exception → Log-Zeile). FIX hier: Queue statt Skip — Nicht-verbundene
 # Pushes werden je chat_id REPLACE-geparkt und nach dem Reconnect nachgeliefert.
@@ -441,7 +441,7 @@ B3_HISTORY_K = 200            # K je Agent-Chat (Plan Kap. 4.1: K = 200, env-tun
 B3_BACKFILL_MAX = 200         # Backfill-K je Anfrage (Deckel, Parität zum Plan-K)
 B3_BACKFILL_RATE_S = 30.0     # je Session max 1 Backfill-Request je 30 s (DoS-Schild)
 B3_DEVICE_PIN_CAP = 8         # Pin-Map je Agent (Plan Kap. 3.1: Cap 8 Pins/Agent)
-# W29-G8: B3_SESSIONS_CAP lebt JETZT oben am agent.sessions-Verband — der
+# B3_SESSIONS_CAP lebt oben am agent.sessions-Verband — der
 # Report-Cap _AGENT_SESSIONS_REPORT_CAP ist daraus ABGELEITET (eine Definition,
 # keine Zweit-Stelle zum Vergessen).
 B3_SYNC_ECHO_DEDUP = 256      # FIFO-Dedupe je Echo (kein Doppel-/Re-Echo je msg_id)
@@ -455,7 +455,7 @@ B3_STATUS_SNAPSHOT_CAP = 500  # Parität App ChatBackfillRules.STATUS_SNAPSHOT_C
 B3_STATUS_KNOWN = frozenset({"queued", "delivered", "read", "failed"})
 B3_DEVICE_REVOKED_FRAME = "device.revoked"  # Revoke-Verband (Relay→Adapter)
 
-# ── W21 (Schiene „Anruf", Anruf-Konzept): Call-Signaling ─
+# ── Call-Signaling ──────────
 # Adapter-Seite des kleinen Signaling-Satzes: der Agent INITIIERT (Tool
 # flipsi_call_user, Capability „calls" — Freigabe-Gate Parität android_call),
 # das Phone quittiert (ringing/accepted/declined/missed/ended.enc je Geräte-
@@ -483,7 +483,7 @@ _CALL_CHUNK_MAX_CHARS = 600               # TTS-Chunks satzweise (§3.3: früh r
 _CALL_CHUNKS_MAX = 32                     # harter Chunk-Deckel je Durchsage
 _CALLS_CAP = 16                           # FIFO-RAM-Schutz der Call-Map
 _CALL_STATE_TTL_S = 600                   # Terminal-Einträge altern (Spätsignale)
-# W33-S6: nur beendete Anrufe altern/verdrängen — ringing/accepted bleiben.
+# nur beendete Anrufe altern/verdrängen — ringing/accepted bleiben.
 _CALLS_TERMINAL = frozenset({"declined", "ended", "missed", "failed"})
 _CALL_RING_TIMEOUT_MIN_S = 5.0
 _CALL_RING_TIMEOUT_MAX_S = 120.0
@@ -561,7 +561,7 @@ def _media_kind_label(kind: str) -> str:
         "video": "Video",
         "file": "Datei",
         "voice": "Sprachnachricht",
-        # W21 (G12): Agent-Screenshots werden als solche angezeigt.
+        # Agent-Screenshots werden als solche angezeigt.
         "screengrab": "Screenshot",
     }.get(kind, "Datei")
 
@@ -723,7 +723,7 @@ def _enc_aad(session_id: str, chat_id: str, agent_id: str,
              kind: Optional[str] = None) -> bytes:
     """AAD = 'fb-v1|session_id|chat_id|agent_id' (Typ bewusst NICHT drin:
     der Relay benennt chat.reply.enc → chat.event.enc um).
-    W33: kind ist gesetzt (Session 'aad_kind_v2') → 'fb-v2|session_id|
+        Kind ist gesetzt (Session 'aad_kind_v2') → 'fb-v2|session_id|
     chat_id|agent_id|<Art>' — die Art des Rahmens (Chat/Anruf-Einladung/
     Anruf-Signal/Verlauf) ist bindend, ein abgefangener ct kann nicht als
     andere Art eingespielt werden. kind=None → Rückfall fb-v1 (Alt-Sessions,
@@ -733,7 +733,7 @@ def _enc_aad(session_id: str, chat_id: str, agent_id: str,
     dokumentierte Acceptance, kein Fix:
       * Kompat: jede AAD-Änderung bricht die laufenden Alt-Adapter/APK-
         Sessions (AAD steckt in JE enc-Frame; keine Übergangsvariante ohne
-        Doppel-Decode-Pfad). Frame-Typen sind in dieser Welle unveränderlich.
+        Doppel-Decode-Pfad). Frame-Typen sind unveränderlich.
       * Realitätsgrad: der Kanal ist TLS-gebunden (eigene Relay-URL, Pin-
         Verband) — msg_id-Substitution erfordert eine Relay-Kompromittierung,
         gegen die AAD ohnehin nichts schützt (der Relay öffnet nie ct).
@@ -741,7 +741,7 @@ def _enc_aad(session_id: str, chat_id: str, agent_id: str,
         Schlüssel), kein Integritätsträger — der Inhalts-Schutz trägt ct+
         AAD; ein gefälschtes msg_id ohne passenden ts/Status-Wegwerfen
         verschiebt nur, WO ein legitimer Frame ankommt, nicht WAS drin steht.
-    Falls eine künftige Welle Bindung nachholt: AAD-Extension-Feld + Version-
+        Falls künftig eine AAD-Bindung nachgeholt wird: AAD-Extension-Feld + Version-
     Sprung des enc-Formats, NIE still auf denselben Verband umschalten.
     """
     # SEC-W1 B F-02: Surrogate-haltige IDs warfen UnicodeEncodeError, der
@@ -805,7 +805,7 @@ class DoubleRatchet:
         # sie bricht die RK-Parität (1-Advance passt nie auf die 2-Advance-
         # Ratchet-Schritte des Peers → GCM-Desync). rotate_every erzeugt daher
         # nur einen HINWEIS (hdr.rot=1) nach N Frames ohne DH-Schritt — das
-        # Phone (Welle 2) kann darauf mit einer frischen crypto.hello antworten.
+        # Phone kann darauf mit einer frischen crypto.hello antworten.
         self.sent_since_dh = 0        # gesendete Frames seit letztem Ratchet-Schritt
 
     # -- Init (Rollen) -------------------------------------------------------
@@ -920,7 +920,7 @@ class DoubleRatchet:
         if self.dh_r is not None and remote != self.dh_r:
             if remote.hex() in self._seen_peer_pubs:
                 raise CryptoFrameError("alter Ratchet-Key (Replay)")
-            # PH-3 F2 (Jäger P2): pn-Cap — hdr.pn ist ANGREIFER-KONTROLLIERT
+            # PH-3 F2: pn-Cap — hdr.pn ist ANGREIFER-KONTROLLIERT
             # (bis 2³¹); ohne Cap leitet _skip_message_keys Milliarden
             # Message-Keys ab (CPU/RAM-DoS). Grenze = Empfangs-Fenster
             # (Parität: Kotlin DoubleRatchet.decrypt, gleiche Meldung).
@@ -954,7 +954,7 @@ class _CryptoSessionBase:
         self.created = time.time()
         self.ratchet = DoubleRatchet(root_key, rotate_every=rotate_every)
         self._fp_hex = session_fp_hex
-        # W33 SE5: Art-bindendes AAD (fb-v2) nur, wenn die Übergangs-Verhandlung
+        # Art-bindendes AAD (fb-v2) nur, wenn die Übergangs-Verhandlung
         # (Hello 'aad_kind_v2' + hello_ack-Feld) es BEIDSEITIG einschaltet.
         self.aad_kind_v2 = False
 
@@ -999,7 +999,7 @@ class _CryptoSessionBase:
             if self.expired():
                 raise CryptoFrameError("Session abgelaufen (>24h)")
             ts = frame.get("ts")
-            # PH-3 F3 (Jäger P2): ts ist PFLICHT — ein fehlender ts übersprang
+            # PH-3 F3: ts ist PFLICHT — ein fehlender ts übersprang
             # bis jetzt die 10-min-Fenster-Prüfung (Replay-Schutz umgehbar).
             # Parität: Kotlin PhoneCryptoPeer.decryptFrame, gleiche Meldung.
             if not isinstance(ts, (int, float)) or isinstance(ts, bool):
@@ -1011,11 +1011,9 @@ class _CryptoSessionBase:
                 raise CryptoFrameError("ts nicht endlich (NaN/inf)")
             if ts < int(time.time() * 1000) - _FRAME_MAX_AGE_MS:
                 raise CryptoFrameError("Frame zu alt (>10 min)")
-            # JÄGER J11 (P2, JAEGE-RFULL 02.11.2026): Zukunfts-Grenze fehlte —
-            # SEC-W1 W1C-8 fixierte das ±10-min-Fenster nur am Relay + Phone
-            # (PhoneCryptoPeer.decryptFrame), der Adapter prüfte nur die
-            # Vergangenheit: ein ts aus der Zukunft (+1 h) passierte die
-            # Freshness. Symmetrische Obergrenze, Parität zur Untergrenze.
+            # Zukunfts-Grenze: ein ts aus der Zukunft (+1 h) passierte sonst die
+            # Freshness — das ±10-min-Fenster gilt daher symmetrisch am
+            # Adapter (Parität zur Untergrenze und zum Relay/Phone).
             if ts > int(time.time() * 1000) + _FRAME_MAX_AGE_MS:
                 raise CryptoFrameError("Frame aus der Zukunft (>10 min)")
             nonce = _b64d(str(frame.get("nonce") or ""))
@@ -1079,7 +1077,7 @@ class AgentCryptoSession(_CryptoSessionBase):
                          ik_p, ek_p, spk_p, ik_a, spk_a)
         sess = cls(session_id, agent_id, kdf["root0"], kdf["session_fp"], rotate_every)
         sess.ratchet.init_responder(ek_p)
-        # W33 SE5: Übergang Art-AAD — das Phone bietet 'aad_kind_v2' an; nur
+        # Übergang Art-AAD — das Phone bietet 'aad_kind_v2' an; nur
         # wenn beide Seiten es können (Hello-Feld gesetzt UND Ack-Feld gesetzt)
         # nutzt die Session fb-v2 (Art im AAD), sonst Rückfall fb-v1 (App
         # 0.20.0 und älter, laufende Alt-Sessions).
@@ -1097,7 +1095,7 @@ class AgentCryptoSession(_CryptoSessionBase):
             "kex_pub": sess.ratchet.dh_pub.hex(),
             "nonce": _b64e(ack_nonce),
             "ct": _b64e(ack_ct),
-            # W33 SE5: Ack-Feld = Agent kann Art-AAD — die Session schaltet
+            # Ack-Feld = Agent kann Art-AAD — die Session schaltet
             # nur auf fb-v2, wenn AUCH das Hello-Feld gesetzt war.
             "aad_kind_v2": sess.aad_kind_v2,
         }
@@ -1106,7 +1104,7 @@ class AgentCryptoSession(_CryptoSessionBase):
 
 class PhoneCryptoPeer(_CryptoSessionBase):
     """App-REFERENZ-Implementierung (Phone-Initiator) — Python-Gegenstelle
-    für E2E-Tests + byte-exakte Vorlage für Kotlin Welle 2. NICHT im
+    für E2E-Tests + byte-exakte Vorlage für die Kotlin-Seite. NICHT im
     Produktiv-Adapter-Pfad (der Adapter ist ausschließlich Responder)."""
 
     def __init__(self, agent_id: str, agent_ik_pub_hex: str,
@@ -1146,7 +1144,7 @@ class PhoneCryptoPeer(_CryptoSessionBase):
             "ik_pub": self.ik_pub.hex(),
             "ek_pub": self.ek_pub.hex(),
             "spk_pub": self.spk_pub.hex(),
-            # W33 SE5: Phone bietet Art-AAD (fb-v2) an; das hello_ack-Feld
+            # Phone bietet Art-AAD (fb-v2) an; das hello_ack-Feld
             # entscheidet, ob die Session es nutzt (Rückfall fb-v1 ohne Feld).
             "aad_kind_v2": True,
             "ts": int(time.time() * 1000),
@@ -1170,7 +1168,7 @@ class PhoneCryptoPeer(_CryptoSessionBase):
         if pt != b"flipsi-verify-v1|" + self.session_id.encode("utf-8"):
             raise CryptoFrameError("hello_ack-Payload falsch")
         self.ratchet.init_initiator(self.ek_priv, self.ek_pub, kex_pub)
-        # W33 SE5: Art-AAD nur, wenn der Agent im hello_ack bestätigt hat
+        # Art-AAD nur, wenn der Agent im hello_ack bestätigt hat
         # (alter Server ohne Feld → Rückfall fb-v1).
         self.aad_kind_v2 = bool(ack.get("aad_kind_v2"))
         self.created = time.time()
@@ -1309,7 +1307,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 "defaultet auf die Relay-URL selbst (Tautologie, keine unabhängige "
                 "Vertrauenswurzel). Für Produktion die Whitelist unabhängig setzen.")
 
-        # --- PH-3 (Welle 1): E2E-Crypto-Config (Agent = Responder) ---
+        # --- PH-3: E2E-Crypto-Config (Agent = Responder) ---
         # Identity-File: X25519 Identity+PreKey, 0600, Private Keys nie geloggt.
         self.identity_file: str = _cfg(extra, "FLIPSI_IDENTITY_FILE") or os.path.join(
             os.path.expanduser("~"), ".flipsibridge", "agent-identity.json")
@@ -1402,7 +1400,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # (call_id/spoken) — wird im SELBEN Frame-Loop-Durchlauf konsumiert
         # (keine Interleaving-Fläche), nie geloggt.
         self._call_msg_meta: Optional[dict] = None
-        # Komposer Welle 12: Pro-Chat-Modell/Denken-Auswahl aus der App —
+        # Pro-Chat-Modell/Denken-Auswahl aus der App —
         # Stash (Klartext-Metadaten, nie geloggt) + Applied-Tracking.
         self._composer_meta: dict[str, dict] = {}
         self._applied_composer: dict[str, tuple] = {}
@@ -1424,8 +1422,8 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._media_pending: dict[str, dict] = {}
         self._media_lock = __import__("threading").Lock()
 
-        # --- FIX-WELLE-2 B1 (P1): Gateway-Freigabe an die Phone-IDENTITÄT
-        # binden statt an die Session-chat_id. Hintergrund (HERZ-Befund 1):
+        # --- Gateway-Freigabe an die Phone-IDENTITÄT
+        # binden statt an die Session-chat_id. Hintergrund:
         # die Relay-chat_id ist je E2E-Session NEU (App-Restart, Relay-Restart,
         # Neu-Konversation) — die Gateway-Pairing-Freigabe ('hermes pairing
         # approve') lief je chat_id und verfiel bei JEDEM Session-Wechsel
@@ -1442,19 +1440,19 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # None = echter Gateway-Store via gateway.pairing, in-process). ---
         self._pairing_store_factory: Optional[Callable[[], Any]] = None
 
-        # --- FIX-WELLE-2 B2 (P3): TOFU-Pin-Warnung je NEUEM Key nur EINMAL —
+        # --- TOFU-Pin-Warnung je NEUEM Key nur EINMAL —
         # sonst warnte JEDE Reconnect-Wiederholung denselben Identity-Wechsel
-        # erneut (HERZ-Befund 2: Warn-Spam, Alarm-Fatigue). Bestätigt der
+        # erneut (Warn-Spam, Alarm-Fatigue). Bestätigt der
         # FP-Abgleich die neue Identity, pint der Adapter sie persistent um
         # (siehe _confirm_phone_pin).
         self._pin_warned_ik: str = ""
 
-        # --- FIX-WELLE-2 B3 (P3): Home-Kanal-Hinweis des Gateways flutete je
+        # --- Home-Kanal-Hinweis des Gateways flutete je
         # Turn die Konversation (HERZ-Befund 3). Der Adapter drosselt die
         # Zustellung: 1 Hinweis je Agent (Adapter-Instanz) pro Zeitfenster.
         self._home_notice_last_ts: float = 0.0
 
-        # --- W18: agent.models-Broadcast (Fixliste 35) ---
+        # --- agent.models-Broadcast ---
         # Katalog + current/effort je Connect, je bestätigtem Handshake und
         # alle 60 s Refresh. Fail-soft: der Broadcast bricht nie den Chat.
         # Override-Kette je Wert: Env/extra → Hermes-Config (delegation.*) →
@@ -1475,7 +1473,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except ValueError:
             self.models_refresh_s = AGENT_MODELS_REFRESH_S
 
-        # --- W19: agent.status-Zustandsmaschine (Hook-Verband) ---
+        # --- agent.status-Zustandsmaschine (Hook-Verband) ---
         # parent_working = Agent-Level-(ON beim FlipsiBridge-Text-Event bzw.
         # Scope-Treffer im pre_tool_call / OFF beim on_session_end der EIGENEN
         # plattform-Session); sub_slots = offene Subagent-Slots je
@@ -1501,10 +1499,10 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             "fut": None,              # letzte Drain-Future (concurrent.futures.Future)
             "parent_sessions": set(), # gelernte eigene Session-IDs (Scope)
         }
-        # W19: Live-Registry für die Modul-Level-Hook-Fächer (WeakSet → kein
+        # Live-Registry für die Modul-Level-Hook-Fächer (WeakSet → kein
         # Leak; Filtersatz "_connected" schließt nie verbundene Instanzen aus).
         STATUS_ADAPTERS.add(self)
-        self._models_task: Optional[asyncio.Task] = None  # W18: Refresh-Timer
+        self._models_task: Optional[asyncio.Task] = None  # Refresh-Timer
 
         # --- F1: cron.status-Live-Verband (Gateway-Cron-Jobs → App) ---
         self._cron_store_override: Optional[str] = _cfg(extra, "FLIPSI_CRON_JOBS_FILE")
@@ -1515,13 +1513,13 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except ValueError:
             self.cron_refresh_s = float(_CRON_REFRESH_S)
         self._cron_cache: tuple = (0.0, [])   # (monotonic-Expiry, raw-job-Liste)
-        # W23-11: Store-Signatur (mtime_ns, size) je Cache — JE Lese-Zugriff
+        # Store-Signatur (mtime_ns, size) je Cache — JE Lese-Zugriff
         # validiert frisch (mtime-Wechsel = Reload trotz TTL; der Feed ist
         # damit je Message FRESH, keine 15-s-Stale-Fenster).
         self._cron_cache_sig: tuple = (0, 0)
         self._cron_task: Optional[asyncio.Task] = None
         self._cron_sent_fp: str = ""          # Dedup-Band: zuletzt REAL gesendet
-        # W23-11 (2): cron.remove-Rückkanal — Gateway-Funktion injizierbar
+        # cron.remove-Rückkanal — Gateway-Funktion injizierbar
         # (Tests); der Resolver liefert die Gateway-Cron-Remove-Funktion
         # (in-process cron.jobs.remove_job) oder None (keine Fähigkeit →
         # Ack error="not-supported", KEINE Stille). Tasks/Rate-Schild =
@@ -1531,7 +1529,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._cron_remove_resolver: Callable = self._cron_remove_gateway_fn
         self._cron_remove_tasks: list = []
         self._cron_remove_times: list = []    # Zeitstempel (Rate-Schild, FIFO)
-        # W26: Cron-Steuer (pause/resume/add) je remove-Muster — Gateway-Fn
+        # Cron-Steuer (pause/resume/add) je remove-Muster — Gateway-Fn
         # injizierbar (Tests); Resolver liefert die in-process Gateway-API
         # (cron.jobs.pause_job/resume_job/create_job) oder None (not-supported).
         # Steuer-Aktionen teilen EINEN Rate-Budget-Topf (10 je 10 s).
@@ -1543,7 +1541,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._cron_add_resolver: Callable = self._cron_add_gateway_fn
         self._cron_ctrl_tasks: list = []
         self._cron_ctrl_times: list = []      # Zeitstempel (Rate-Schild, FIFO)
-        # W26: Agent-Einladungscode beim Start — Einladung (config/env) +
+        # Agent-Einladungscode beim Start — Einladung (config/env) +
         # Ablage des dauerhaften Tokens je bestehender (0600-)State-Welt.
         self.agent_invite: str = _cfg(extra, "FLIPSI_AGENT_INVITE")
         self.agent_token_file: str = _cfg(extra, "FLIPSI_AGENT_TOKEN_FILE") or (
@@ -1561,7 +1559,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # --- F3: chat.session_meta-Nachliefer-Verband (P40 nachziehen) --
         # Queue je chat_id → (meta, attempts): nicht verbundene bzw. fehlgesch-
         # lagene Pushes werden gebunden und nach dem Reconnect nachgeliefert
-        # (statt Skip/Verlust — der offene Verband seit W19).
+        # (statt Skip/Verlust).
         self._meta_lock = threading.Lock()
         self._meta_queue: dict[str, tuple[dict, int]] = {}
         self._meta_fut: Optional[Any] = None  # concurrent.futures.Future des Drains
@@ -1570,8 +1568,8 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # --- PH-4-T2: Relay-Instanz-Identität (Ed25519, signed) ---------------
         # Fail-soft-Verband: agent.ident wird verifiziert + TOFU-gepinnt, die
         # Frame-Signatur (crypto.hello) fail-soft geprüft (Warn-Log + Zähler,
-        # "NIEMAL" heißt: keine Operationsbrüche v1 — harte Scharfe ist ein
-        # W23-Kandidat (KDoc am Handler). Zähler = Diagnose-Band.
+        # "NIEMAL" heißt: keine Operationsbrüche v1 — harte Scharfe wird
+        # für später festgehalten. Zähler = Diagnose-Band.
         self._relay_identity_stats: dict[str, int] = {
             "ident_ok": 0, "ident_invalid": 0, "ident_pin_conflict": 0,
             "sig_ok": 0, "sig_bad": 0, "sig_missing": 0,
@@ -1580,7 +1578,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._relay_pin_path_override: Optional[str] = _cfg(
             extra, "FLIPSI_RELAY_IDENTITY_PINS")
 
-        # ── W21 (Anruf P2, Anruf-Konzept): Call-Zustandsmaschine + ────
+        # ── Call-Zustandsmaschine + ────
         # generisches Bridge-Tool. Ring-Fenster + Auto-End je Agent konfigurier-
         # bar (env FLIPSI_CALL_RING_TIMEOUT / FLIPSI_CALL_AUTO_END); die Call-
         # Map (call_id → Zustand + Ring-Future + TTS-Zähler) lebt im Prozess,
@@ -1630,7 +1628,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     async def connect(self, *, is_reconnect: bool = False) -> bool:
         """OUTBOUND-Verbindung zum Relay (Agent-WS-Route) + Frame-Loop starten.
 
-        W26 Einladungscode: FLIPSI_AGENT_INVITE gesetzt + kein (gespeicherter)
+        Einladungscode: FLIPSI_AGENT_INVITE gesetzt + kein (gespeicherter)
         Token → Connect mit Bearer=<Einladungscode> und Bounded-Wait auf
         agent.register_ok {agent_token} (Relay-Lane-Vertrag); Erfolg speichert
         den dauerhaften Token in der bestehenden 0600-State-Welt und läuft
@@ -1660,7 +1658,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             "type": "agent.register", "v": _PROTOCOL_VERSION,
             "agent_id": self.agent_id, "display_name": self.display_name})
         if invite_mode:
-            # W26: Bounded-Wait je agent.register_ok — die Frames werden
+            # Bounded-Wait je agent.register_ok — die Frames werden
             # INLINE während des Austauschs gelesen/dispatched (die reguläre
             # Frame-Loop startet erst nach dem Austausch, Parität connect());
             # bei jeder Ablehn/keine-Antwort = klare Log-Zeile + Ende, KEIN
@@ -1681,25 +1679,25 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         else:
             logger.warning(
                 "FlipsiBridge: cryptography fehlt — Legacy-Klartext-Modus (PH-3 nicht verfügbar)")
-        # W26: je Einladungscode-Start läuft der Frame-Loop bereits (Bounded-
+        # je Einladungscode-Start läuft der Frame-Loop bereits (Bounded-
         # Wait auf agent.register_ok) — hier NUR dann anlegen, wenn keiner
         # existiert (sonst Doppel-Loop → doppelte Frame-Verarbeitung).
         if self._frame_task is None:
             self._frame_task = asyncio.get_running_loop().create_task(
                 self._frame_loop())
         self._connected = True
-        # W19: WS-Loop für die Status-Hook-Callbacks merken (run_coroutine_threadsafe
+        # WS-Loop für die Status-Hook-Callbacks merken (run_coroutine_threadsafe
         # von Hermes-Threads). Wiederverbinden ersetzt Loop + wirft ein ggf. vom
         # toten Loop hängendes Coalesce-Offen weg.
         self._status["fut"] = None
         self._status["pending"] = None
         self._status["loop"] = asyncio.get_running_loop()
         logger.info("FlipsiBridge-Adapter verbunden (agent_id=%s)", self.agent_id)
-        # W29 P-0a: bekannte E2E-Sessions an den Relay melden (nach Restart
+        # bekannte E2E-Sessions an den Relay melden (nach Restart
         # = 0 → Relay invalidiert agent-seitig tote Sessions + Reset-Push
         # ans Phone). Fail-soft — kein Connect-Erfolg hängt an der Meldung.
         await self._emit_agent_sessions()
-        # W18 (Fixliste 35): Refresh-Timer für den agent.models-Broadcast
+        # Refresh-Timer für den agent.models-Broadcast
         # (Late-Joiner) + SOFORT-Broadcast je Connect — ohne Session als
         # Klartext, mit Session nur enc (App-Downgrade-Guard würde Klartext
         # verwerfen). Fail-soft: kein Connect-Erfolg hängt am Broadcast.
@@ -1718,7 +1716,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except Exception:
             logger.warning("FlipsiBridge: cron.status-Connect-Send fehlgeschlagen",
                            exc_info=True)
-        # W26: agent.info je Connect (Caps-Familie, Parität cron.status-
+        # agent.info je Connect (Caps-Familie, Parität cron.status-
         # Feuerecke). Fail-soft — kein Connect-Erfolg hängt an dem Send.
         try:
             await self._emit_agent_info()
@@ -1735,7 +1733,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     async def _open_ws(self, url: str, bearer: Optional[str] = None) -> Any:
         """WS öffnen: injizierbare Factory (Mock-Test), sonst aiohttp ClientSession.
 
-        bearer: W26 — Einladungscode-Connect überschreibt den Agent-Token
+        bearer: Einladungscode-Connect überschreibt den Agent-Token
         (Authorization: Bearer <Einladungscode> je Relay-Lane-Vertrag); None
         = normaler Agent-Token."""
         bearer = str(bearer or self.agent_token or "")
@@ -1752,7 +1750,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 heartbeat=45.0,  # Präsenz-Heartbeat (Reuse 15-s-Relay-Erkennung, gedrosselt)
                 max_msg_size=2 * 1024 * 1024)  # REL-04: 2-MB-Frame-Limit NICHT anheben
         except Exception:
-            # W33-S6: Sitzung bei jedem Connect-Fehler schließen — sonst
+            # Sitzung bei jedem Connect-Fehler schließen — sonst
             # bleibt eine verwaiste ClientSession offen (Leak je Fehlversuch).
             await session.close()
             raise
@@ -1760,7 +1758,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         setattr(ws, "_flipsi_session", session)  # Cleanup-Referenz für disconnect()
         return ws
 
-    # ───────────── W26: Agent-Einladungscode-Start (Token-Austausch) ─────────
+    # ───────────── Agent-Einladungscode-Start (Token-Austausch) ─────────
     async def _invite_exchange(self) -> bool:
         """agent.register_ok je Einladungscode-Fenster abholen (fail-soft,
         NIEMALS Loop): die Frames laufen INLINE (je Frame decode → dispatch,
@@ -1916,7 +1914,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             return None
 
     def _handle_agent_register_ok(self, envelope: dict) -> None:
-        """agent.register_ok (Relay→Agent, W26-Einladungskette): der dauerhafte
+        """agent.register_ok (Relay→Agent, Einladungskette): der dauerhafte
         Token kommt je Relay-Lane-Vertrag. Ohne aktive Einladung = neutraler
         Zähler-Frame (kein Verband); mit Einladung = Event-Auflösung (ok/Fail-
         text), die connect() beendet oder weiterlaufen lässt. Fail-soft: Ill-
@@ -1937,7 +1935,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         ev.set()
 
     async def _cancel_cron_side_tasks(self) -> None:
-        """W33 N1: Neben-Abläufe der Cron-Steuer (remove/ctrl) beenden —
+        """Neben-Abläufe der Cron-Steuer (remove/ctrl) beenden —
         Parität zu _models_task/_cron_task (disconnect) JEDEM Verbindungswechsel
         inkl. der WS-Wiederaufnahme im Frame-Loop; sonst feuern stale Tasks
         ihre Acks gegen die tote/ersetzte WS."""
@@ -1956,7 +1954,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     async def disconnect(self) -> None:
         """Frame-Loop stoppen + WS sauber schließen."""
         self._connected = False
-        # W19: Status-Send-Verband vom (sterbenden) Loop abkoppeln — ein neuer
+        # Status-Send-Verband vom (sterbenden) Loop abkoppeln — ein neuer
         # connect() setzt Loop + Coalesce-Stand neu.
         self._status["fut"] = None
         self._status["pending"] = None
@@ -1997,7 +1995,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             self._ws = None
         logger.info("FlipsiBridge-Adapter getrennt")
 
-    # ------------------------------------------------------ FIX-WELLE-2 B1/B3
+    # ------------------------------------------------------ Stabile Chat-IDs + Home-Kanal-Hinweis
     _STABLE_CHAT_PREFIX = "flipsi-phone-"
     _HOME_NOTICE_WINDOW_S = 24 * 3600  # 1 Hinweis je Agent pro 24-h-Fenster
     _HOME_NOTICE_MARKERS = ("No home channel is set for",
@@ -2085,7 +2083,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             return False
 
     def _stable_gateway_chat_id(self, relay_chat_id: str) -> str:
-        """FIX-WELLE-2 B1: Relay-chat_id → stabile, identity-gebundene
+        """Relay-chat_id → stabile, identity-gebundene
         Gateway-chat_id ('flipsi-phone-<ik8>').
 
         Ohne aktive E2E-Session (Legacy-Klartext) gibt es keine Identity —
@@ -2103,7 +2101,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return stable
 
     def _relay_chat_id_for(self, chat_id: str) -> str:
-        """FIX-WELLE-2 B1: Gateway-chat_id → Relay-chat_id für den Wire
+        """Gateway-chat_id → Relay-chat_id für den Wire
         (Envelope + AES-GCM-AAD). Unbekannte IDs (schon Relay-IDs, z. B.
         interne Protokoll-Antworten wie der FP-Abgleich) laufen unverändert
         durch — Namensräume 'chat-*' vs. 'flipsi-phone-*' kollidieren nicht.
@@ -2111,7 +2109,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return self._relay_chat_by_gw.get(chat_id, chat_id)
 
     def _is_home_channel_notice(self, content: str) -> bool:
-        """FIX-WELLE-2 B3: erkennt den Home-Kanal-Hinweis des Gateways
+        """erkennt den Home-Kanal-Hinweis des Gateways
         (EN- und DE-Locale-Variante; verlässlicher Marker = der /sethome-
         Befehlshinweis, den beide Varianten tragen)."""
         if "/sethome" not in content:
@@ -2131,19 +2129,19 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         """
         if not self._connected or self._ws is None:
             return SendResult(success=False, error="nicht verbunden", retryable=True)
-        # FIX-WELLE-2 B1: Gateway ruft mit der stabilen Identity-ID — auf
+        # Gateway ruft mit der stabilen Identity-ID — auf
         # dem Wire (Envelope, AES-GCM-AAD, _received_at) läuft die echte
         # Relay-chat_id. Bereits vorliegende Relay-IDs laufen unverändert.
         wire_chat_id = self._relay_chat_id_for(chat_id)
-        # FIX-WELLE-2 B3: Home-Kanal-Hinweis des Gateways nur 1× je Agent
+        # Home-Kanal-Hinweis des Gateways nur 1× je Agent
         # pro Zeitfenster zustellen — sonst flutet der Hinweis JEDE Turn
         # (HERZ-Befund 3). Unterdrückung meldet success=True: der Hinweis
         # ist informativ, kein Fehlerfall.
         is_home_notice = self._is_home_channel_notice(content)
         if is_home_notice:
-            # W18 (17.11.26): der Gateway-Home-Kanal-Hinweis (= die
-            # '/sethome'-Aufforderung) darf NIE im App-Chat landen — der
-            # 24-h-Fenster-Verband (FIX-WELLE-2 B3) ließ je Fenster einen
+            # Der Gateway-Home-Kanal-Hinweis (= die
+            # '/sethome'-Aufforderung) darf NIE im App-Chat landen — die alte
+            # 24-h-Fensterregel ließ je Fenster einen
             # Hinweis durch, der als Chat-Verschmutzung gemeldet wurde. Neu:
             # IMMER still wegwerfen (success=True: informativ, kein Fehler).
             logger.info("FlipsiBridge: Home-Kanal-Hinweis unterdrückt (W18: nie zustellen)")
@@ -2157,7 +2155,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         payload = {"text": content, "msg_id": msg_id}
         if reply_to:
             payload["reply_to"] = reply_to
-        # W21 (Anruf P2, Anruf-Konzept): Call-Modus-Marker — läuft
+        # Call-Modus-Marker — läuft
         # GERADE ein angenommener Anruf in diesem Chat, wird JEDE Agent-Antwort
         # als TTS-Chunk markiert (call_chunk_seq fortlaufend je Anruf); die App
         # spricht sie (ChatSpeechSpeaker-Pfad). Ohne offenen Anruf: exakt das
@@ -2215,13 +2213,13 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                             pass
                 logger.warning("FlipsiBridge: send fehlgeschlagen: %s", exc)
                 return SendResult(success=False, error=str(exc), retryable=True, message_id=msg_id)
-            # FIX-WELLE-2 B3: erst nach ERFOLGREICHEM Zustellen zählt der
+            # erst nach ERFOLGREICHEM Zustellen zählt der
             # Hinweis als gezeigt (Sendefehler → nächster Turn darf wieder).
             if is_home_notice:
                 self._home_notice_last_ts = time.time()
             return SendResult(success=True, message_id=msg_id, raw_response=envelope)
         finally:
-            # PH2-FIX (Jäger B5): working=false IMMER feuern — auch wenn der
+            # working=false IMMER feuern — auch wenn der
             # Reply-Send scheitert oder dazwischen ein Fehler fliegt. Sonst
             # bleibt der Phone-Header-Spinner ('arbeitet …') dauerhaft stecken.
             await self._send_activity(wire_chat_id, working=False, started_at=started_at)
@@ -2229,12 +2227,12 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     async def send_typing(self, chat_id: str) -> None:
         """Tipp-Indikator (presence-Event, gedrosselt — kein Polling)."""
         if self._connected and self._ws is not None:
-            # FIX-WELLE-2 B1: stabile Gateway-ID → Relay-Wire-ID.
+            # Stabile Gateway-ID → Relay-Wire-ID.
             await self._send_json({"type": "typing", "v": _PROTOCOL_VERSION,
                                    "agent_id": self.agent_id,
                                    "chat_id": self._relay_chat_id_for(chat_id)})
 
-    # ───────────────────────── W18: agent.models-Broadcast (Fixliste 35) ──
+    # ───────────────────────── agent.models-Broadcast ──
 
     @staticmethod
     def _sanitize_model_list(raw: Any) -> list[str]:
@@ -2338,7 +2336,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return base, current, effort.strip()
 
     async def _emit_agent_sessions(self) -> None:
-        """W29 P-0a: agent.sessions — bekannte E2E-Sessions an den Relay
+        """agent.sessions — bekannte E2E-Sessions an den Relay
         melden (In-Process-Wahrheit, ids-only). Nach einem Adapter-Restart
         ist die Liste LEER (count=0) → der Relay invalidiert die agent-
         seitig toten Broker-Sessions + pusht den benignen Reset ans Phone
@@ -2352,7 +2350,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 "type": AGENT_SESSIONS_FRAME, "v": _PROTOCOL_VERSION,
                 "agent_id": self.agent_id,
                 "count": len(ids),
-                # W29-G8: LIVE aus der Map-Cap — Report und Eviction hängen
+                # LIVE aus der Map-Cap — Report und Eviction hängen
                 # an EINER Konstante (kein zweiter Cap zum Vergessen; count
                 # == len(sessions) bleibt eine Invariante, auch wenn
                 # B3_SESSIONS_CAP je env/Source-Änderung wächst).
@@ -2375,7 +2373,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         (Liste), current (aktives Modell), effort (Denk-Stufe). Rückgabe:
         gesendet (True) — Fehler sind fail-soft geloggt, nie fatal.
 
-        REPLAY-GRENZE (Relay-Verband, W18-Stand): _handle_agent_models baut
+        REPLAY-GRENZE (Relay-Verband): _handle_agent_models baut
         den weitergereichten Klartext-Frame NEU (models-only) — current/effort
         kommen real nur im enc-Pfad ans Phone (opaker Pass-Through). Der
         enc-Pfad ist der verbandspflichtige (Session aktiv = Pflicht), der
@@ -2427,7 +2425,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         if not self._connected or self._ws is None:
             return SendResult(success=False, error="nicht verbunden", retryable=True)
         msg_id = uuid.uuid4().hex[:16]
-        # FIX-WELLE-2 B1: stabile Gateway-ID → Relay-Wire-ID.
+        # Stabile Gateway-ID → Relay-Wire-ID.
         wire_chat_id = self._relay_chat_id_for(chat_id)
         await self._send_json({
             "type": "chat.reply", "v": _PROTOCOL_VERSION, "msg_id": msg_id,
@@ -2467,7 +2465,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             if not self._connected:
                 break
             logger.info("FlipsiBridge: WS verloren — Reconnect in %.1fs", backoff)
-            # W33 N1: Neben-Abläufe der Cron-Steuer beenden, bevor die WS neu
+            # Neben-Abläufe der Cron-Steuer beenden, bevor die WS neu
             # aufgebaut wird — stale Tasks feuern sonst gegen die alte WS.
             await self._cancel_cron_side_tasks()
             await asyncio.sleep(backoff)
@@ -2479,19 +2477,19 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "agent_id": self.agent_id, "display_name": self.display_name})
                 backoff = self._RECONNECT_BACKOFF_MIN
                 logger.info("FlipsiBridge: Reconnect erfolgreich (Backoff zurückgesetzt)")
-                # W29 P-0a: Sessions-Meldung je Reconnect — derselbe Prozess
+                # Sessions-Meldung je Reconnect — derselbe Prozess
                 # hält In-Memory-Keys weiter (echter Restart meldet count=0),
                 # der Relay gleicht seine Broker-Sessions gegen die Wahrheit
                 # ab. Fail-soft, Parität zu den anderen Reconnect-Sends.
                 await self._emit_agent_sessions()
                 # F1: Late-Joiner + Ist-Stand nach dem WS-Neuaufbau (Parität
-                # zur W20-Snapshot-Probe). Fail-soft, je Frame einzeln.
+                # zur Status-Snapshot-Routine). Fail-soft, je Frame einzeln.
                 try:
                     await self.emit_cron_status()
                 except Exception:
                     logger.warning("FlipsiBridge: cron.status-Reconnect-Send "
                                    "fehlgeschlagen", exc_info=True)
-                # W26: agent.info je Reconnect (Caps-Familie, Parität zum
+                # agent.info je Reconnect (Caps-Familie, Parität zum
                 # cron.status-Reconnect-Send). Fail-soft, je Frame einzeln.
                 try:
                     await self._emit_agent_info()
@@ -2578,7 +2576,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 logger.warning("FlipsiBridge: agent.ident-Verarbeitung fehlgeschlagen",
                                exc_info=True)
             return
-        # W26: agent.register_ok (Relay→Agent je Einladungscode-Start) — VOR
+        # agent.register_ok (Relay→Agent je Einladungscode-Start) — VOR
         # der Namespace-Prüfung (Frame trägt die Relay-Entscheidung, keinen
         # Chat-Namespace; ohne offene Einladung neutraler Zähler-Frame).
         if etype == "agent.register_ok":
@@ -2604,7 +2602,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 logger.warning("FlipsiBridge: chat.backfill_request-Verarbeitung fehlgeschlagen",
                                exc_info=True)
             return
-        # W23-11: cron.remove (Phone→Relay→Agent-WS, ids-only Klar-Steuer) —
+        # cron.remove (Phone→Relay→Agent-WS, ids-only Klar-Steuer) —
         # Namespace-Grenze wie der Backfill-Router (fremde agent_id = abge-
         # lehnt); die Aktion selbst läuft je Task auf dem Adapter-Loop (die
         # Gateway-Store-Schnittstelle blockiert die Loop nicht).
@@ -2623,7 +2621,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "FlipsiBridge: cron.remove-Verarbeitung fehlgeschlagen",
                     exc_info=True)
             return
-        # W26: cron.pause/cron.resume/cron.add je remove-Muster (ids-only
+        # cron.pause/cron.resume/cron.add je remove-Muster (ids-only
         # Klar-Steuer über die authentifizierte Relay-Kette; add trägt das
         # job-Schema als Klar-Felde — Caps je Frame-Vertrag). Namespace-Grenze
         # wie cron.remove; Aktion je Task (Gateway-API blockiert die Loop
@@ -2680,7 +2678,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             self._handle_media_chunk(envelope, chat_id)
             return
 
-        # ── W21 (Anruf P1, Anruf-Konzept): Call-Signaling Phone→Agent ──
+        # ── Call-Signaling Phone→Agent ──
         # E2E enc je Geräte-Session. KEIN Chat-Text, KEIN Gateway-Push (I3-
         # Parität: Signaling ist kein Nachricht-Inhalt) — die Frames füttern
         # ausschließlich die Call-Zustandsmaschine des call_user-Tools.
@@ -2711,7 +2709,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             if not isinstance(body, dict):
                 body = {}
             text = str(body.get("text") or envelope.get("text") or "")
-            # Komposer Welle 12: Klartext-Pfad — optionale Felder auf Frame-Ebene
+            # Klartext-Pfad — optionale Felder auf Frame-Ebene
             # (modell/denken), gleicher Stash wie der E2E-Pfad.
             _pm = str(envelope.get("model") or "").strip()
             _pe = str(envelope.get("effort") or "").strip()
@@ -2748,21 +2746,21 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # Befehle fallen durch (normale Deliver-Pipeline).
         if self._handle_slash_command(envelope, chat_id, text or ""):
             return
-        # Komposer Welle 12: App-Modell-/Denken-Auswahl → session-scoped
+        # App-Modell-/Denken-Auswahl → session-scoped
         # /model-Befehl VOR der eigenen Nachricht (Referenz-UX: der Chip am
         # Komposer schaltet das Modell der Chat-Sitzung). Danach normale
         # Zustellung der Nachricht selbst.
-        # W29-Fix: SYNCHRONER Aufruf statt _schedule-Wrap. _apply_composer_
+        # SYNCHRONER Aufruf statt _schedule-Wrap. _apply_composer_
         # switch ist def (Rückgabe None) — der Wrap lieferte create_task(None)
-        # → TypeError → jede Chip-M-Nachricht wurde verworfen (Drill seit
-        # 93cd865). Kein async-def nötig: die Methode awaitet selbst nichts;
+        # → TypeError → jede Chip-M-Nachricht wurde verworfen.
+        # Kein async-def nötig: die Methode awaitet selbst nichts;
         # ihr einziger async-Pfad (UNDER_HERMES: _handle_and_ack) plant sie
         # INTERN via create_task — und findet hier den Loop, weil _dispatch_
         # frame vom Loop-Thread der Frame-Loop ausgeführt wird (ohne Loop
         # fail-soft: Warning im try/except der Methode). Reihenfolge bleibt:
         # Switch VOR _deliver_inbound.
         self._apply_composer_switch(chat_id)
-        # PH2-FIX (Jäger B4): chat.read erst NACH der Verarbeitung — vorher
+        # chat.read erst NACH der Verarbeitung — vorher
         # wurde der Read schon beim bloßen Frame-Empfang bestätigt (Lüge:
         # 'gelesen', bevor der Text überhaupt angekommen war).
         self._deliver_inbound(chat_id, text, envelope)
@@ -3133,7 +3131,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 session_id, latest=True,
                 limit=max(1, min(int(limit or 0) or self.backfill_k, B3_BACKFILL_MAX)))
         except Exception as exc:
-            # W33 M3: Cache verwerfen — der gecachte SessionDB-Zugriff ist nach
+            # Cache verwerfen — der gecachte SessionDB-Zugriff ist nach
             # einem Fehler nicht mehr vertrauenswürdig; der nächste Versuch
             # öffnet die Sitzungs-Datenbank (nur-lesend) neu, sonst bliebe der
             # Verlauf leer bis zum Neustart.
@@ -3297,7 +3295,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             coro.close()
             logger.debug("FlipsiBridge: Hintergrund-Task ohne Loop verworfen")
             return
-        # W33 M2: beendete Tasks räumen — die Liste wächst sonst im Dauerbetrieb
+        # beendete Tasks räumen — die Liste wächst sonst im Dauerbetrieb
         # ohne Ende (Parität zu den Cron-Steuer-Tasks, die je Scheduling räumen).
         self._bg_tasks = [t for t in self._bg_tasks if not t.done()]
         self._bg_tasks.append(task)
@@ -3475,7 +3473,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             session.chat_id = (getattr(session, "chat_id", None) or old_chat_id
                                or self._chat_id_store_read().get(device_key))
         self._session_reset_pending = False
-        # FIX-WELLE-2 B1: Phone-Identity-Key dieser Session merken — Basis
+        # Phone-Identity-Key dieser Session merken — Basis
         # für die STABILE Gateway-chat_id ('flipsi-phone-<ik8>') und für die
         # TOFU-Pin-Aktualisierung nach bestätigtem FP-Abgleich (B2).
         self._active_phone_ik = str(envelope.get("ik_pub") or "").strip().lower()
@@ -3490,7 +3488,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     async def _send_ack(self, ack: dict, session: AgentCryptoSession) -> None:
         """hello_ack senden; scheitert der Send, wird die frische Session
         wieder verworfen (kein Zustand ohne bestätigte Verbindung). Nach
-        ERFOLGREICHEM Ack gilt die Session als bestätigt → W18: der
+        ERFOLGREICHEM Ack gilt die Session als bestätigt → der
         agent.models-Broadcast geht sofort als 'agent.models.enc' raus
         (enc-Verband-Pflicht: Klartext würfe der App-Downgrade-Guard weg).
         Fail-soft: kein Ack-Erfolg hängt am Broadcast."""
@@ -3509,7 +3507,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except Exception:
             logger.warning("FlipsiBridge: agent.models-Handshake-Send fehlgeschlagen",
                            exc_info=True)
-        # W20 (Befund 17.11., Slot-Leichen nach Reconnect): Nach jedem
+        # Nach jedem
         # (Re)Connect den ECHTEN Ist-Stand nachschieben — der Adapter hält
         # die Wahrheit (working + offene Sub-Slots) im Prozess-Dict, aber
         # Frames während einer getrennten Verbindung (z.B. Relay-Restart)
@@ -3530,7 +3528,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except Exception:
             logger.warning("FlipsiBridge: cron.status-Handshake-Send fehlgeschlagen",
                            exc_info=True)
-        # W26: agent.info je bestätigtem Handshake (enc je E2E — Parität).
+        # agent.info je bestätigtem Handshake (enc je E2E — Parität).
         try:
             await self._emit_agent_info()
         except Exception:
@@ -3540,7 +3538,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._schedule_meta_drain()
 
     async def _emit_status_snapshot(self) -> None:
-        """W20: Ist-Stand (working/label + offene Sub-Slots) nach (Re)Connect.
+        """Ist-Stand (working/label + offene Sub-Slots) nach (Re)Connect.
 
         Ein Frame je Zustand, enc-first wie die Hook-Frames — NUR-lesen vom
         _status-Dict (unter Lock kopiert), keine Zustandsänderung, kein
@@ -3567,7 +3565,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 sub=slot, end=False)
 
     def _read_phone_pin(self) -> Optional[dict]:
-        """FIX-WELLE-2 B2: Phone-Pin-Datei lesen (dict) — None = unlesbar.
+        """Phone-Pin-Datei lesen (dict) — None = unlesbar.
 
         FileNotFoundError = {} (erste Sichtung); OSError/ValueError = None
         (Warnung + Prüfung überspringen, wie bisher)."""
@@ -3606,7 +3604,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return pins
 
     def _check_phone_identity_pin(self, hello: dict) -> None:
-        """SEC-W1 W1A-5 + FIX-WELLE-2 B2 + B3: Pin-MAP je ik_pub.
+        """Pin-MAP je ik_pub.
 
         relay-keys.json (vom Relay gepublishte Phone-Device-Keys) hat am
         Agenten NULL Consumer — `respond_to_hello` validierte nur die Hex-
@@ -3624,7 +3622,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         Adoption passiert erst nach BESTÄTIGTEM FP-Abgleich
         (_confirm_phone_pin). Datei unlesbar = Warnung + Prüfung übersprungen.
 
-        FIX-WELLE-2 B2 (P3, HERZ-Befund 2): Der Pin erneuerte sich NIE —
+        Der Pin erneuerte sich lange NIE —
         JEDE Reconnect-Wiederholung desselben Identity-Wechsels warnte
         erneut (Warn-Spam, Alarm-Fatigue: eine echte Übernahme ging in der
         Flut unter). Jetzt: (a) je NEUEM ik_pub genau EINE Warnung
@@ -3666,7 +3664,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             next(iter(pins))[:8], ik_pub[:8])
 
     def _confirm_phone_pin(self, ik_pub: str = "") -> None:
-        """FIX-WELLE-2 B2 + B3: FP-Abgleich BESTANDEN = die Phone-Identity
+        """FP-Abgleich BESTANDEN = die Phone-Identity
         ist vom User bestätigt → Pin in der Pin-MAP je GERÄT adoptieren.
 
         B3 (Plan Kap. 3.1): der bestehende Pin-Verband bleibt (Migration:
@@ -3824,9 +3822,9 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 # Datei-I/O je Nachricht).
                 self._chat_id_store_write(
                     str(getattr(sess, "device_key", "") or chat_id), chat_id)
-        # Komposer Welle 12: optionale Felder aus der inneren Map stashen
+        # Optionale Felder aus der inneren Map stashen
         # (modell/denken). Klartext nur im Prozess, nie in Logs.
-        # (B3-Nebenbefund: der Stash hielt chat_id ohne Parameter/Binding —
+        # (Der Stash hielt chat_id ohne Parameter/Binding —
         # jeder enc-Frame mit modell/effort wäre mit NameError gecrasht.)
         _cmodel = str(payload.get("model") or "").strip()
         _ceffort = str(payload.get("effort") or "").strip()
@@ -4018,7 +4016,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except Exception as exc:
             logger.warning("FlipsiBridge: Fingerprint-Antwort fehlgeschlagen: %s", exc)
         if matches:
-            # FIX-WELLE-2 B2: BESTANDENER FP-Abgleich = Bestätigung der
+            # BESTANDENER FP-Abgleich = Bestätigung der
             # Phone-Identity → TOFU-Pin persistent setzen (endet den Warn-
             # Spam bei jedem Reconnect, HERZ-Befund 2). B3: je GERÄT in der
             # Pin-MAP adoptieren (Rückwärtskompatibel ohne device_ik: Anchor).
@@ -4071,7 +4069,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     def _deliver_inbound(self, chat_id: str, text: str, envelope: dict) -> None:
         """Text ALS NACHRICHT in die Gateway-Messages-Pipeline schieben.
 
-        PH2-FIX (Jäger B4): die chat.read-Bestätigung feuert erst DANACH —
+        Die chat.read-Bestätigung feuert erst DANACH —
         handle_message muss den Text wirklich verarbeitet haben, bevor der
         Status 'read' beim Relay/Phone ankommt (vorher: read beim bloßen
         Frame-Empfang = gelogen). Im Hermes-Pfad kettet die Bestätigung an
@@ -4080,7 +4078,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         """
         if not text:
             return
-        # FIX-WELLE-2 B1: Dem Gateway die STABILE, identity-gebundene chat_id
+        # Dem Gateway die STABILE, identity-gebundene chat_id
         # zeigen ('flipsi-phone-<ik8>') — die Pairing-Freigabe überlebt damit
         # E2E-Session-Wechsel (App-/Relay-Restart, Neu-Handshake). Read-
         # Receipts und der Wire laufen weiter über die echte Relay-chat_id.
@@ -4121,18 +4119,18 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                                exc_info=True)
                 return
         # Skeleton/Test-Pfad: Callback statt Gateway (kein Hermes installiert).
-        # FIX-WELLE-2 B1: auch hier die STABILE Identity-Sicht (der Skeleton
+        # auch hier die STABILE Identity-Sicht (der Skeleton
         # simuliert das Gateway) — read receipt unten bleibt auf der Relay-ID.
         if self.message_callback is not None:
             self.message_callback({
                 "chat_id": gw_chat_id, "text": text,
                 "envelope_type": str(envelope.get("type", "") or "chat.deliver"),
             })
-        # PH2-FIX (Jäger B4): Text synchron verarbeitet → JETZT erst read.
+        # Text synchron verarbeitet → JETZT erst read.
         self._send_read_receipt(chat_id, str(envelope.get("msg_id", "") or ""))
 
     async def _handle_and_ack(self, event: Any, chat_id: str, msg_id: str) -> None:
-        """PH2-FIX (Jäger B4): handle_message awaiten, DANACH erst chat.read.
+        """handle_message awaiten, DANACH erst chat.read.
 
         Schlägt die Verarbeitung fehl, wird KEIN read bestätigt (der Text
         wurde nicht wirklich verarbeitet — kein Status-Betrug).
@@ -4146,7 +4144,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._send_read_receipt(chat_id, msg_id)
 
     def _apply_composer_switch(self, chat_id: str) -> None:
-        """Komposer Welle 12: App-Auswahl → Gateway-/model-Befehl (session-scoped).
+        """App-Auswahl → Gateway-/model-Befehl (session-scoped).
 
         Der Gateway kennt '/model <name> [--provider ...] [--reasoning level]'
         aus dem CLI-Katalog (busy_policy=reject) — die Übersetzung passiert
@@ -4235,7 +4233,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         except Exception as exc:
             logger.warning("FlipsiBridge: chat.activity-Frame fehlgeschlagen: %s", exc)
 
-    # ───────────────────── W19: agent.status-Broadcast (Hook-Verband) ───────────
+    # ───────────────────── agent.status-Broadcast (Hook-Verband) ───────────
 
     @staticmethod
     def _status_now_ms() -> int:
@@ -4280,7 +4278,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     async def emit_agent_status(self, working: bool, label: Optional[str] = None,
                                 sub: Optional[dict] = None, end: bool = False,
                                 started_at: Optional[int] = None) -> bool:
-        """W19: agent.status-Frame über die bestehende Agent-WS — fail-soft.
+        """agent.status-Frame über die bestehende Agent-WS — fail-soft.
 
         enc-first (emit_models-Parität): aktive E2E-Session → 'agent.status.enc'
         (Klar-Spiegel working/started_at/label/sub/end + opaker ct über
@@ -4360,7 +4358,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._status["fut"] = future
 
     async def _status_drain_coro(self, pending: deque) -> None:
-        """W19-Drain: sendet gesammelte Status-Frames je Reihenfolge, wartet auf
+        """Drain: sendet gesammelte Status-Frames je Reihenfolge, wartet auf
         keine weiteren; das (working, label)-Dedup lebt am RELAY (J4-Fund-3-
         Verband), der Drain schickt JE Frame real heraus. Send-Gate je Frame =
         _STATUS_SEND_TIMEOUT_S."""
@@ -4373,7 +4371,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                         break
                     frame = pending.popleft()
                 try:
-                    # W23-11: Notify-Descriptor (subagent_done/idle_transition)
+                    # Notify-Descriptor (subagent_done/idle_transition)
                     # läuft über denselben Coalesce-Drain — Reihenfolge gege-
                     # über agent.status bleibt je Hook-Aufruf erhalten.
                     kind = frame.get("_notify")
@@ -4443,7 +4441,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         role = self._status_clip(child_role)
         return (role.capitalize() or "Subagent")[:_STATUS_LABEL_CAP]
 
-    # ─────────── W23-11: FERTIG-Notify-Verband (Phone-Fan-out je Frame) ─────
+    # ─────────── FERTIG-Notify-Verband (Phone-Fan-out je Frame) ─────
     # agent.subagent_done (nach subagent_stop) + agent.idle_transition (je
     # working→false): die APP-Benachrichtigungsdaten je Agent-Kanal (die
     # App-Bindung = Frame-Typ, KEINE Agenten-/Modellnamen hartkodiert).
@@ -4485,7 +4483,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                                  child_summary: str = "",
                                  child_goal: str = "",
                                  duration_ms: int = 0) -> bool:
-        """W23-11 TEIL 3: 'agent.subagent_done' je subagent_stop — Payload
+        """'agent.subagent_done' je subagent_stop — Payload
         {child_session_id, parent_session_id?, child_status, child_summary,
         child_goal?, duration_ms}. Fail-soft: leere summary ok (goal als
         Fallback in child_summary), Texte ≤ 64 Z (Parität Label-Cap); IDs/
@@ -4511,7 +4509,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             SUBAGENT_DONE_FRAME, SUBAGENT_DONE_ENC_FRAME, payload)
 
     async def emit_idle_transition(self, started_at: int = 0) -> bool:
-        """W23-11 TEIL 4: 'agent.idle_transition' je working true→false —
+        """'agent.idle_transition' je working true→false —
         Payload {display_name, started_at} (started_at = das working-ON des
         Agenten; die App rechnet die Laufzeit). display_name = Config-Wert
         (KEIN hartcodierter Name)."""
@@ -4554,7 +4552,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                                 "cron", "jobs.json")
 
     def _load_cron_jobs_raw(self) -> list:
-        """Cron-Store read-only lesen (fail-soft, W23-11 FEED-FRESH).
+        """Cron-Store read-only lesen (fail-soft, FEED-FRESH).
 
         JE Lese-Zugriff validiert den Store-Signatur (stat: mtime_ns+size):
         geändert → sofortiger Reload TROTZ TTL (der cron.status-Feed ist je
@@ -4613,7 +4611,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         else:
             return None                   # completed/unbekannt → Zeile weg
         row: dict = {"name": name[:_CRON_STATUS_NAME_CAP], "status": status}
-        # W26c (Jäger-Blocker 1): JE Zeile trägt die Verbriefung cron_id =
+        # JE Zeile trägt die Verbriefung cron_id =
         # die ECHTE Job-ID des Gateway-cron-Stores (dieselbe Kennung, die
         # remove/pause/resume_job akzeptiert — Parität create_job ack
         # cron_id; Cap 128, str-Welt wie der Ack-Weg). Toggle/Löschen der
@@ -4633,7 +4631,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         """Store → geordnete Zeilen + GESAMTE Zeilen-Zahl VOR der Kappung:
         running zuerst (kein next_at), dann geplant nach nächster Ausführung,
         paused zuletzt; Kappung je _CRON_STATUS_JOBS_MAX — die Gesamt-Zahl
-        trägt den ehrlichen jobs_truncated-Vertrag (W29 F5/RC-4: 'gekappt
+        trägt den ehrlichen jobs_truncated-Vertrag ('gekappt
         JA/NEIN' ist Teil des Frames, nie ein Fehlen ohne Kappen)."""
         rows = [r for r in (self._cron_row(j) for j in self._load_cron_jobs_raw())
                 if r is not None]
@@ -4700,7 +4698,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 failed += 1
                 logger.warning("FlipsiBridge: cron.status-Send fehlgeschlagen: %s",
                                exc)
-        # W33 M10: nur wenn JEDES Frame (je Geräte-Session) durchging, gilt der
+        # nur wenn JEDES Frame (je Geräte-Session) durchging, gilt der
         # Stand als gesendet — ein Teil-Fehlschlag lässt das Change-Detect-Band
         # stehen, damit der Refresh-Loop den neuen Stand erneut zustellt.
         if failed == 0 and sent > 0:
@@ -4725,7 +4723,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 logger.warning("FlipsiBridge: cron.status-Refresh fehlgeschlagen",
                                exc_info=True)
 
-    # ───────── W23-11: cron.remove-Rückkanal (Phone→Adapter→Gateway) ──
+    # ───────── cron.remove-Rückkanal (Phone→Adapter→Gateway) ──
     # Agent→Gateway-Verband: der Adapter übersetzt den Admin-Frame in einen
     # Aufruf der Gateway-Cron-Scheduler-Schnittstelle (in-process
     # cron.jobs.remove_job — ID ODER Name, der Store-SSOT). Fail-soft in
@@ -4746,7 +4744,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return remove_job
 
     def _cron_remove_rate_ok(self) -> bool:
-        """Rate-Schild je Adapter (W23-11): ≤ _CRON_REMOVE_RATE_MAX Aktionen je
+        """Rate-Schild je Adapter: ≤ _CRON_REMOVE_RATE_MAX Aktionen je
         Fenster (Rolling). Überschuss still verworfen (Diagnose-Band); der
         eigentliche Admin-Gate bleibt die Relay-Auth-Kette."""
         now = time.monotonic()
@@ -4827,7 +4825,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                         _log_id(cron_id, 32), exc)
         else:
             ack["error"] = "invalid"
-        # W26c: enc-first je aktiver Session (Klartext-ACK wird vom Relay je
+        # enc-first je aktiver Session (Klartext-ACK wird vom Relay je
         # Downgrade-Schutz verworfen — das Phone hörte ihn nie).
         await self._send_cron_ack(CRON_REMOVE_OK_ENC_FRAME, ack)
         if ack.get("ok"):
@@ -4838,11 +4836,11 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "FlipsiBridge: cron.status-Fresh-Send nach Remove fehlgeschlagen",
                     exc_info=True)
 
-    # ──────────── W26: Cron-Steuer pause/resume/add + agent.info ────────
+    # ──────────── Cron-Steuer pause/resume/add + agent.info ────────
     # JE remove-Muster (die Vorlage oben): in-process Gateway-API (die
     # offizielle cron.jobs-Schnittstelle — NIE jobs.json roh schreiben),
     # ACK *_ok {ok, error?, cron_id, …} — NIE Stille, Fresh-Feed je echtem
-    # Erfolg, Rate-Schild je Adapter, Namespace-Grenze je Frame. W26c: das
+    # Erfolg, Rate-Schild je Adapter, Namespace-Grenze je Frame. Das
     # ACK fliegt enc-first (*.enc je offener Session, Körper nur im ct) —
     # der Klartext-Weg bleibt NUR ohne Session. agent.info
     # = Caps-Familie je Connect/Reconnect/Handshake (versions-fail-soft:
@@ -4927,7 +4925,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return True
 
     async def _send_cron_ack(self, enc_type: str, ack: dict) -> bool:
-        """W26c (Jäger-Blocker 2, alle vier *_ok-ACKs): das ACK stirbt NIE je
+        """Alle vier *_ok-ACKs: das ACK stirbt NIE je
         aktiver E2E-Session — enc-first je emit_cron_status-Muster: JE offene
         Geräte-Session EIN eigenes [enc_type]-Frame (ACK-Körper NUR im ct —
         AAD session_id|chat_id|agent_id, je Session eigene Ratchet-Kette,
@@ -5029,7 +5027,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                                    _log_id(cron_id, 32), exc)
         else:
             ack["error"] = "invalid"
-        # W26c: enc-first je aktiver Session (Parität remove_ok-Send).
+        # enc-first je aktiver Session (Parität remove_ok-Send).
         await self._send_cron_ack(CRON_PAUSE_OK_ENC_FRAME
                                   if is_pause else CRON_RESUME_OK_ENC_FRAME,
                                   ack)
@@ -5104,7 +5102,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     logger.warning("FlipsiBridge: Gateway-cron.add fehlgeschlagen: %s", exc)
         if not ack.get("name"):
             ack["name"] = name
-        # W26c: enc-first je aktiver Session (Parität remove_ok-Send).
+        # enc-first je aktiver Session (Parität remove_ok-Send).
         await self._send_cron_ack(CRON_ADD_OK_ENC_FRAME, ack)
         if ack.get("ok"):
             try:
@@ -5114,7 +5112,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "FlipsiBridge: cron.status-Fresh-Send nach Add fehlgeschlagen "
                     "(kein Loop, Cache bleibt invalidiert)", exc_info=True)
 
-    # ───────────────── F3 (offener Verband seit W19): chat.session_meta ──
+    # ───────────────── F3: chat.session_meta ──
     # push_session_meta (Entry-Point des flipsi-session-meta-Gateway-Hooks)
     # + P40-Verband (Meta-Push-Ziele mit Persistenz) + Nachliefer-Queue:
     # Nicht verbundene / fehlgeschlagene Pushes werden je chat_id REPLACE-
@@ -5153,7 +5151,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     # Pin-WECHSEL = potenzieller MITM-Hinweis: WARN-Log, bewusst NICHT hart
     # blocken (v1 — die Erst-Einführung darf keinen laufenden Betrieb brechen;
     # jede härtere Scharfe (Fail-Closed bei Pin-Konflikt/Pin-Pflicht) ist ein
-    # bewusster W23-Kandidat). Frame-Signaturen: crypto.hello fail-soft prüfen
+    # bewusster Fall für später). Frame-Signaturen: crypto.hello fail-soft prüfen
     # mit Warn-Log + Zähler; fehlende Signatur (Legacy-Relay) = Zählerband,
     # KEIN Verlust.
     def _relay_ident_pin_path(self) -> Optional[str]:
@@ -5240,7 +5238,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 origin, relay_id[:16] + "…")
         elif str(pin.get("relay_id") or "") != relay_id:
             # Pin-Wechsel = potenzieller MITM-Hinweis (Relay-Key-Rotation ODER
-            # Angriff). v1: WARN + Zähler, NICHT blocken (W23: Fail-Closed).
+            # Angriff). v1: WARN + Zähler, NICHT blocken (Fail-Closed bleibt späterem Schritt vorbehalten).
             self._relay_identity_stats["ident_pin_conflict"] += 1
             logger.warning(
                 "FlipsiBridge: RELAY-IDENTITÄTS-WECHSEL am origin %s — gepinnt %s, "
@@ -5253,7 +5251,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         """Fail-soft-Sig-Verifikation relay-gesendeter Frames (v1: crypto.hello
         = Handshake-Verband). Sig fehlt (Legacy-Relay) → Zählerband, kein
         Verlust; Sig bad → Warn + Zähler, Frame bleibt trotzdem im Betrieb
-        (KEIN Operationsbruch v1 — harte Scharfe = W23-Kandidat)."""
+        (KEIN Operationsbruch v1 — harte Scharfe bleibt späterem Schritt vorbehalten)."""
         if self._relay_verify_key is None:
             return  # noch keine agent.ident gesehen → kein Verifikationsband
         sig = envelope.get("sig")
@@ -5490,7 +5488,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         drücken — Entry-Point der Gateway-Side-Hooks (platform/model/sub_agents,
         REPLACE-Semantik: was None ist, fehlt am Phone → Zeile weg).
 
-        F3-Fix des W19-Skips: ohne Verbindung (oder bei Send-Fehlschlag) geht
+        Ohne Verbindung (oder bei Send-Fehlschlag) geht
         die Meta NICHT verloren — sie wird je chat_id gebunden und nach dem
         Reconnect nachgeliefert ([_schedule_meta_drain] an connect/hello_ack/
         Frame-Loop-Reconnect). enc-first wie chat.activity-Parität. Rückgabe:
@@ -5509,7 +5507,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return sent
 
     async def hook_pre_gateway_dispatch(self, **kwargs: Any) -> None:
-        """W19: parent ON bei Whitelist-Text-Event (flipsibridge/discord/
+        """parent ON bei Whitelist-Text-Event (flipsibridge/discord/
         telegram); bereits working → KEIN Reset (Label/Herzschlag bleiben).
         Policy-Hook: Rückgabe IMMER None (nichts skippen/rewriten)."""
         platform, text = self._status_event_fields(kwargs.get("event"))
@@ -5528,7 +5526,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return None
 
     async def hook_pre_tool_call(self, **kwargs: Any) -> None:
-        """W19: Label-Refresh 'Tool: <name>' (web-Tools → fester Label 'Sucht im
+        """Label-Refresh 'Tool: <name>' (web-Tools → fester Label 'Sucht im
         Web' + web-Verband-Zähler +1) sowie parent ON bei Scope-Treffer
         (gelernte eigene Session — Folge-/Cron-Turns ohne Inbound-Text).
         pre_tool_call ist FAIL-CLOSED: NUR Dict-Operationen, kein await/IO."""
@@ -5563,7 +5561,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return None
 
     async def hook_post_tool_call(self, **kwargs: Any) -> None:
-        """W19: web-Verband-Zähler zurücknehmen (KEIN Frame — das Label flippt
+        """web-Verband-Zähler zurücknehmen (KEIN Frame — das Label flippt
         erst beim nächsten pre_tool_call zurück); 'delegate_task' wird NIE als
         Ende gewertet (Slots/Turn-Events schließen)."""
         tool_name = self._status_clip(kwargs.get("tool_name"))
@@ -5576,7 +5574,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return None
 
     async def hook_subagent_start(self, **kwargs: Any) -> None:
-        """W19: Sub-Slot OPEN — emit working=True sub={id: child_subagent_id,
+        """Sub-Slot OPEN — emit working=True sub={id: child_subagent_id,
         name: goal[:64] bzw. Rolle} end=False. Join-/Slot-Schlüssel =
         child_session_id; Scope = gelernte eigene Parent-Session (fremde
         Plattform-Subagents falten den Status nicht)."""
@@ -5596,7 +5594,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 "id": self._status_clip(child_subagent_id),
                 "name": self._status_slot_name(str(kwargs.get("child_role") or ""),
                                                child_goal),
-                # W23-11: goal je Slot merken — der Gateway-Stop-Hook trägt
+                # goal je Slot merken — der Gateway-Stop-Hook trägt
                 # KEIN child_goal; der Fertig-Notify nutzt es als Summary-
                 # Fallback (Fail-soft ohne Extra-Verband).
                 "goal": self._status_clip(child_goal),
@@ -5607,7 +5605,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             frames.append({"working": True, "sub": {"id": slot["id"],
                                                     "name": slot["name"]},
                            "end": False, "started_at": now})
-        # Security-Fix-Welle 17.11.: Slot-Logs über _log_id — child_goal kann
+        # Slot-Logs über _log_id — child_goal kann
         # Zeilenumbrüche tragen (Log-Forging im Journal); der FRAME bleibt
         # unverändert (Klartext-Name ist Protokoll-Daten fürs Phone).
         logger.info("FlipsiBridge: agent.status Sub-Slot OPEN id=%s name=%s",
@@ -5616,10 +5614,10 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return None
 
     async def hook_subagent_stop(self, **kwargs: Any) -> None:
-        """W19: Sub-Slot CLOSE — emit working=False sub={id, name} end=True
+        """Sub-Slot CLOSE — emit working=False sub={id, name} end=True
         (started_at = Slot-Start; Phone rechnet die Laufzeit). child_status /
         duration_ms landen im Info-Log (keine Slot-Felder im Vertrag).
-        W23-11: der Stop emittet ZUSÄTZLICH agent.subagent_done (FERTIG-
+        Der Stop emittet ZUSÄTZLICH agent.subagent_done (FERTIG-
         Notify, Phone-Fan-out); Doppel-Stop-/Scope-Unterdrückung gilt beidseits.
         child_session_id=None-Fallback: genau 1 offener Slot → dieser; sonst
         Slot-ID 'unknown'. JE CLOSE merkt die child_session_id (Doppel-Stop-
@@ -5632,7 +5630,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             duration_ms = int(kwargs.get("duration_ms") or 0)
         except (TypeError, ValueError):
             duration_ms = 0
-        # W23-11 TEIL 3: FERTIG-Notify-Daten (unter Lock gelesen; der Frame-
+        # FERTIG-Notify-Daten (unter Lock gelesen; der Frame-
         # Aufbau passiert im Drain — die Werte sind hier bereits Kopien).
         child_summary = str(kwargs.get("child_summary") or "")
         notify_goal = ""
@@ -5679,7 +5677,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "duration_ms=%d", _log_id(sub_desc["id"]), _log_id(child_status),
                     duration_ms)
         self._schedule_status_frames(frames)
-        # W23-11 (TEIL 3): Fertig-Notify je Sub-Agent-FERTIG (Phone-Fan-out) —
+        # Fertig-Notify je Sub-Agent-FERTIG (Phone-Fan-out) —
         # NACH dem CLOSE-Status-Frame (die Pill schließt zuerst, dann der
         # Toast). Fail-soft: leere summary ok — der Slot-goal (aus
         # subagent_start) dient als child_summary-Fallback; ohne Slot bleibt
@@ -5695,7 +5693,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return None
 
     async def hook_on_session_end(self, **kwargs: Any) -> None:
-        """W19: on_session_end feurt JE TURN (mehrfach!). platform='subagent' →
+        """on_session_end feurt JE TURN (mehrfach!). platform='subagent' →
         NUR Herzschlag-Refresh (passenden offenen Slot auffrischen; KEIN Close —
         subagent_stop schließt). Eigenes Plattform-Value → parent OFF + Session
         lernen (Scope-Schlüssel für pre_tool_call/Subagent-Hooks). Fremde
@@ -5722,7 +5720,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 return None
             st["parent_sessions"].add(session_id)
             if st["working"]:
-                # W23-11 TEIL 4: working_started_at VOR dem Reset retten — der
+                # working_started_at VOR dem Reset retten — der
                 # Notify trägt den ON-Zeitstempel (die App rechnet die Laufzeit).
                 idle_started_at = st["started_at"] or now
                 st["working"] = False
@@ -5742,10 +5740,10 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._schedule_status_frames(frames)
         return None
 
-    # ───────────────────────── W21: Anruf-Backend (Call-Signaling, §3.4/§3.5) ──
+    # ───────────────────────── Anruf-Backend (Call-Signaling, §3.4/§3.5) ──
 
     def _handle_call_request_outbound(self, envelope: dict, chat_id: str) -> None:
-        """W23-10-Hoch-Fix (Jäger B1): call_request.enc = App INITIIERT den
+        """call_request.enc = App INITIIERT den
         Anruf. Kette Parität _handle_call_signal: Fail-closed (Geräte-MAP +
         Primär-Anchor + decrypt_frame), call_id-Verband, Stale-Verwerfung
         (ts älter als das Ring-Fenster — der Relay kann späte gepoolte
@@ -5844,7 +5842,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                  "bound_session": None, "started": now, "tts_seq": 0,
                  "was_accepted": False, "answer_fut": None}
         with self._calls_lock:
-            # W33-S6: nur Terminal-Einträge altern (TTL) UND weichen am FIFO-
+            # nur Terminal-Einträge altern (TTL) UND weichen am FIFO-
             # Cap — laufende Anrufe (ringing/accepted) behalten ihren Zustand.
             stale = [cid for cid, entry in self._calls.items()
                      if str(entry.get("state") or "") in _CALLS_TERMINAL
@@ -5981,7 +5979,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
 
     def _consume_call_voice_answer(self, chat_id: str, name: str,
                                    answer_text: str, msg_id: str) -> bool:
-        """W33 (Issue-9-Rest, expect_answer Vertrag f): eine im ANRUF gespro-
+        """Eine im ANRUF gespro-
         chene Tondatei (Media kind 'voice', Dateiname callAudioName-Format
         '<call_id>-turnNNN.m4a', App sendet sie NUR im aktiven Call) zählt
         als Antwort des wartenden Werkzeug-Aufrufs — vorher gab das Tool
@@ -6033,13 +6031,13 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         return True
 
     def _handle_call_signal(self, envelope: dict, etype: str, chat_id: str) -> None:
-        """W21 (Anruf P1/P2): call_ringing/accepted/declined/missed/ended.enc →
+        """call_ringing/accepted/declined/missed/ended.enc →
         Call-Zustandsmaschine (KEIN Gateway-Push — Signaling ist kein Chat-
         Text, I3-Parität). Fail-closed Kette Parität _decrypt_inbound
         (Geräte-MAP + Primär-Anchor + decrypt_frame), danach NUR der lokale
         Anruf-Auftrag: fremde/späte call_ids werden verworfen + diagnostiziert
         (kein Spoofing in fremde Ringe)."""
-        # ── W23-10-Hoch-Fix (Jäger B1): call_request.enc = App INITIIERT ──────
+        # ── call_request.enc = App INITIIERT ──────
         # („Telefon-Knopf im Chat-Header"). Eigener Pickup-Verband VOR der
         # bestehenden Signal-Maschine: registriert den Anruf aus Agent-Sicht
         # (ringing, say=None = offener Gesprächsanruf) und antwortet per
@@ -6126,7 +6124,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             if signal == "call_accepted":
                 call["state"] = "accepted"
                 call["was_accepted"] = True
-                call["started"] = time.time()  # W33-S6: Gesprächsstart gilt neu
+                call["started"] = time.time()  # Gesprächsstart gilt neu
             elif signal == "call_declined":
                 call["state"] = "declined"
             elif signal == "call_missed":
@@ -6159,7 +6157,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                         timeout_s: Optional[float] = None,
                         wait_seconds: Optional[float] = None,
                         expect_answer: bool = False) -> dict:
-        """W21 (Anruf P2, Anruf-Konzept): Agent INITIERT einen Anruf.
+        """Agent INITIERT einen Anruf.
 
         Generisches Bridge-Tool (Capability „calls", Freigabe-Gate wie
         interaction/open_app → flipsi_call_pre_tool_call). Ablauf:
@@ -6258,7 +6256,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         tts_chunks = 0
         tts_error: Optional[str] = None
         if status == "accepted":
-            # Jäger-Fix: Antwort-Warteschlange VOR der Durchsage registrieren —
+            # Antwort-Warteschlange VOR der Durchsage registrieren —
             # Sprache, die bereits während des Chunk-Versands eintrifft, findet
             # sonst keinen Wartenden (Doppel-Durchlauf-Fenster).
             a_fut = loop.create_future() if expect_answer else None
@@ -6366,7 +6364,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
 
     async def call_end(self, call_id: Optional[str] = None,
                        chat_id: Optional[str] = None) -> dict:
-        """W21 (Terminierung, §1 'Anrufe sind terminierbar'): offenen Anruf
+        """Terminierung (§1 'Anrufe sind terminierbar'): offenen Anruf
         beenden — nach call_id, sonst der angenommene Anruf im Ziel-Chat,
         sonst (Ring) der älteste offene Ring im Ziel-Chat. Nach Annahme geht
         call_end.enc über die GEBUNDENE Geräte-Session; im Ring als Fan-out
@@ -6405,7 +6403,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             target_state = str(target.get("state") or "")
             bound = target.get("bound_session")
             wire_chat_id = target.get("wire_chat_id") or ""
-        # W33 M1: „Aufgelegt" wird ERST vermerkt, NACHDEM das call_end-Frame
+        # „Aufgelegt" wird ERST vermerkt, NACHDEM das call_end-Frame
         # ein Gerät wirklich erreicht hat — scheitert das Senden, klingelt/das
         # Gespräch läuft am Handy weiter und der Zustand hier bleibt offen
         # (Wiederversuch möglich: das Handy klingelt aber weiter).
@@ -6540,7 +6538,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         label = _media_kind_label(kind)
         text = (f"[{label}] {name} ({_format_media_bytes(size)}) — "
                 f"gespeichert unter: {path}")
-        # W33 (Issue-9-Rest): Call-Tondatei (kind voice, callAudioName-Format)
+        # Call-Tondatei (kind voice, callAudioName-Format)
         # während expect_answer → als ANTWORT des wartenden Werkzeug-Aufrufs
         # konsumieren (kein eigener Agenten-Durchlauf — Parität
         # _consume_call_answer). Normale Sprachnachrichten (anderer Name)
@@ -6549,9 +6547,9 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 chat_id, name, text,
                 str(envelope.get("msg_id", "") or "")):
             return
-        # PH2-FIX (Jäger B4)-Parität: verarbeitet → read. W4-B3 (Read-Ack-P3-
-        # Fix): die Broker-msg_id des CHUNKS, der das Assembly abgeschlossen
-        # hat, wandert in den Deliver-Envelope — danach trägt der EXISTIERENDE
+        # Parität (verarbeitet → read): die Broker-msg_id des CHUNKS, der
+        # das Assembly abgeschlossen hat, wandert in den Deliver-Envelope —
+        # danach trägt der EXISTIERENDE
         # Read-Chain (_deliver_inbound → _send_read_receipt → chat.read.enc mit
         # klarer msg_id) die 'Gelesen'-Markierung und der Relay schlägt im
         # chat_status zu (Chip-Kette queued → delivered → read bei reinen
@@ -6684,7 +6682,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                               error="keine aktive E2E-Session — Medienversand "
                                     "nur verschlüsselt möglich (fail-closed)",
                               retryable=False)
-        # FIX-WELLE-2 B1: stabile Gateway-ID → Relay-Wire-ID (AAD muss die
+        # Stabile Gateway-ID → Relay-Wire-ID (AAD muss die
         # Relay-chat_id des Phones tragen, sonst verwirft GCM den Chunk).
         chat_id = self._relay_chat_id_for(chat_id)
         try:
@@ -6764,7 +6762,7 @@ def check_flipsibridge_requirements() -> bool:
         return False
 
 
-# ── W19: Modul-Level-Hook-Fächer (register → ctx.register_hook) ─────────────
+# ── Modul-Level-Hook-Fächer (register → ctx.register_hook) ─────────────
 # Modul-Level, weil Hermes die Hooks je PLUGIN registriert — zur Registrie-
 # rungszeit existiert noch keine Adapter-Instanz: je Callback fannen die
 # Funktionen an ALLE verbundenen Adapter (WeakSet-Registry, siehe oben).
@@ -6832,7 +6830,7 @@ async def _hook_on_session_end(**kwargs: Any) -> None:
     return None
 
 
-# ── W21 (Anruf P2, Anruf-Konzept): generisches Call-Bridge-Tool ───────
+# ── Generisches Call-Bridge-Tool ───────
 # Route: Gateway-Tool (Sync) → run_coroutine_threadsafe auf den WS-Loop des
 # Adapters (Parität agent.status-Verband) → Adapter → Relay → App. Freigabe-
 # Gate = Capability „calls" als pre_tool_call approve-Directive — exakt die
@@ -7033,7 +7031,7 @@ def register(ctx) -> None:
         install_hint="pip install aiohttp",
         emoji="🟠")
 
-    # W19: agent.status-Hook-Verband (Muster: raft-Adapter register_hook-Schleife).
+    # agent.status-Hook-Verband (Muster: raft-Adapter register_hook-Schleife).
     # Modul-Level-CBs fannen an alle verbundenen Adapter; kontraktgemäß IMMER
     # None (pre_gateway_dispatch = Policy-Gate, pre_tool_call = FAIL-CLOSED) und
     # Callbacks ≤ ~2 ms reine in-memory Dict-Operationen + non-block Scheduling.
@@ -7047,7 +7045,7 @@ def register(ctx) -> None:
     ):
         ctx.register_hook(hook_name, callback)
 
-    # W21 (Anruf P2, Anruf-Konzept): generisches Call-Bridge-Tool je
+    # Generisches Call-Bridge-Tool je
     # Agent — Capability „calls", Freigabe-Gate (approve-Directive) wie
     # interaction/open_app. check_fn = gleiche Abhängigkeits-Schiene wie die
     # Plattform selbst (aiohttp); zur Call-Zeit gilt zusätzlich fail-closed
