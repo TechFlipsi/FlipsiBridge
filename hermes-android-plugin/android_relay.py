@@ -9096,6 +9096,15 @@ async def _enc_spool_confirmed_flush(state: _RelayState, device_id: str,
     finally:
         if slot.enc_flush_task is asyncio.current_task():
             slot.enc_flush_task = None
+    if state.devices.get(device_id) is not slot:
+        # W33-L31 Replace-Rennen: zwischen Planen und Warten wurde die
+        # Geräte-Verbindung ersetzt (state.devices[device_id] = _PhoneSlot)
+        # — das festgehaltene Event/Fenster galt der ALTEN Verbindung.
+        # Die alte Aufgabe liefert nicht an die NEUE aus (die hätte deren
+        # Bestätigung/Grace-Fenster umgangen); ihr Flush-Task läuft dort
+        # bereits, höchstens wird er nachgeplant, falls dort keiner läuft.
+        _schedule_enc_spool_flush(state, device_id)
+        return
     await _flush_phone_outbox(state, device_id)
 
 

@@ -208,6 +208,64 @@ class TestW33Kl24EncSpoolVerbindungsfenster:
             await phone2.close()
             await agent_ws.close()
 
+    def test_enc_spool_replace_rennen_alt_liefert_nicht_neu_aus(
+            self, tmp_path, monkeypatch):
+        """Replace-Rennen (W33-L31): die Warte-Aufgabe der ALTEN Verbindung
+        (Festgehaltener Slot beim Planen) darf den gespoolten enc-Rahmen
+        NICHT an der NEUEN Verbindung ausliefern, bevor deren eigene
+        Bestätigung bzw. deren eigenes Grace-Fenster fertig ist — sonst
+        liefert der Frame an eine E2E-Session, die es dort noch nicht gibt
+        (stiller Verlust, s. Lauf-23)."""
+        return asyncio.run(self._run_replace(tmp_path, monkeypatch))
+
+    async def _run_replace(self, tmp_path, monkeypatch) -> None:
+        base = _start(tmp_path, monkeypatch, grace="3.0")
+        async with aiohttp.ClientSession() as http:
+            phone, agent_ws = await _connect(http)
+            peer, agent_session = await _handshake(
+                http, base, agent_ws, phone, DEVICE_A, "kl24sess-d-0004",
+                "chat-kl24d")
+
+            await phone.close()
+            await _wait_device_gone()
+            reply = agent_session.encrypt_frame(
+                "chat.reply.enc", "chat-kl24d",
+                {"text": "KL24-Replace-Antwort", "msg_id": "mkl24d"},
+                clear={"msg_id": "mkl24d"})
+            await agent_ws.send_json(reply)
+            await _wait_outbox_nonempty()
+
+            # Erster Reconnect OHNE Neu-Handshake → Connect-Flush plant die
+            # enc-Warte-Aufgabe DIESER Verbindung (Grace läuft hier ab).
+            phone2 = await http.ws_connect(
+                f"ws://127.0.0.1:{PORT}/ws",
+                headers={"Authorization": f"Bearer {CODE}",
+                         "X-Device-Id": DEVICE_A})
+            frame = await phone2.receive_json(timeout=6)
+            assert frame["type"] == "relay.state"
+
+            # Replace-Rennen: zweiter Reconnect NOCH im Grace-Fenster der
+            # ersten Warte-Aufgabe — der Geräte-Slot wird ersetzt.
+            await asyncio.sleep(0.5)
+            phone3 = await http.ws_connect(
+                f"ws://127.0.0.1:{PORT}/ws",
+                headers={"Authorization": f"Bearer {CODE}",
+                         "X-Device-Id": DEVICE_A})
+            frame = await phone3.receive_json(timeout=6)
+            assert frame["type"] == "relay.state"
+
+            # Die abgelaufene Warte-Aufgabe der ALTEN Verbindung (Ablauf bei
+            # +3.0 s) gilt NICHT für die dritte: deren eigenes Fenster läuft
+            # erst von ihrem Connect aus — ein enc-Frame davor umgeht es.
+            await _assert_no_enc_frame(phone3, window=2.7)
+            event = await _recv_until(phone3, "chat.event.enc", timeout=6)
+            assert event["chat_id"] == "chat-kl24d"
+            assert peer.decrypt_frame(event)["text"] == "KL24-Replace-Antwort"
+
+            await phone2.close()
+            await phone3.close()
+            await agent_ws.close()
+
     def test_enc_spool_nach_grace_trotzdem(self, tmp_path, monkeypatch):
         """Ohne Neu-Handshake (intakte lokale Session) läuft der enc-Spool
         nach dem Grace-Fenster trotzdem — Verlustfreiheit bleibt erhalten,
