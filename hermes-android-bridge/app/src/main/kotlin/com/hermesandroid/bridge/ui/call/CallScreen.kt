@@ -361,7 +361,9 @@ fun CallRingingOverlay(
  * die Karte verlangt sie vom Eltern-Element selbst (requiredHeight, der
  * Eltern-Verband im ChatScreen-Scaffold gibt weniger, kein Ausschnitt) und
  * zeigt mittig Agentenname und beide Tasten; bei [art] != null (KOMPAKT)
- * zusätzlich die Art-Zeile. Signet und Grund entfallen (Baustein-Mathematik
+ * zusätzlich die Art-Zeile. W33-L23 B: [art] == null (MINIMAL) ist jetzt
+ * EINE Zeile — Agentenname links (22 sp), „Ablehnen“/„Annehmen“ als
+ * 48-dp-Pills rechts; Signet und Grund entfallen (Baustein-Mathematik
  * der Regel). Im Hochformat läuft dieser Pfad NICHT (Regel: NORMAL).
  */
 @Composable
@@ -391,39 +393,80 @@ private fun KlingelEngKarte(
             )
             Spacer(Modifier.height(KlingelKarteRegeln.KOMPAKT_ABSTAND_1_DP.dp))
         }
-        Text(
-            text = alias,
-            color = FlipsiColors.TextPrimary,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(KlingelKarteRegeln.KOMPAKT_ABSTAND_2_DP.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Dieselben Kontrast-Kombos wie die volle Karte (Void auf
-            // SignalRed = 4,87:1 / Void auf SignalGreen = 7,99:1),
-            // 48-dp-Pills wie gehabt.
-            CallPillButton(
-                label = stringResource(R.string.call_action_decline),
-                a11y = stringResource(R.string.call_action_decline_a11y),
-                background = FlipsiColors.SignalRed,
-                content = FlipsiColors.Void,
-                modifier = Modifier.weight(1f),
-                onClick = onDecline,
+        if (art == null) {
+            // W33-L23 B: MINIMAL = EINE Zeile — Agentenname links
+            // (22 sp, einzeilig mit Auslassung), rechts „Ablehnen“ und
+            // „Annehmen“ als 48-dp-Pills mit Eigobreite (KEIN weight —
+            // die Tasten halten ihre Beschriftung, der Name gibt nach).
+            // Bedarf 56 dp = 48-dp-Tasten + 2 × 4 dp Rand
+            // (KlingelKarteRegeln.ZEILE_RAND_DP): die mittige Anordnung
+            // im Column liefert die Randstrecken je Seite.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = alias,
+                    color = FlipsiColors.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // Dieselben Kontrast-Kombos wie die volle Karte (Void auf
+                // SignalRed = 4,87:1 / Void auf SignalGreen = 7,99:1).
+                CallPillButton(
+                    label = stringResource(R.string.call_action_decline),
+                    a11y = stringResource(R.string.call_action_decline_a11y),
+                    background = FlipsiColors.SignalRed,
+                    content = FlipsiColors.Void,
+                    onClick = onDecline,
+                )
+                CallPillButton(
+                    label = stringResource(R.string.call_action_accept),
+                    a11y = stringResource(R.string.call_action_accept_a11y),
+                    background = FlipsiColors.SignalGreen,
+                    content = FlipsiColors.Void,
+                    onClick = onAccept,
+                )
+            }
+        } else {
+            Text(
+                text = alias,
+                color = FlipsiColors.TextPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
-            CallPillButton(
-                label = stringResource(R.string.call_action_accept),
-                a11y = stringResource(R.string.call_action_accept_a11y),
-                background = FlipsiColors.SignalGreen,
-                content = FlipsiColors.Void,
-                modifier = Modifier.weight(1f),
-                onClick = onAccept,
-            )
+            Spacer(Modifier.height(KlingelKarteRegeln.KOMPAKT_ABSTAND_2_DP.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Dieselben Kontrast-Kombos wie die volle Karte (Void auf
+                // SignalRed = 4,87:1 / Void auf SignalGreen = 7,99:1),
+                // 48-dp-Pills wie gehabt.
+                CallPillButton(
+                    label = stringResource(R.string.call_action_decline),
+                    a11y = stringResource(R.string.call_action_decline_a11y),
+                    background = FlipsiColors.SignalRed,
+                    content = FlipsiColors.Void,
+                    modifier = Modifier.weight(1f),
+                    onClick = onDecline,
+                )
+                CallPillButton(
+                    label = stringResource(R.string.call_action_accept),
+                    a11y = stringResource(R.string.call_action_accept_a11y),
+                    background = FlipsiColors.SignalGreen,
+                    content = FlipsiColors.Void,
+                    modifier = Modifier.weight(1f),
+                    onClick = onAccept,
+                )
+            }
         }
     }
 }

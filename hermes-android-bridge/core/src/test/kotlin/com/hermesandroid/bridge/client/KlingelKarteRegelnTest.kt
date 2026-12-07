@@ -148,8 +148,43 @@ class KlingelKarteRegelnTest {
         // Reine Baustein-Mathematik (KOMPAKT = Art-Zeile + Alias + Tasten):
         // 20 + 6 + 36 + 8 + 48 = 118.
         assertEquals(118f, KlingelKarteRegeln.kompaktBedarfDp())
-        // MINIMAL = Alias + Tasten: 36 + 8 + 48 = 92.
-        assertEquals(92f, KlingelKarteRegeln.minimalBedarfDp())
+        // W33-L23 B: MINIMAL = EINE Zeile — Tasten plus Rand je Seite:
+        // 48 + 2 × 4 = 56 (die 30sp-Alias-Zeile entfällt).
+        assertEquals(56f, KlingelKarteRegeln.minimalBedarfDp())
+    }
+
+    // ── W33-L23 B: engste Karte als EINE Zeile ──────────────────────────────
+    //
+    // OHNE KORREKTUR ROT (am Code hergeleitet): die MINIMAL-Stufe brauchte
+    // 92 dp (36 + 8 + 48), die sichtbare Fläche in der Querlage ist aber
+    // nur ~94 dp (minus Navigationsleisten-Einsatz) — zu knapp, die
+    // 30sp-Alias-Zeile riss den Bedarf an die Grenze. Neu: EINE Zeile,
+    // Bedarf = Tasten + 2 × 4 dp Rand = 56 dp.
+
+    @Test
+    fun engster_bedarf_passt_endlich_in_die_querlage() {
+        // Neuer Grenz-Wert: die engste Karte liegt klar UNTER 64 dp —
+        // der sichtbare Querlage-Freiraum (Tab-Leisten-Boden + Navigations-
+        // leisten-Einsatz) fasst sie zuverlässig.
+        assertTrue(KlingelKarteRegeln.minimalBedarfDp() <= 64f)
+    }
+
+    @Test
+    fun gemessene_querlage_waehlt_minimal() {
+        // Am-Emulator-Befund: ~93,8 dp wirksame Sicht-Höhe → MINIMAL.
+        assertEquals(
+            KlingelKarteRegeln.KlingelDarstellung.MINIMAL,
+            KlingelKarteRegeln.darstellung(93.8f),
+        )
+    }
+
+    @Test
+    fun grenze_118dp_waehlt_kompakt() {
+        // Genau 118 dp = KOMPAKT-Bedarf → KOMPAKT (Art-Zeile passt noch).
+        assertEquals(
+            KlingelKarteRegeln.KlingelDarstellung.KOMPAKT,
+            KlingelKarteRegeln.darstellung(118f),
+        )
     }
 
     @Test

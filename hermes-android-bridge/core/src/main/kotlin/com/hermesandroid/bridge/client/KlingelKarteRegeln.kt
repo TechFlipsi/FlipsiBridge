@@ -122,9 +122,26 @@ object KlingelKarteRegeln {
         KOMPAKT_ART_ZEILE_DP + KOMPAKT_ABSTAND_1_DP + KOMPAKT_ALIAS_ZEILE_DP +
             KOMPAKT_ABSTAND_2_DP + TASTEN_DP
 
-    /** Baustein-Höhe der MINIMAL-Karte (Alias + Tasten, Art-Zeile entfällt). */
+    // ═══ W33-L23 B: MINIMAL = EINE Zeile ════════════════════════════════════
+    //
+    // Befund (Auszug l22b-quer2.xml): die MINIMAL-Stufe brauchte 92 dp
+    // (Alias-Zeile 36 + Abstand 8 + Tasten 48), die sichtbare Fläche in der
+    // Querlage des Emulators (1280×720, Dichte 440) ist aber nur ~94 dp
+    // (minus Navigationsleisten-Einsatz) — zu knapp, die 30sp-Alias-Zeile
+    // riss den Bedarf an die Grenze. Neu: MINIMAL = EINE Zeile — Agentenname
+    // links (22sp, einzeilig mit Auslassung), rechts „Ablehnen“ und
+    // „Annehmen“ als 48-dp-Pills mit Eigobreite; Bedarf = Tasten + Rand.
+
+    /** Rand an Ober- und Unterkante der MINIMAL-Zeile (dp). */
+    const val ZEILE_RAND_DP = 4f
+
+    /**
+     * Baustein-Höhe der MINIMAL-Karte: EINE Zeile — Agentenname links,
+     * „Ablehnen“/„Annehmen“ rechts (48-dp-Pills); die 48-dp-Tasten tragen
+     * die Zeile, der Rand ([ZEILE_RAND_DP]) sitzt je Seite.
+     */
     fun minimalBedarfDp(): Float =
-        KOMPAKT_ALIAS_ZEILE_DP + KOMPAKT_ABSTAND_2_DP + TASTEN_DP
+        TASTEN_DP + (2 * ZEILE_RAND_DP)
 
     /** Darstellungs-Stufe der Klingel-Karte. */
     enum class KlingelDarstellung {
@@ -132,7 +149,8 @@ object KlingelKarteRegeln {
         NORMAL,
         /** Gestaucht: Art-Zeile + Agentenname + beide Tasten, OHNE Bildlauf. */
         KOMPAKT,
-        /** Gestaucht, engste Stufe: Agentenname + beide Tasten, OHNE Bildlauf. */
+        /** Gestaucht, engste Stufe: EINE Zeile (Agentenname links, beide
+         *  Tasten als 48-dp-Pills rechts), OHNE Bildlauf. */
         MINIMAL,
     }
 
