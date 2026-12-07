@@ -29,11 +29,11 @@ object ChatSendQueueRules {
     /** Deckel der Backoff-Kurve (30 s → 60 s → 120 s). */
     const val RETRY_CAP_MS = 120_000L
 
-    // In der Praxis wirkt nur die erste Stufe: Ein neuer Queue-Eintrag startet
-    // mit attempts = 1. Nach dem ersten Fehlschlag wird 30 s gewartet
-    // (backoffMs(1)), der zweite Fehlschlag erhöht attempts auf 3, erreicht
-    // damit MAX_ATTEMPTS und verwirft den Eintrag sofort — die Stufen 60 s und
-    // 120 s der Kurve werden nie als Wartezeit erreicht.
+    // Drei Versuche je Nachricht: Ein neuer Queue-Eintrag startet mit
+    // attempts = 1. Nach dem ersten Fehlschlag wird 30 s gewartet
+    // (backoffMs(1)), nach dem zweiten 60 s (backoffMs(2)); verworfen wird
+    // erst, wenn der nächste Versuch über MAX_ATTEMPTS hinausginge — die
+    // Stufe 120 s bleibt Deckel der Kurve, als Wartezeit nie erreicht.
 
     /** Sende-Arten je Fehlerpfad — die Einordnung passiert am Aufrufort. */
     enum class SendFailureKind {
@@ -106,8 +106,9 @@ object ChatSendQueueRules {
 
     /**
      * Versuch-Ergebnis: gelungen → raus (deliveredTotal++). Gescheitert →
-     * attempts+1 mit Backoff weiter in der Reihe, GRENZE [MAX_ATTEMPTS]
-     * erreicht → endgültig raus (droppedTotal++). Fremde id = unverändert
+     * attempts+1 mit Backoff weiter in der Reihe, so lange ein Fehlversuch
+     * übrig ist; der dritte Fehlschlag übersteigt die GRENZE [MAX_ATTEMPTS]
+     * → endgültig raus (droppedTotal++). Fremde id = unverändert
      * (idempotent, kein Zähl-Desaster bei Doppel-Lieferung).
      */
     fun onAttempt(state: State, id: Long, ok: Boolean, nowMs: Long): State {
@@ -115,13 +116,13 @@ object ChatSendQueueRules {
         val rest = state.items.filterNot { it.id == id }
         if (ok) return State(rest, state.deliveredTotal + 1, state.droppedTotal)
         val attempts = item.attempts + 1
-        if (attempts >= MAX_ATTEMPTS) {
+        if (attempts > MAX_ATTEMPTS) {
             return State(rest, state.deliveredTotal, state.droppedTotal + 1)
         }
         // Backoff nach dem gerade verbrauchten Versuch: nur, wenn der Eintrag
-        // weiterlebt (attempts noch unter der GRENZE), eine Wartezeit — bei
-        // attempts = 1 → +30 s. Erreicht der neue Wert die GRENZE, geht es
-        // oben in den Verwurf-Zweig ohne weitere Wartezeit.
+        // weiterlebt (Fehlversuche übrig), eine Wartezeit — bei attempts = 1
+        // → +30 s, bei attempts = 2 → +60 s. Übersteigt der neue Wert die
+        // GRENZE, geht es oben in den Verwurf-Zweig ohne weitere Wartezeit.
         val again = item.copy(
             attempts = attempts,
             nextAttemptMs = nowMs + backoffMs(item.attempts),

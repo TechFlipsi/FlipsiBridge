@@ -54,7 +54,7 @@ class ChatSendQueueRulesTest {
         var s = ChatSendQueueRules.empty()
         val now = 1_000_000L
         s = ChatSendQueueRules.enqueue(s, item(7L))
-        // Versuch 2 scheitert → Backoff 30 s (Kurve 30→60→120, Deckel).
+        // Versuch 2 scheitert → weiter in der Reihe, Backoff 30 s (Kurve 30→60→120, Deckel).
         s = ChatSendQueueRules.onAttempt(s, 7L, ok = false, nowMs = now)
         assertEquals(2, s.items.single().attempts)
         assertEquals(now + 30_000L, s.items.single().nextAttemptMs)
@@ -63,8 +63,16 @@ class ChatSendQueueRulesTest {
         // Noch nicht fällig → due leer.
         assertTrue(ChatSendQueueRules.due(s, now + 29_999L).isEmpty())
         assertEquals(1, ChatSendQueueRules.due(s, now + 30_000L).size)
-        // Versuch 3 = MAX_ATTEMPTS erreicht → endgültig raus, GEZÄHLT.
+        // Versuch 3 scheitert → IMMER NOCH in der Reihe (dritter Versuch kommt),
+        // Backoff 60 s; verworfen wird erst NACH dem dritten Fehlschlag.
         s = ChatSendQueueRules.onAttempt(s, 7L, ok = false, nowMs = now + 30_000L)
+        assertEquals(3, s.items.single().attempts)
+        assertEquals(now + 30_000L + 60_000L, s.items.single().nextAttemptMs)
+        assertEquals(ChatSendQueueRules.backoffMs(2), 60_000L)
+        assertTrue(ChatSendQueueRules.due(s, now + 89_999L).isEmpty())
+        // Versuch 4 gibt es nicht: der dritte Fehlschlag ist die Grenze →
+        // endgültig raus, GEZÄHLT.
+        s = ChatSendQueueRules.onAttempt(s, 7L, ok = false, nowMs = now + 90_000L)
         assertTrue(s.items.isEmpty())
         assertEquals(1, s.droppedTotal)
         assertEquals(3, ChatSendQueueRules.MAX_ATTEMPTS)
