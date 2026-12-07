@@ -37,10 +37,14 @@ object ChatBackfillRules {
     // ── B5: Request (frisches Gerät) ─────────────────────────────────────────
 
     /**
-     * Request nur bei LEEREM Verlauf je Agent (Kap. 4.1: ChatHistoryStore-Datei
-     * existiert nicht → anfordern). Bestand vorhanden = NIE anfordern.
+     * Request bei LEEREM Verlauf je Agent (Kap. 4.1: ChatHistoryStore-Datei
+     * existiert nicht → anfordern) — W33-SE6 (S2): AUCH bei Bestand, wenn
+     * eine Agenten-Antwort unzustellbar verworfen wurde (deliveredGap):
+     * die sonstige „nur bei leerem Handy-Speicher“-Schwelle ließ eine so
+     * gerissene Lücke für immer offen.
      */
-    fun shouldRequest(hasHistory: Boolean): Boolean = !hasHistory
+    fun shouldRequest(hasHistory: Boolean, deliveredGap: Boolean = false): Boolean =
+        !hasHistory || deliveredGap
 
     /**
      * chat.backfill_request (ids-only — KEIN Text/Inhalt im Klar-Frame): type/v/

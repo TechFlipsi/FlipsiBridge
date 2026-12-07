@@ -82,7 +82,15 @@ class PhoneCryptoPeer(
 
     companion object {
         const val PROTOCOL_VERSION = 1
-        const val FRAME_MAX_AGE_MS = 10 * 60 * 1000L          // Replay-Fenster 100 + 10 min
+        // W33-SE6 (S2): das Fenster prüft nur noch die ZUKUNFT (±10 min —
+        // plausibler Ts-Sanity). Die VERGANGENHEIT wird nicht mehr verworfen:
+        // eine beim Relay zwischengelagerte Antwort (Handy länger offline)
+        // traf sonst die 10-min-Grenze und fiel still weg. Replay-Schutz
+        // bleibt VOLL: der Double-Ratchet konsumiert Message-Keys (skipped-
+        // remove), wirft „alter Ratchet-Key (Replay)“ und „Zähler unter
+        // Fenster“ — ein alter Frame ohne Konsum-Schlüssel entschlüsselt
+        // gar nicht (Parität adapter.py, dort unverändert, fb-v1/fb-v2).
+        const val FRAME_MAX_AGE_MS = 10 * 60 * 1000L          // Zukunfts-Sanity-Fenster
         const val SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000L   // 24-h-Session
         const val DECRYPT_FAIL_DELAY_MS = 250L               // konstante Fehlverzögerung
         const val ENC_CT_MAX_BYTES = 512 * 1024
@@ -306,9 +314,12 @@ class PhoneCryptoPeer(
             val ts = runCatching {
                 frame.get("ts")?.takeIf { it.isJsonPrimitive }?.asLong
             }.getOrNull() ?: throw CryptoFrameException("ts fehlt (Pflicht)")
-            if (ts < nowMs - FRAME_MAX_AGE_MS) {
-                throw CryptoFrameException("Frame zu alt (>10 min)")
-            }
+            // W33-SE6 (S2): KEINE Vergangenheits-Verwerfung mehr — ts ist
+            // (im Unterschied zu ct/hdr) NICHT im AAD gebunden und bot nie
+            // Authentizität; die Replay-Sicherheit trägt der Ratchet (Key-
+            // Konsum + Counter-Fenster). Zwischengelagerte, unveränderte
+            // Antworten (>10 min offline) werden jetzt zugestellt statt
+            // still verworfen.
             // SEC-W1 W1C-8 (Parität zum Relay-Fix): ts war nur gegen die
             // VERGANGENHEIT geprüft — ein Zukunfts-ts (+1 h) passierte das
             // Freshness-Fenster. Symmetrische Obergrenze ±10 min.

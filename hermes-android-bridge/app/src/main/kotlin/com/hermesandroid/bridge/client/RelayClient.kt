@@ -1201,6 +1201,9 @@ object RelayClient {
     /** B5/B6-Gate: je-Connect-Merker + Echo-FIFO (Frame-Coroutinen teilen sich). */
     private val frameGate = Any()
     private val backfillRequested = HashSet<String>()   // einmal je Connect × Agent
+    // W33-SE6 (S2): Agents mit während der Session unzustellbar verworfener
+    // Antwort — ermächtigt EIN Verlauf-Nachfordern trotz Bestand (Re-Arm).
+    private val backfillGaps = HashSet<String>()
     private val syncEchoSeen = LinkedHashSet<String>()  // FIFO 256 (ChatSyncRules.SEEN_CAP)
 
 
@@ -3688,7 +3691,12 @@ object RelayClient {
         val payload = try {
             peer.decryptFrame(json)
         } catch (e: Exception) {
-            Log.w(TAG, "PH-3: chat.event.enc-Entschlüsselung fehlgeschlagen — Frame verworfen")
+            // W33-SE6 (S2): NICHT mehr still verworfen — Grund im Log (ohne
+            // Inhalt/Keys), ehrliche Verlaufshinweis-Zeile statt Stille und
+            // EIN Verlauf-Nachfordern trotz Bestand (deliveredGap).
+            val grund = e.message?.take(80) ?: e.javaClass.simpleName
+            Log.w(TAG, "SE6: chat.event.enc nicht zustellbar — verworfen (Grund: $grund)")
+            markChatEventLost(agentId, grund)
             return
         }
         handleRotateHint(json, agentId, peer)
@@ -4648,25 +4656,50 @@ object RelayClient {
     }
 
     /**
+     * W33-SE6 (S2): eine unzustellbare Agenten-Antwort darf nicht still vom
+     * Boden fallen. Statt Stille: (a) ehrliche Verlaufshinweis-Zeile (⚠ +
+     * Fehlgrund aus der CryptoFrameException-Meldung — die trägt nie Inhalt
+     * oder Keys), (b) Verlauf-Nachfordern ermächtigen (ChatBackfillRules.
+     * shouldRequest mit deliveredGap — Gate je Connect EINMAL, Re-Arm hier).
+     */
+    private fun markChatEventLost(agentId: String, grund: String) {
+        val ts = System.currentTimeMillis()
+        persistChatBubble(
+            agentId, chatId = "", fromAgent = true,
+            text = "⚠ Antwort nicht zustellbar ($grund) — Verlauf wird nachgefordert",
+            ts, status = null,
+        )
+        synchronized(frameGate) {
+            backfillGaps.add(agentId)
+            ChatBackfillRules.unmarkRequested(backfillRequested, agentId)
+        }
+        maybeRequestBackfill(agentId, deliveredGap = true)
+    }
+
+    /**
      * B5: chat.backfill_request — beim ERFOLGREICHEN hello_ack je Agent (Roadmap
      * Kap. 4.1: „nach hello_ack: wenn kein lokaler Verlaufs-File für agentId →
      * sende backfill_request“). Gate-Verband: nur bei LEEREM Verlauf, einmal je
      * (Re)Connect × Agent (Frame [mayRequestOnce] — kein DoS-Hammer gegen das
      * B3_BACKFILL_RATE_S-Schild), ids-only über den Phone-WS (Klar-Steuer-Frame,
      * Senden-Muster = pairing.approve). Fortschritt-Zeile ehrlich mit Timeout.
+     * W33-SE6 (S2): [deliveredGap] = eine verworfene Antwort ermächtigt das
+     * Nachfordern trotz Bestand (Regel in ChatBackfillRules.shouldRequest).
      */
-    private fun maybeRequestBackfill(agentId: String) {
+    private fun maybeRequestBackfill(agentId: String, deliveredGap: Boolean = false) {
         val activeScope = scope ?: return
         activeScope.launch {
             val root = appContext?.let { ChatHistoryStore.root(it) } ?: return@launch
             val has = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ChatHistoryStore.hasHistory(root, agentId)
             }
-            if (!ChatBackfillRules.shouldRequest(has)) return@launch
+            val gap = deliveredGap && synchronized(frameGate) { agentId in backfillGaps }
+            if (!ChatBackfillRules.shouldRequest(has, gap)) return@launch
             val chatId = cryptoSessions[agentId]?.chatId ?: return@launch
             val frame = ChatBackfillRules.requestFrame(chatId) ?: return@launch
             val ws = webSocket ?: return@launch
             val first = synchronized(frameGate) {
+                if (gap) ChatBackfillRules.unmarkRequested(backfillRequested, agentId)
                 ChatBackfillRules.mayRequestOnce(backfillRequested, agentId)
             }
             if (!first) return@launch
@@ -4676,6 +4709,7 @@ object RelayClient {
                 Log.w(TAG, "B5: chat.backfill_request nicht gesendet (Agent ${agentId.take(24)})")
                 return@launch
             }
+            if (gap) synchronized(frameGate) { backfillGaps.remove(agentId) }
             _backfillSyncing.update { it + agentId }
             scheduleBackfillProgressTimeout(agentId)
             Log.i(TAG, "B5: chat.backfill_request gesendet (Agent ${agentId.take(24)}, K=${ChatBackfillRules.BACKFILL_K})")
