@@ -82,7 +82,7 @@ import android.os.Looper
 import com.hermesandroid.bridge.R
 import com.hermesandroid.bridge.chat.CallHistoryPrefs
 import com.hermesandroid.bridge.chat.ChatHistoryStore
-import com.hermesandroid.bridge.chat.ChatRestoreGateRules  // W30-W10: Restore-Gatter-Soll (Heil-Load)
+import com.hermesandroid.bridge.chat.ChatRestoreGateRules  // Restore-Gatter-Soll (Heil-Load)
 import com.hermesandroid.bridge.chat.GlobalSearchRules
 import com.hermesandroid.bridge.chat.HistorySeal  // P24: SealBreach-Fang (Restore/Backfill)
 import com.hermesandroid.bridge.chat.SearchIndex
@@ -124,28 +124,27 @@ import java.util.Locale
  * Hallo-Frame (RelayClient.agents), eingehende Agenten-Antworten aus den
  * chat.event-Frames (RelayClient.chatEvents), Senden via POST /chat
  * (RelayClient.sendChat). Liefert das Relay keine Agenten, zeigt die Liste
- * den ehrlichen Leerzustand (HIG-W19: kein Demo-Fallback mehr).
+ * den ehrlichen Leerzustand (kein Demo-Fallback mehr).
  */
 @Composable
 fun ChatScreen(
     padding: PaddingValues,
-    // W16 (Fixliste 34): onOpenSettings-Thread ENTFERNT — der Herz-Tap öffnet
-    // DIREKT das Unterstützen-Sheet im Chat (ConversationBody), kein Umweg
-    // Einstellungen.
-    // W15 (Fixliste 9): optionaler Öffnen-Wunsch aus dem Dashboard —
+    // Der Herz-Tap öffnet DIREKT das Unterstützen-Sheet im Chat
+    // (ConversationBody) — kein Umweg über die Einstellungen.
+    // Optionaler Öffnen-Wunsch aus dem Dashboard —
     // ein Tap auf einen Agenten-Slot startet hier DIREKT in der Conversation
     // dieses Agenten (statt der Liste). Einmalig: der Konsum-Callback räumt
     // den Pending-Merker in BridgeScreen ab, ein späterer Chat-Tab-Besuch
     // landet wieder auf der Agenten-Liste.
     openAgentId: String? = null,
     onOpenedAgent: () -> Unit = {},
-    // W16 (Fixliste 15): „Conversation offen“ nach oben melden —
+    // „Conversation offen“ nach oben melden —
     // BridgeScreen versteckt die untere NavigationBar, solange eine offene
     // Conversation den Chat beansprucht (Platz für Bubbles + Composer), und
     // holt sie beim Verlassen (Liste/Tab-Wechsel) sofort zurück.
     onConversationOpen: (Boolean) -> Unit = {},
-    // ── W24 (Lane D, Lane-B-Verband je EXPANDED): wahre Auswahl-Spiegel- ─────
-    // Ebene. Der 2-Spalten-Verband (AgentListPane links, 89991ac) trägt den
+    // ── Wahre Auswahl-Spiegel-Ebene (Lane-B-Verband je EXPANDED) ─────────────
+    // Der 2-Spalten-Verband (AgentListPane links) trägt den
     // Spiegel-Merker chatAgentChoice; die WAHRE Auswahl lebt HIER
     // (selectedAgentId — auch der Agenten-Wechsel aus der rechten
     // Conversation via Back muss den linken Ember-Slot räumen). Der Rück-
@@ -168,7 +167,7 @@ fun ChatScreen(
     // PH2-T10: Zustell-/Lese-Status je msg_id + Arbeitsstatus je Agent.
     val chatStatus by RelayClient.chatStatus.collectAsState()
     val agentWorking by RelayClient.agentWorking.collectAsState()
-    // W19 (17.11.26): Gateway-Modell-Katalog je agent (agent.models-Frames) —
+    // Gateway-Modell-Katalog je agent (agent.models-Frames) —
     // die Sendeklammer (submitQuoted) bindet die Auswahl an die Server-Liste:
     // sendbar ist ALLEIN ein exakter Listen-Wert → getippte Namen (stale
     // Prefs alter Versionen) erreichen den Relay-Weg technisch nicht mehr.
@@ -180,7 +179,7 @@ fun ChatScreen(
     val context = LocalContext.current
     val mediaScope = rememberCoroutineScope()
 
-    // HIG-W19 (Demo-Befund): Demo-Fallback ENTFERNT — erfundene „Agent 1-3“-
+    // Kein Demo-Fallback — erfundene „Agent 1-3“-
     // Einträge und Beispiel-Verläufe lügen über den Kopplungsstand. Ohne
     // Relay-Agenten zeigt die Liste den ehrlichen Leerzustand (siehe
     // AgentListBody), der Verlauf startet leer.
@@ -195,38 +194,37 @@ fun ChatScreen(
 
     // PH2-T10: Zuordnung eigene lokale Nachricht → Broker-msg_id (die App
     // bekommt sie aus der POST-/chat-Antwort).
-    // PH2-FIX (Jäger B8): rememberSaveable mit Saver — vorher downgradeten
-    // die Zustell-Chips nach einer Rotation auf '✓ Gesendet', obwohl der
-    // Broker schon delivered/read meldete.
+    // Zustell-Chips mit rememberSaveable + Saver: die Chip-Stände (bis
+    // delivered/read des Brokers) überleben die Rotation.
     var msgIdByLocalId by rememberSaveable(stateSaver = MsgIdByLocalIdSaver) {
         mutableStateOf(mapOf<Long, String>())
     }
 
-    // PH2-FIX (Jäger B7): fehlgeschlagene lokale Sends je local_id merken —
-    // der Chip zeigt '✕ Fehlgeschlagen' statt des gelogenen '✓ Gesendet'.
+    // Fehlgeschlagene lokale Sends je local_id merken — der Chip zeigt
+    // '✕ Fehlgeschlagen', obwohl nichts rausging.
     // Bewusst AUCH saveable: nach einer Rotation wäre der Chip sonst wieder
     // grün, obwohl der Send endgültig gescheitert ist.
     var failedLocalIds by rememberSaveable(stateSaver = FailedLocalIdsSaver) {
         mutableStateOf(setOf<Long>())
     }
 
-    // PH2-FIX (Jäger B6): Send-Fehler je Agent (agentId → Meldung) — das
-    // Banner zeigt nur den Fehler des AKTIVEN Agenten; onBack/Dismiss cleart
-    // genau den Eintrag des Agenten (kein Leak in die nächste Conversation).
-    // W24 (Lane D, Chat-Rotation): saveable je Saver-Muster der Verband-
-    // Nachbarschaft — failedLocalIds (Chip ✕) überlebte das Drehen, der
-    // Fehlertext darunter nicht (Banner weg, Grund unsichtbar).
+    // Send-Fehler je Agent (agentId → Meldung) — das Banner zeigt nur den
+    // Fehler des AKTIVEN Agenten; onBack/Dismiss cleart genau den Eintrag
+    // des Agenten (kein Leak in die nächste Conversation).
+    // Saveable je Saver-Muster der Nachbarschaft — failedLocalIds (Chip ✕)
+    // und der Fehlertext überleben das Drehen (sonst Banner weg, Grund
+    // unsichtbar).
     var sendErrors by rememberSaveable(stateSaver = SendErrorsSaver) {
         mutableStateOf(mapOf<String, String>())
     }
 
     var selectedAgentId by rememberSaveable { mutableStateOf(-1) }
-    // ── W22 MERGE-2 (C-Hook 2): idBySeq-Kaskade (Sprung-Auflösung globaler ───
-    // Suche). Je Zustell-Pfad (Disk-Restore, Backfill-Restore, Live-Append
+    // ── idBySeq-Kaskade (Sprung-Auflösung der globalen Suche) ───────────────
+    // Je Zustell-Pfad (Disk-Restore, Backfill-Restore, Live-Append
     // chatEvents) sammelt die Schleife lokal „agentId:seq → lokale id“ und
     // schreibt sie EINMAL je Loop in die KASKADE — der Sprung-Resolver liest
     // sie, wenn ein Treffer keine msg_id trägt (Alt-Daten).
-    // W24 (Lane D): die Map lebt je RelayClient-OBJEKT (prozess-eben) statt
+    // Die Map lebt je RelayClient-OBJEKT (prozess-eben) statt
     // plain remember — die Rotation wirft sie nicht mehr weg (die globalen
     // Sprünge der laufenden Session bleiben je Drehen auflösbar).
     val idBySeq by RelayClient.chatIdsBySeq.collectAsState()
@@ -234,7 +232,7 @@ fun ChatScreen(
     // stiller Konsum) + bereits aufgelöste lokale Ziel-Id für den
     // ConversationBody-Verband (searchOpen/searchFocusTarget setzt der
     // Screen-Effekt selbst — Brücke wie historyPrependCount).
-    // W24 (Lane D): saveable — der offene Anker überlebt die Rotation; der
+    // Saveable — der offene Anker überlebt die Rotation; der
     // Resolver-Effekt startet je Mount neu und konsumiert erst NACH der
     // Landung (der Anker wird nicht still weggeworfen je Drehen). Ziel-Id
     // ebenso (autoSaver-null ist im runtime-saveable erlaubt — null geht
@@ -243,19 +241,19 @@ fun ChatScreen(
         mutableStateOf<GlobalSearchRules.JumpAnchor?>(null)
     }
     var globalJumpTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
-    // W15/W19: Verlauf startet leer — echte Nachrichten kommen aus dem Relay
+    // Verlauf startet leer — echte Nachrichten kommen aus dem Relay
     // (chatEvents/chatMedia-Einpflege unten). Kein Beispiel-Verlauf mehr.
     var messages by rememberSaveable(stateSaver = ChatMessageListSaver) { mutableStateOf(listOf<ChatMessage>()) }
     var inputText by rememberSaveable { mutableStateOf("") }
-    // Drill-3-Fix (M8): wartender Share-/Panel-Prompt (wird unten vom
+    // Wartender Share-/Panel-Prompt (wird unten vom
     // Zustell-Poller gefüllt; Composer-Öffnungs-Wipes übernehmen ihn).
-    // W24 (Lane D): saveable — ein wartender Prompt überlebt die Rotation,
+    // Saveable — ein wartender Prompt überlebt die Rotation,
     // der Composer-Wipe übernimmt ihn wie beim Conversation-Open (Parität
-    // des Drill-3-Verbands).
+    // des zugehörigen Verbands).
     var pendingSharePrompt by rememberSaveable { mutableStateOf<String?>(null) }
 
     // PH-FIX-CHAT-A (F1/J1): Bereits in `messages` übernommene chatEvents als
-    // SCHLÜSSEL (chatId|ts) — NICHT als Positionszähler. Grund (Jäger J1):
+    // SCHLÜSSEL (chatId|ts) — NICHT als Positionszähler. Grund:
     // (a) der 200er-Cap von chatEvents (RelayClient.MAX_CHAT_EVENTS) lässt
     //     die Listengröße bei 200 einfrieren → ein auf `chatEvents.size`
     //     keyender Effekt startet nie wieder → alle weiteren Antworten
@@ -282,15 +280,14 @@ fun ChatScreen(
     }
     // B6: Prepend-Zähler je Agent-Hash — ConversationBody hält den Blickpunkt
     // (Index-Kompensation), statt ans Ende zu zerrn („Scroll-Position nicht
-    // springen lassen"). Konsumiert je Zähreff, sonst stale. W24 (Lane D):
+    // springen lassen"). Konsumiert je Zähreff, sonst stale. Der Stand lebt
     // je RelayClient-OBJEKT gehoist — der Backfill-Prepend riss je Rotation
     // den Blickpunkt (Zähler weg, Ans Ende zerrn wieder).
     val historyPrependCounts by RelayClient.historyPrependCounts.collectAsState()
     // B6: konsumierte Backfill-Epochen (Prepend je gelandeter Batch genau
-    // EINMAL). W24 (Lane D): je RelayClient-OBJEKT gehoist — der je-Mount
-    // neu startende Effekt liest den Konsum-Stand FRISCH aus dem Objekt
-    // (kein Re-Backfill der ganz gelandeten Epochen je Drehen; die IO-Welle
-    // + Doppel-Prepend-Welle der Rotation war der Befund).
+    // EINMAL). Je RelayClient-OBJEKT gehoist — der je-Mount neu startende
+    // Effekt liest den Konsum-Stand FRISCH aus dem Objekt (kein Re-Backfill
+    // der gelandeten Epochen je Drehen, kein Doppel-Prepend).
     // Lese-/Mark-Pfad: RelayClient.backfillEpochsConsumed.value +
     // RelayClient.markBackfillEpochConsumed (frisch je Batch-Iteration).
 
@@ -323,9 +320,9 @@ fun ChatScreen(
     // statt Coroutine-Crash. Saveable wie historyRestored (Konfig-Wechsel);
     // nach Prozess-Neustart läuft der Load erneut und meldet frisch.
     var historySealBreach by rememberSaveable { mutableStateOf(false) }
-    // W30-W10-Nachtrag (Lane P, c/H4): „Genau EINMAL je Prozess“ gilt je
-    // Gatter-Stand WEITER — NEU: der Saveable-Soll-Faser zuliebe (chat/
-    // ChatRestoreGateRules, getestet) darf GENAU EIN Heil-Load laufen, wenn
+    // „Genau EINMAL je Prozess“ gilt je Gatter-Stand WEITER — der
+    // Saveable-Soll-Faser zuliebe (chat/ChatRestoreGateRules, getestet)
+    // darf GENAU EIN Heil-Load laufen, wenn
     // das Prozesstod-Bundle den Gatter-Flag TRUE restauriert, der Verlauf
     // aber LEER restaurierte (Saver-/Alt-Bundle-Form) — sonst verhungerte
     // der VOLL-Store für die ganze Screen-Lebenszeit hinter dem Early-
@@ -372,8 +369,8 @@ fun ChatScreen(
         }
         raised?.let { statusHighWaterByLocalId = statusHighWaterByLocalId + it }
     }
-    // W30-W10 (Lane P, c/H4): Gatter-Soll über die reine Faser chat/
-    // ChatRestoreGateRules (JVM-getestet). Der saveable Flag kann TRUE
+    // Gatter-Soll über die reine Faser chat/ChatRestoreGateRules
+    // (JVM-getestet). Der saveable Flag kann TRUE
     // restaurieren (Prozesstod-Bundle), während der Verlauf LEER restauriert
     // (Saver-/Alt-Bundle-Form); der frühere unbedingte Early-Return
     // verhungerte dann den EINZIGEN Disk-Load der Screen-Lebenszeit
@@ -417,7 +414,7 @@ fun ChatScreen(
             // Live-Bubbles (msgIdByLocalId-Verband; Spool-Re-Flush nach
             // Reconnect trifft sie live).
             val restoredMsgIdByLocalId = HashMap<Long, String>()
-            // W22 MERGE-2 (C-Hook 2): seq→id der restaurierten Zeilen — lokal
+            // seq→id der restaurierten Zeilen — lokal
             // sammeln, EIN Write nach der Schleife (Sprung-Auflösung Alt-Daten).
             val builtIdsBySeq = HashMap<String, Long>()
             // PH-FIX-CHAT-A (F1, Restore-Race): Dedup-Schlüssel des Disk-
@@ -427,7 +424,7 @@ fun ChatScreen(
             val restoredKeys = HashSet<String>(entries.size)
             for (entry in entries) {
                 val id = nextId++
-                // W22 MERGE-2 (C-Hook 2): seq = Store-Zeilen-Identität je Agent.
+                // seq = Store-Zeilen-Identität je Agent.
                 builtIdsBySeq["${entry.agentId}:${entry.seq}"] = id
                 // W4-B (Zitieren): EIGENE Bubbles persistieren den Zitat-Draht-
                 // Text (Platte-Wahrheit, s. submitQuoted) — der Restore faltet
@@ -437,7 +434,7 @@ fun ChatScreen(
                 val restoredWire = if (!entry.fromAgent) {
                     ChatQuoteRules.splitWireText(entry.text)
                 } else null
-                // W16.3 (F3, Literal-Falle): die Platte trägt den Bubble-Text
+                // Die Platte trägt den Bubble-Text
                 // von Media-Verweisen mit PERSIST-Sprache-Label („Foto“/„Video“)
                 // — der Restore baut die Zeile aus mediaKindRes je LOCALE neu,
                 // damit ein Sprachwechsel nicht den eingefrorenen Literal zeigt
@@ -456,7 +453,7 @@ fun ChatScreen(
                         fromAgent = entry.fromAgent,
                         text = restoredWire?.reply ?: mediaLabelText ?: entry.text,
                         time = entry.time,
-                        // WELLE-13 P11 (Datum-Chip): die Platte trägt nur HH:mm —
+                        // Datum-Chip: die Platte trägt nur HH:mm —
                         // restaurierte Einträge bleiben OHNE Tages-Schlüssel
                         // (kein erfundenes Datum; sie bekommen einfach keinen
                         // Chip, Live- und künftige persistierte Einträge schon).
@@ -481,7 +478,7 @@ fun ChatScreen(
                                 text = wire.quoteText,
                             )
                         },
-                        // W22 A2 (P5): Call-Einträge (kind=call) restaurieren
+                        // Call-Einträge (kind=call) restaurieren
                         // als Anruf-Bubble/Verpasst-Zeile — Anzeige baut das
                         // Widget je Locale aus den Feldern.
                         call = entry.callInfo?.let { info ->
@@ -494,7 +491,7 @@ fun ChatScreen(
                     ),
                 )
                 restoredKeys.add(
-                    // W22 A2: Call-Einträge dedupen über ihre Call-Felder —
+                    // Call-Einträge dedupen über ihre Call-Felder —
                     // leerer Text würde zwei Anrufe derselben Minute zu
                     // Zwillingen machen (ein Verlauf fände den anderen weg).
                     ChatTimelineMerge.dedupeKey(
@@ -515,7 +512,7 @@ fun ChatScreen(
                 )
                 diskChip?.let { statusById[id] = it }
             }
-            // PH-FIX-CHAT-A (F1, Restore-Race): Sendet Besitzer, bevor der IO-Load
+            // Sendet Besitzer, bevor der IO-Load
             // fertig ist, flog die Nachricht vorher aus der Anzeige (das
             // `messages = restored` ersetzte die komplette Liste). Jetzt:
             // Disk-Stand + die Live-Einträge dieser Session, die noch NICHT
@@ -533,7 +530,7 @@ fun ChatScreen(
                             live.time,
                         )
                     } else {
-                        // W22 A2: Call-Live-Zeilen dedupen über ihre Call-
+                        // Call-Live-Zeilen dedupen über ihre Call-
                         // Felder (Parität zum Platte-Schlüssel oben).
                         ChatTimelineMerge.dedupeKey(
                             live.agentId, live.fromAgent,
@@ -552,7 +549,7 @@ fun ChatScreen(
             if (restoredMsgIdByLocalId.isNotEmpty()) {
                 msgIdByLocalId = msgIdByLocalId + restoredMsgIdByLocalId
             }
-            // W22 MERGE-2 (C-Hook 2): EIN Write je Restore-Loop (Objekt-Kaskade).
+            // EIN Write je Restore-Loop (Objekt-Kaskade).
             RelayClient.addChatIdsBySeq(builtIdsBySeq)
         }
         historyRestored = true
@@ -591,7 +588,7 @@ fun ChatScreen(
     // Bewusst NACH dem Disk-Restore (historyRestored-Gate): Frames, die vor
     // dem Restore empfangen wurden, liegen schon persistiert in der Liste —
     // ChatTimelineMerge.freshUnseen filtert diese Dubletten heraus.
-    // JÄGER-J1: Key ist die LISTE selbst (Identität ändert sich mit JEDEM
+    // Der Key ist die LISTE selbst (Identität ändert sich mit JEDEM
     // Frame — auch wenn die Größe am 200er-Cap eingefroren bleibt), plus
     // historyRestored. Konsumiert wird per Event-Schlüssel (chatId|ts),
     // NICHT per Positions-Zähler — der Cap verschiebt Positionen, und ein
@@ -626,12 +623,12 @@ fun ChatScreen(
                     fromAgent = true,
                     text = event.text,
                     time = formatTimestamp(event.ts),
-                    // WELLE-13 P11 (Datum-Chip): Tages-Schlüssel der Antwort.
+                    // Datum-Chip: Tages-Schlüssel der Antwort.
                     date = ChatDateRules.dayKey(event.ts),
                 )
             }
             messages = messages + appended
-            // W22 MERGE-2 (C-Hook 2): seq der Live-Ankömmlinge = Persist-ts
+            // seq der Live-Ankömmlinge = Persist-ts
             // (RelayClient.persistChatBubble schreibt Entry.seq = ts) — lokal
             // je Event sammeln, EIN Write je Ankommens-Batch: frische Treffer
             // (inkrementeller Index-Feed) bleiben springbar.
@@ -639,9 +636,9 @@ fun ChatScreen(
             unseen.zip(appended).forEach { (event, msg) ->
                 builtIdsBySeq["${event.agentId}:${event.ts}"] = msg.id
             }
-            // W22 MERGE-2 (C-Hook 2): ein Write je Ankommens-Batch (Objekt-Kaskade).
+            // EIN Write je Ankommens-Batch (Objekt-Kaskade).
             RelayClient.addChatIdsBySeq(builtIdsBySeq)
-            // WELLE-13 P9 (Vorlesen): je Agent-Pref vorlesen_<agentId> —
+            // Vorlesen je Agent-Pref vorlesen_<agentId> —
             // angeschaltet = jede frisch übernommene Agenten-Antwort wird vom
             // GERÄT vorgelesen (Android-TTS-Singleton, Queue statt Überlappung). Der Prefs-Stand
             // wird bewusst ZUR LAUFZEIT gelesen (nicht gecached): der Regler im
@@ -717,7 +714,7 @@ fun ChatScreen(
     // ── B6 (Multi-Gerät): Status-Snapshot-Anhebung ───────────────────────────
     // ids-only msg_id→Status-Snapshot hebt die Bindungen (msgIdByLocalId) auf
     // den HÖCHSTEN bekannten Stand: restoredStatusById ⊔ statusHighWater über
-    // ChatStatusRank.fuse — die W20-Haken-Fusion fällt NIE zurück.
+    // ChatStatusRank.fuse — die Haken-Fusion fällt NIE zurück.
     LaunchedEffect(statusSnapshot, msgIdByLocalId) {
         if (statusSnapshot.isEmpty() || msgIdByLocalId.isEmpty()) return@LaunchedEffect
         val highWater = ChatBackfillRules.raiseBindingStatuses(
@@ -742,7 +739,7 @@ fun ChatScreen(
     // (Parität zum Disk-Restore) — keine Doppel-Bubble, kein Verlust der Live-Bubbles.
     LaunchedEffect(backfillEpochs) {
         for ((agentId, epoch) in backfillEpochs) {
-            // W24 (Lane D): Konsum-Stand FRISCH je Batch-Iteration (Objekt-ebene
+            // Konsum-Stand FRISCH je Batch-Iteration (Objekt-ebene
             // — der Mark schützt die SELF-Iteration im selben Lauf vor Wiedereintritt).
             if ((RelayClient.backfillEpochsConsumed.value[agentId] ?: 0L) >= epoch) continue
             val agentHash = agentId.hashCode()
@@ -767,7 +764,7 @@ fun ChatScreen(
             var nextId = (messages.maxOfOrNull { it.id } ?: 0L) + 1L
             val prepended = ArrayList<ChatMessage>()
             val bindings = HashMap<Long, String>()
-            // W22 MERGE-2 (C-Hook 2): seq→id je Backfill-Batch (lokal sammeln,
+            // seq→id je Backfill-Batch (lokal sammeln,
             // EIN Write je Batch — Sprung-Auflösung der Disk-Zeilen).
             val builtIdsBySeq = HashMap<String, Long>()
             for (entry in entries) {
@@ -793,21 +790,21 @@ fun ChatScreen(
             messages = prepended + messages
             RelayClient.addHistoryPrependCount(agentHash, prepended.size)
             msgIdByLocalId = msgIdByLocalId + bindings
-            // W22 MERGE-2 (C-Hook 2): EIN Write je Backfill-Batch.
+            // EIN Write je Backfill-Batch.
             RelayClient.addChatIdsBySeq(builtIdsBySeq)
         }
     }
 
-    // PH-3 Welle 2: rot-Banner (Fingerprint-ABWEICHUNG / Session-Reset).
+    // Rot-Banner (Fingerprint-ABWEICHUNG / Session-Reset).
     val e2eBanner by RelayClient.e2eBanner.collectAsState()
-    // W18-1a: verdecktes FP-Abgleich-Ergebnis je Agent — Statuszeile unter
+    // Verdecktes FP-Abgleich-Ergebnis je Agent — Statuszeile unter
     // dem Chat-Kopf (keine Chat-Bubble; Verarbeitung + Status im RelayClient).
     val fpCheckResults by RelayClient.fpCheckResults.collectAsState()
 
     // ── W4-B (Zitieren): Zitieren-Verband ────────────────────────────────────
 
     // Aktiver Antwort-Verweis (Snapshot der Bubble, die der Longpress gewählt
-    // hat). null = kein Zitier-Modus. W24 (Lane D): saveable je Verband-Regel —
+    // hat). null = kein Zitier-Modus. Saveable je Verband-Regel —
     // die Wahl folgt der Conversation (selectedAgentId + Draft sind saveable,
     // d. h. Dieselbe Bubble-Kontext steht nach dem Drehen wieder): der
     // Zitier-Modus bleibt erhalten statt konservativ zu verlieren. Der alte
@@ -818,22 +815,21 @@ fun ChatScreen(
         mutableStateOf<ChatQuote?>(null)
     }
 
-    // W15 (Fixliste 9): Dashboard-Tap auf einen Agenten-Slot → direkt
+    // Dashboard-Tap auf einen Agenten-Slot → direkt
     // die Conversation dieses Agenten öffnen (echte Relay-IDs matchen; der
     // Demo-Fallback hat leere agentId und matcht bewusst nie). onOpenedAgent
     // räumt den Pending-Merker ab → der nächste Tab-Besuch startet wieder
     // normal auf der Liste. Eingabe/Zitat starten je Conversation neu
     // (gleicher Verband wie der normale Listen-Tap).
-    // W15c (KLEIN B, Jäger): onOpenedAgent NUR bei echtem Match — vorher
-    // verbrannte der Aufruf den Pending-Merker AUCH ohne Treffer, der Tap
-    // versprach also eine Conversation und lief ins Leere. Ohne Match bleibt
+    // onOpenedAgent NUR bei echtem Match — der Aufruf verbraucht den
+    // Pending-Merker nur, wenn wirklich eine Conversation aufgeht.
+    // Ohne Match bleibt
     // der Merker bewusst stehen (der nächste Tab-Besuch startet dann MIT
     // der Öffnung statt auf der Liste — bewusst, kein Verlust des Taps).
 
-    // ── W33-S5 (S3): Neu-Sendung bestätigt → Heilung des 'Fehlgeschlagen'-
-    // Eintrags ────────────────────────────────────────────────────────────────
-    // b4f4179: die Warteschlange sendete den Rahmen neu (persist=false, keine
-    // Doppel-Zeile), aber die Bubble des ERSTEN Versuchs blieb '✕ Fehlge-
+    // ── Neu-Sendung bestätigt → Heilung des 'Fehlgeschlagen'-Eintrags ──────
+    // Die Warteschlange sendet den Rahmen neu (persist=false, keine
+    // Doppel-Zeile), aber die Bubble des ERSTEN Versuchs bleibt '✕ Fehlge-
     // schlagen' (failedLocalIds + Platte-Zeile). Die Quittung (Agent + Draht-
     // Text + Anzeige-Minute, Regel ChatSendQueueRules.heals) identifiziert
     // genau diese Bubble: Chip auf den normalen Stand zurück (Gesendet ⊔
@@ -871,7 +867,7 @@ fun ChatScreen(
         if (openAgentId != null) {
             agents.firstOrNull { it.agentId == openAgentId }?.let { match ->
                 selectedAgentId = match.id
-                // Drill-3-Fix (M8): ein wartender Share-Prompt überlebt die
+                // Ein wartender Share-Prompt überlebt die
                 // Öffnung — der Wipe übernimmt ihn statt zu leeren.
                 inputText = pendingSharePrompt ?: ""
                 pendingSharePrompt = null
@@ -894,7 +890,7 @@ fun ChatScreen(
         agent: ChatAgent,
         text: String,
         quote: ChatQuote?,
-        // Komposer Welle 12: Modell- und Denken-Auswahl reist mit der
+        // Modell- und Denken-Auswahl reist mit der
         // Nachricht (Transport-Layer); 'Auto'/'aus' = null = kein Feld.
         composerModel: String? = null,
         composerEffort: String? = null,
@@ -917,7 +913,7 @@ fun ChatScreen(
             text = text,
             time = formatTimestamp(sentAtMs),
             quoted = quoteSnapshot,
-            // WELLE-13 P11 (Datum-Chip): Tages-Schlüssel der eigenen Nachricht —
+            // Datum-Chip: Tages-Schlüssel der eigenen Nachricht —
             // Grundlage der Tageswechsel-Gruppierung im Verlauf.
             date = ChatDateRules.dayKey(sentAtMs),
         )
@@ -937,7 +933,7 @@ fun ChatScreen(
             // eine Uhr, keine Minuten-Roll-Kluft zwischen Anzeige und Platte.
             RelayClient.sendChat(
                 agent.agentId, wire, sentAtMs,
-                // W19 (17.11.26): sendbar ist NUR ein Wert der Server-Liste
+                // Sendbar ist NUR ein Wert der Server-Liste
                 // (agent.models) — Freitext-Feld ist AUS:, stale getippte
                 // App-Prefs werden hier final abgefangen → null = Auto, der
                 // Gateway entscheidet. Kein Modell-Name hat den Draht ohne
@@ -967,10 +963,10 @@ fun ChatScreen(
 
     // ── MEDIA-T1: Medien-/Datei-Versand (Picker, Voice, Upload) ───────────
 
-    // W24 (Lane D): saveable — das offene Anhang-Sheet überlebt die Rotation
+    // Saveable — das offene Anhang-Sheet überlebt die Rotation
     // (ModalBottomSheet rendert je Mount neu; die Offen-Entscheidung bleibt).
     var attachSheetOpen by rememberSaveable { mutableStateOf(false) }
-    // WELLE 13 P8 (Koordinator): der Holen-Verband für eingehende Medien —
+    // Holen-Verband für eingehende Medien —
     // die bytes liegen bereits app-privat (chat.media.enc-Reassembly);
     // resolveChatMediaPath findet die Datei am media_id-Präfix. null = die
     // Voice-Zeile zeigt ehrlich „Nicht abrufbar — erneut holen“.
@@ -979,7 +975,7 @@ fun ChatScreen(
             onDone(RelayClient.resolveChatMediaPath(mediaId))
         }
     }
-    // W24 (Lane D, Rotations-Überlebens-Pfad): die Recorder leben PROZESS-
+    // Rotations-Überlebens-Pfad: die Recorder leben PROZESS-
     // eben im KEEPER (ChatVoiceRecorderKeeper) statt im Composition-Stand —
     // remember{}-Recorder starben je Rotation mitten in der Aufnahme (Media-
     // Recorder + Datei weg, Mikro-Claim still gefallen, Fahne verloren). Der
@@ -987,7 +983,7 @@ fun ChatScreen(
     // den KEEPER-Wahrstand an (echter Neustart = Wahrstand leer → Flag runter).
     var voiceRecording by rememberSaveable { mutableStateOf(false) }
     val voiceRecorder = remember { ChatVoiceRecorderKeeper.fallback(context) }
-    // W16 P30b (Fixliste 30b): Hold-to-Record-Verband — B2s VoiceHoldRecorder-
+    // Hold-to-Record-Verband — VoiceHoldRecorder-
     // Fassade (0,5 s-Kante je GESTE und RECORDER an derselben Zahl) + Wisch-
     // Abbruch-Marke der Fahne. Die TAP-Fallback-Sessionen (Assist-Start,
     // Berechtigungs-Fortsetzung) laufen unangetastet über voiceRecorder (B1).
@@ -1002,7 +998,7 @@ fun ChatScreen(
     // Rotation re-claimed binnen der Gnadenfrist (neue Epoche → Cancel
     // verwirft sich selbst), ein ECHTES Verlassen (Tab-/Route-Weg, Lock-Gate)
     // feuert — kein Zombie-Recorder, kein Mikro-Claim über den Screen weg
-    // (W16 B2-Verband, jetzt mit Überlebens-Pfad statt Composition-Todesfall).
+    // (Verband mit Rotations-Überlebens-Pfad statt Composition-Todesfall).
     val voiceMountToken = remember { Any() }
     DisposableEffect(voiceMountToken) {
         ChatVoiceRecorderKeeper.onScreenMounted()
@@ -1017,9 +1013,9 @@ fun ChatScreen(
             ChatVoiceRecorderKeeper.onScreenDisposed()
         }
     }
-    // W15-Verband bleibt: echtes Verlassen der Conversation (Agenten-Wechsel,
-    // Back zur Liste) bricht die Aufnahme SOFORT ab (Parität des Alt-Dispose;
-    // W16 B2: Bubble-Wiedergabe stoppt mit — kein unsichtbarer Player über
+    // Echtes Verlassen der Conversation (Agenten-Wechsel, Back zur Liste)
+    // bricht die Aufnahme SOFORT ab; die Bubble-Wiedergabe stoppt mit —
+    // kein unsichtbarer Player über
     // den Rückweg). Die Rotation dagegen kehrt mit DEMSELBEN saveable
     // selectedAgentId zurück → kein Wechsel → kein Cancel: die Aufnahme läuft
     // über das Drehen hinweg.
@@ -1046,12 +1042,12 @@ fun ChatScreen(
     fun submitMedia(agent: ChatAgent, kind: String, name: String, mime: String, bytes: ByteArray) {
         val sentAtMs = System.currentTimeMillis()
         val nextId = (messages.maxOfOrNull { it.id } ?: 0L) + 1L
-        // W15: Label über Ressource (DE/EN) — Gate-Wrap-Context löst in der App-Sprache.
+        // Label über Ressource (DE/EN) — Gate-Wrap-Context löst in der App-Sprache.
         val label = context.getString(mediaKindRes(kind))
         val sizeText = MediaProtocol.formatBytes(bytes.size.toLong())
         val bubbleText = "[$label] $name ($sizeText)"
-        // WELLE-13 P8: EIGENE Medien persistieren — vorher localPath="" und
-        // der Play-Button der eigenen Bubble schlug still fehl (Befund).
+        // EIGENE Medien persistieren — ohne localPath schlägt der
+        // Play-Button der eigenen Bubble still fehl.
         val ownLocalPath = RelayClient.persistOutboundMedia(name, bytes) ?: ""
         messages = messages + ChatMessage(
             id = nextId,
@@ -1059,7 +1055,7 @@ fun ChatScreen(
             fromAgent = false,
             text = bubbleText,
             time = nowTime(),
-            // WELLE-13 P11 (Datum-Chip): Tages-Schlüssel der eigenen Medien-Nachricht.
+            // Datum-Chip: Tages-Schlüssel der eigenen Medien-Nachricht.
             date = ChatDateRules.dayKey(sentAtMs),
             media = ChatMediaInfo(
                 mediaId = "",
@@ -1074,7 +1070,7 @@ fun ChatScreen(
         if (agent.agentId.isBlank()) {
             // Demo-Fallback: kein echter Agent, kein Fake-Upload.
         } else {
-            // W16.3 (F2): der ANHÄNGEN-ts (sentAtMs, Z. 585/601) reist mit —
+            // Der ANHÄNGEN-ts (sentAtMs) reist mit —
             // RelayClient persistiert den Disk-Zwilling mit DEMSELBEN ts
             // (C6-Verband: kein Minuten-Roll zwischen Live-Bubble und Disk).
             RelayClient.sendMedia(
@@ -1083,8 +1079,8 @@ fun ChatScreen(
             ) { ok, error, mediaId, msgId ->
                 if (!ok) {
                     failedLocalIds = failedLocalIds + nextId
-                    // HIG-W19 (Writing): Ressource + %-Parameter wie
-                    // chat_send_failed — kein „Media:"-Präfix, kein Literal.
+                    // Ressource + %-Parameter wie chat_send_failed —
+                    // kein „Media:"-Präfix, kein Literal.
                     sendErrors = sendErrors + (
                         agent.agentId to context.getString(
                             R.string.chat_upload_failed_desc,
@@ -1188,7 +1184,7 @@ fun ChatScreen(
         }
     }
 
-    // ── W16 P30b: Hold-to-Record (Fixliste 30b) — B2-APIs am runden Knopf ─────
+    // ── Hold-to-Record — Voice-Hold-APIs am runden Knopf ─────────────────────
 
     /**
      * Fertige AAC-Datei als Voice-Medium senden — der GEMEINSAME Sendeweg des
@@ -1216,7 +1212,7 @@ fun ChatScreen(
             }
             submitVoiceFile(agent, file)
         } else if (voiceHoldRecorder.isRecording) {
-            // W16 P30b: HOLD-Aufnahme OHNE Release-Verband (Geste von einem
+            // HOLD-Aufnahme OHNE Release-Verband (Geste von einem
             // System-Dialog/Call abgebrochen) — der Tap-Fallback beendet sie
             // und sendet (derselbe Sendeweg wie der Geste-Release).
             val file = voiceHoldRecorder.finish(VoiceHoldOutcome.SEND)
@@ -1243,7 +1239,7 @@ fun ChatScreen(
         }
     }
 
-    // ── W16 P30b: Hold-Funktionen — onStart/onEnd/Abbruch (Fixliste 30b) ──────
+    // ── Hold-Funktionen — onStart/onEnd/Abbruch ──────────────────────────────
 
     /**
      * P30b onStart (DRÜCKEN am Mikro-Knopf): Aufnahme auf der VoiceHoldRecorder-
@@ -1329,14 +1325,13 @@ fun ChatScreen(
     var consumedMediaKeys by rememberSaveable(stateSaver = ConsumedEventKeysSaver) {
         mutableStateOf(listOf<String>())
     }
-    // WELLE 13 P10: ASSISTENTEN-Start verbrauchen (einmalig) — der
+    // ASSISTENTEN-Start verbrauchen (einmalig) — der
     // Trampoline (AssistEntryActivity) setzte pendingVoice; BridgeScreen
     // startet deshalb in Route 2 und hier springt die Sprachaufnahme an:
     // der Nutzer redet direkt, das Ende sendet die Sprachnachricht.
-    // W16.3 (F4): W16-Jäger-Befund — Unit-Key verbrannte den Merker im
-    // ersten Frame, BEVOR Route-2/openAgentId selectedAgentId gesetzt hatte
-    // → toggleVoice lief ins Leere (openAgent() = null) und der Wusch war
-    // weg. Jetzt key auf Conversation + Agentenstand: solange openAgent()
+    // Der Key hängt an Conversation + Agentenstand, damit der Merker nicht
+    // schon im ersten Frame verbrennt, bevor Route-2/openAgentId
+    // selectedAgentId gesetzt hat: solange openAgent()
     // null liefert, bleibt der Merker UNGEBRUCHEN.
     LaunchedEffect(selectedAgentId, agents) {
         if (com.hermesandroid.bridge.AssistLaunch.pendingVoice && openAgent() != null) {
@@ -1346,9 +1341,9 @@ fun ChatScreen(
             }
         }
     }
-    // ── W22 MERGE-2 (B-Hook 1): Share-/Panel-Zustellung verbrauchen ──────────
-    // Drill-3-Fund (M8): der alte Effect hängt an (selectedAgentId, agents)
-    // — eine Zustellung bei OFFENEM Chat feuerte nie (Keys unverändert) und
+    // ── Share-/Panel-Zustellung verbrauchen ──────────────────────────────────
+    // Der Effekt hängt NICHT an (selectedAgentId, agents) — eine Zustellung
+    // bei OFFENEM Chat feuerte sonst nie (Keys unverändert) und
     // die beiden Composer-Wipes (onOpen/openAgentId-Effekt) fraßen den Prompt
     // im Warm-Start. Fix: zustellungspollierender Effect (2 Hz, billig) +
     // pendingSharePrompt-Merker, den die Wipes übernehmen statt zu leeren.
@@ -1364,8 +1359,8 @@ fun ChatScreen(
             delay(500)
         }
     }
-    // Merker abbauen, sobald der Prompt im Feld steht und die Wipe-Wellen
-    // derselben Interaktion durchgelaufen sind — sonst würde ein alter
+    // Merker abbauen, sobald der Prompt im Feld steht und die Aufräum-
+    // Effekte derselben Interaktion durchgelaufen sind — sonst würde ein alter
     // Prompt beim nächsten Conversation-Wechsel wiederauferstehen.
     LaunchedEffect(inputText, pendingSharePrompt) {
         if (pendingSharePrompt != null && inputText == pendingSharePrompt) {
@@ -1380,7 +1375,7 @@ fun ChatScreen(
         if (fresh.isEmpty()) return@LaunchedEffect
         var nextId = (messages.maxOfOrNull { it.id } ?: 0L) + 1L
         val appended = fresh.map { event ->
-            // W15: Label über Ressource (DE/EN) — im Effekt-Kontext kein
+            // Label über Ressource (DE/EN) — im Effekt-Kontext kein
             // stringResource möglich, context.getString am Gate-Wrap.
             val label = context.getString(mediaKindRes(event.kind))
             ChatMessage(
@@ -1389,7 +1384,7 @@ fun ChatScreen(
                 fromAgent = true,
                 text = "[$label] ${event.name} (${MediaProtocol.formatBytes(event.size)})",
                 time = formatTimestamp(event.ts),
-                // WELLE-13 P11 (Datum-Chip): Tages-Schlüssel der Medien-Antwort.
+                // Datum-Chip: Tages-Schlüssel der Medien-Antwort.
                 date = ChatDateRules.dayKey(event.ts),
                 media = ChatMediaInfo(
                     mediaId = event.mediaId,
@@ -1407,7 +1402,7 @@ fun ChatScreen(
     }
 
     // Conversation schließen: zurück zur Liste, Eingabe leeren — und PH2-FIX
-    // (Jäger B6): das Fehler-Banner des GESCHLOSSENEN Agenten clearen, damit
+    // Das Fehler-Banner des GESCHLOSSENEN Agenten clearen, damit
     // es nicht in die nächstgeöffnete Conversation (oder zurück in die Liste)
     // leakt. Nur echte Agenten (nicht-blank agentId) haben einen Banner-Eintrag.
     fun closeConversation() {
@@ -1420,7 +1415,7 @@ fun ChatScreen(
         // W4-B (Zitieren): der aktive Antwort-Verweis stirbt mit der
         // Conversation — nie ein Zitat aus Verlaufsliste A in Agent B kleben.
         replyQuote = null
-        // W22 MERGE-2 (C-Hook 3): ein ausstehender (aufgelöster) Sprung-Schalter
+        // Ein ausstehender (aufgelöster) Sprung-Schalter
         // stirbt mit dem Schließen — er würde sonst bei der NÄCHSTEN offenen
         // Conversation plötzlich einen Such-Sprung feuern (kein Alt-Zustand).
         globalJumpTargetId = null
@@ -1444,8 +1439,8 @@ fun ChatScreen(
     val allMessages = messages
 
     val agent = agents.firstOrNull { it.id == selectedAgentId }
-    // W16 (Fixliste 15): Offen-Status vorzeichenfest ableiten (AttachSheet-
-    // Verband, B7-LIVE) und nach JEDER Composition melden. SideEffect + 
+    // Offen-Status vorzeichenfest ableiten (AttachSheet-Verband) und nach
+    // JEDER Composition melden. SideEffect + 
     // structural-equality-Write: gleicher Wert = keine Recompose-Kaskaden,
     // ein echter Wechsel (open/close) flippt die NavigationBar oben.
     val conversationOpen = AttachSheetRules.isConversationOpen(
@@ -1455,15 +1450,15 @@ fun ChatScreen(
     SideEffect {
         onConversationOpen(conversationOpen)
     }
-    // W24 (Lane D): wahre Auswahl-Spiegel-Ebene je Pane-Kontext (Param-Doc
+    // Wahre Auswahl-Spiegel-Ebene je Pane-Kontext (Param-Doc
     // oben) — roher agentId-Mirror (null = Liste) exakt zur Compare-Faser
     // der Wahl-Fläche (entry.agentId == selectedAgentId).
     SideEffect {
         onSelectedAgentChange(agents.firstOrNull { it.id == selectedAgentId }?.agentId)
     }
 
-    // ── W22 MERGE-2 (C-Hook 3): globaler Sprung-Resolver mit Agent-Wechsel- ──
-    // Gate (KEIN stiller Konsum). Keys re-frieren den Effekt neu: Agent-Liste,
+    // ── Globaler Sprung-Resolver mit Agent-Wechsel-Gate (KEIN stiller ───────
+    // Konsum). Keys re-frieren den Effekt neu: Agent-Liste,
     // offener Agent, msg_id-Bindungs-Stand, seq-Kaskade — der Anker wartet
     // bewusst auf den nächsten Key-Diff statt sich still zu verwerfen.
     // (1) Ziel-Agent nicht offen → Umschalten OHNE Konsum; der openAgent-Key
@@ -1505,7 +1500,7 @@ fun ChatScreen(
         pendingGlobalJump = null
     }
 
-    // ═══ W21 ANRUF (P4-P6 + G11/G12): Call-Mount ══════════════════════════════
+    // ═══ ANRUF: Call-Mount ═════════════════════════════════════════════════════
     // Ankommender Anruf = Vollbild-Karte (Overlay über Liste UND Conversation),
     // laufender Anruf = Status-Zeile (Strip) über der Route (WA-Muster). Die
     // Session lebt in RelayClient.callSession; die Verbände hier sind nur
@@ -1521,7 +1516,7 @@ fun ChatScreen(
     val callSteerCapabilityOn = CapabilityGate.isEnabled(CallRules.CAP_INTERACTION)
     // Eigener Recorder-Namespace neben dem Composer (ComposerUi bleibt unangetastet):
     // Call-Turns sind half-duplex-Verband (§3.1), kein Composer-Verwechslungsweg.
-    // W24 (Lane D): dieselbe Rotations-Überlebens-Faser wie die Composer-Spur
+    // Dieselbe Rotations-Überlebens-Faser wie die Composer-Spur
     // (Keeper-Instanz, saveable Flag, Mount-Claim/Dispose-Cancel).
     val callRecorder = remember { ChatVoiceRecorderKeeper.call(context) }
     var callTalkRecording by rememberSaveable { mutableStateOf(false) }
@@ -1538,15 +1533,15 @@ fun ChatScreen(
             ChatVoiceRecorderKeeper.onScreenDisposed()
         }
     }
-    // W24 (Lane D): saveable — die Call-Status-/Fehler-/Partial-Zeile überlebt
+    // Saveable — die Call-Status-/Fehler-/Partial-Zeile überlebt
     // die Rotation (der Phasen-Effekt räumt sie weiter bei Phasenende; je
     // Mount mit Phase != ACTIVE setzt sie sich selbst auf null).
     var callInfoLine by rememberSaveable { mutableStateOf<String?>(null) }
-    // W33 P7 c: Freihand-Spracherkennung ist gescheitert (Fatal/Provider/Mikro)
+    // Freihand-Spracherkennung ist gescheitert (Fatal/Provider/Mikro)
     // — die Anruf-Leiste rahmt darauf hin die Sprechtaste. Saveable wie die
     // Info-Zeile (Rotation überlebt derselbe ehrliche Stand).
     var callSttFailed by rememberSaveable { mutableStateOf(false) }
-    // W24 (Lane D): Bestätigungs-Chip saveable (der Ablauf-Effekt startet je
+    // Bestätigungs-Chip saveable (der Ablauf-Effekt startet je
     // Mount neu). screengrabBusy bewusst NICHT saveable: die Send-Coroutine
     // stirbt mit der Composition (rememberCoroutineScope) — ein restauriertes
     // true würde den Knopf OHNE laufenden Send dauerhaft sperren; der Reset
@@ -1573,7 +1568,7 @@ fun ChatScreen(
         }
         callTalkRecording = true
         callInfoLine = null
-        // W33 P7 c: Sprechtaste startet — Hervorhebung zurückräumen.
+        // Sprechtaste startet — Hervorhebung zurückräumen.
         callSttFailed = false
     }
 
@@ -1694,14 +1689,14 @@ fun ChatScreen(
         callScreengrabExecute()
     }
 
-    // ── W22 A1 (STT on-device v1): Freihand-Verband ─────────────────────────
-    // §3.2 Variante A („Ton verlässt das Handy NICHT“): Sprache wird am Gerät
+    // ── STT on-device: Freihand-Verband ──────────────────────────────────────
+    // Variante A („Ton verlässt das Handy NICHT“): Sprache wird am Gerät
     // transkribiert (CallSpeechRecognizer, on-device-Gate) und als Chat-TEXT-
     // Turn im Call-Kontext gesendet — die Push-to-Talk-Aufnahme (E2E-Chunk)
     // bleibt als Fallback am selben Mikro-Knopf (Lang-Drücken = Modus-Wahl).
     val callSttSupported = remember { CallSpeechRecognizer.handsFreeSupported(context) }
 
-    // W22 A2 (Fund 8): Nutzer-Wahl Freihand vs Push-to-Talk als Saveable — ein
+    // Nutzer-Wahl Freihand vs Push-to-Talk als Saveable — ein
     // Tab-Wechsel MITTEN im Anruf remountet den Screen und würde die getätigte
     // Wahl sonst still überschreiben. Key callId: je NEUEM Anruf startet der
     // Modus bewusst frisch (A1-Default); die Wahl gilt NUR diesen Anruf.
@@ -1715,7 +1710,7 @@ fun ChatScreen(
      * tierten Anruf als TTS-Chunk, call_chunk_seq §3.3). Die User-Bubble
      * erscheint wie WhatsApp-Transkript im Verlauf; RelayClient persistiert
      * den Disk-Zwilling selbst (sendChat-Verband) — hier NUR die Live-Bubble.
-     * W22 A2 Fix 8 (Reviewer-A-Fund): ein Turn, der erst nach dem Auflegen
+     * Ein Turn, der erst nach dem Auflegen
      * (Phase != ACTIVE, z. B. im ENDED-Fenster) ankommt, wird NICHT still
      * verworfen — er geht als normaler Chat-Text in denselben Thread (das
      * just erkannte Diktat bleibt sichtbar; Chat-Kontext = derselbe Agent/
@@ -1738,10 +1733,10 @@ fun ChatScreen(
         liveMessagesPresent = true
         callInfoLine = null  // Partial-Overlay räumen (Turn ist raus)
         if (cs.agentId.isNotBlank()) {
-            // W25 (Anruf-Kennung): NUR Sprach-Turns aus dem AKTIVEN Anruf
+            // NUR Sprach-Turns aus dem AKTIVEN Anruf
             // tragen die optionalen Körper-Felder call_id + spoken (chat.send.enc:
             // innere ct-Map; Klartext: JSON-Felder — alte Gegenstellen ignorieren
-            // beide). Post-Hangup-Turns (W22 A2 Fix 8) bleiben normale Chat-Texte.
+            // beide). Post-Hangup-Turns bleiben normale Chat-Texte.
             val inActiveCall = cs.phase == CallRules.Phase.ACTIVE
             RelayClient.sendChat(
                 cs.agentId,
@@ -1785,7 +1780,7 @@ fun ChatScreen(
                 // SICHTBAR auf Push-to-Talk zurück, der Hinweis sagt warum.
                 callHandsFree = false
                 callSttListening = false
-                // W33 P7 c: Merk-Markierung für die Leiste — die Sprechtaste
+                // Merk-Markierung für die Leiste — die Sprechtaste
                 // wird hervorgehoben, weil sie jetzt der Weg ist.
                 callSttFailed = true
                 callInfoLine = context.getString(R.string.call_stt_failed)
@@ -1801,13 +1796,13 @@ fun ChatScreen(
     fun callToggleHandsFree(toHandsFree: Boolean) {
         val cs = callSession ?: return
         if (cs.phase != CallRules.Phase.ACTIVE) return
-        // W22 A2 (Fund 8): ab hier ist es eine EXPLIZITE Nutzer-Wahl dieser
+        // Ab hier ist es eine EXPLIZITE Nutzer-Wahl dieser
         // Anrufsitzung — sie verdrängt den Auto-Freihand-Start auch nach einem
         // Remount (Tab-Wechsel) nicht mehr.
         callHandsFreeChosen = true
         if (toHandsFree) {
             if (!callSttSupported) {
-                // W33 P7 c: auch hier Sprechtaste hervorheben (STT nie da).
+                // Auch hier Sprechtaste hervorheben (STT nie da).
                 callSttFailed = true
                 callInfoLine = context.getString(R.string.call_stt_unavailable)
                 return
@@ -1816,19 +1811,19 @@ fun ChatScreen(
                 context, android.Manifest.permission.RECORD_AUDIO,
             ) == PackageManager.PERMISSION_GRANTED
             if (!micGranted) {
-                // W33 P7 c: Mikro verweigert = STT-Ausfall → Sprechtaste anheben.
+                // Mikro verweigert = STT-Ausfall → Sprechtaste anheben.
                 callSttFailed = true
                 callInfoLine = context.getString(R.string.chat_media_permission_missing)
                 return
             }
             callHandsFree = true
-            // W33 P7 c: Freihand läuft wieder — Hervorhebung zurückräumen.
+            // Freihand läuft wieder — Hervorhebung zurückräumen.
             callSttFailed = false
             callStt.start()
         } else {
             callHandsFree = false
             callStt.stop()
-            // W33 P7 c: bewusster Push-to-Talk-Wechsel — Hervorhebung zurück.
+            // Bewusster Push-to-Talk-Wechsel — Hervorhebung zurück.
             callSttFailed = false
             callInfoLine = null
         }
@@ -1839,7 +1834,7 @@ fun ChatScreen(
         val phase = callSession?.phase
         if (phase != CallRules.Phase.ACTIVE) {
             callDurationTick = 0L
-            // W33 P7 c: Anruf zu Ende — STT-Ausfall-Markierung auch räumen.
+            // Anruf zu Ende — STT-Ausfall-Markierung auch räumen.
             callSttFailed = false
             callInfoLine = null
             screengrabConfirmOpen = false
@@ -1847,24 +1842,24 @@ fun ChatScreen(
                 runCatching { callRecorder.cancel() }
                 callTalkRecording = false
             }
-            // W22 A1: Lifecycle-Cancel bei Call-Ende — die Freihand-Erkennung
+            // Lifecycle-Cancel bei Call-Ende — die Freihand-Erkennung
             // stirbt MIT dem Anruf (kein Mikro-Claim über den Call hinaus);
             // der Modus startet je NEUEM Anruf frisch (Default unten).
             callStt.stop()
             callSttListening = false
             callHandsFree = false
-            // W25 ANRUF-TONROUTE: Route/MODE/SCO-Bein zurück (fail-soft, idempotent
+            // Route/MODE/SCO-Bein zurück (fail-soft, idempotent
             // — ohne je angesetzten Wechsel passiert nichts) + TTS-Media-Usage.
             CallAudioRoute.release(context)
             ChatSpeechSpeaker.restoreMediaUsage()
         } else {
             callDurationTick = System.currentTimeMillis()
-            // W25 ANRUF-TONROUTE: Gesprächs-Route ansetzen (Telefonat-Verband
+            // Gesprächs-Route ansetzen (Telefonat-Verband
             // — Auto-Bluetooth/Kabel/USB vor Medien-Route; ohne externes
             // Gesprächsgerät bleibt ALLES wie heute, KEIN Ohrhörer-Wechsel).
             // Fail-soft: ein Routing-Fehler bricht den Anruf NIE ab.
             CallAudioRoute.apply(context)
-            // W22 A1: Freihand startet AUTOMATISCH im angenommenen Anruf,
+            // Freihand startet AUTOMATISCH im angenommenen Anruf,
             // wenn on-device-STT verfügbar UND das Mikro erlaubt ist (§3.2-A-
             // Default des Plans); sonst bleibt es ehrlich bei Push-to-Talk —
             // der Nutzer lang-drückt den Mikro-Knopf, sieht den Grund-Hinweis.
@@ -1873,7 +1868,7 @@ fun ChatScreen(
                     context, android.Manifest.permission.RECORD_AUDIO,
                 ) == PackageManager.PERMISSION_GRANTED
                 if (micGranted && !callHandsFreeChosen) {
-                    // W22 A2 (Fund 8): Auto-Freihand NUR bis zum ersten Nutzer-
+                    // Auto-Freihand NUR bis zum ersten Nutzer-
                     // Takt — hat der Nutzer für DIESEN Anruf bewusst Push-to-
                     // Talk gewählt, gewinnt die Wahl auch über Remounts.
                     callHandsFree = true
@@ -1898,7 +1893,7 @@ fun ChatScreen(
             screengrabConfirmOpen = false
         }
     }
-    // W22 A1: Screen-Räumung — Chat-Route verlassen (Tab-Wechsel mitten im
+    // Screen-Räumung — Chat-Route verlassen (Tab-Wechsel mitten im
     // Anruf) stoppt die Freihand-Erkennung (kein Mikro-Claim ohne sichtbaren
     // Call-Strip). Die Rückkehr startet frisch: der Phasen-Effect oben läuft
     // bei JEDEM neuen Mount (LaunchedEffect = Mount + Key-Wechsel).
@@ -1906,21 +1901,21 @@ fun ChatScreen(
         onDispose {
             callStt.stop()
             callSttListening = false
-            // W25 ANRUF-TONROUTE: Tab-Wechsel mitten im Anruf — Route/MODE/
+            // Tab-Wechsel mitten im Anruf — Route/MODE/
             // SCO-Bein + TTS-Media-Usage zurück (fail-soft, idempotent).
             CallAudioRoute.release(context)
             ChatSpeechSpeaker.restoreMediaUsage()
         }
     }
 
-    // ── W22 A2 (P5): Call-Verlauf — Anruf-Bubble/Verpasst-Zeile je Ende ──────
+    // ── Call-Verlauf — Anruf-Bubble/Verpasst-Zeile je Ende ──────────────────
     // Genau EIN Verlaufs-Eintrag je call_id: der RelayClient hält die ENDED-
     // Session 10 s („Anruf beendet“-Fenster) und Phasen-Effekte feuern je
     // Phasenwechsel — das Done-Set dedupliziert (kein Doppel-Eintrag, auch
     // nicht über App-Rückkehr/Mount-Ketten). Dauer liefert das PHONE lokal
     // (CallRules.callRecordFor aus activeSinceMs/endedAtMs).
-    // W22 A2 Fix 6 (Reviewer-A-Fund): das Done-Set ist rememberSaveable — ein
-    // remember{Set} überlebt Remounts (Tab-Wechsel/Rotation) NICHT und ein
+    // Das Done-Set ist rememberSaveable — ein remember{Set} überlebt
+    // Remounts (Tab-Wechsel/Rotation) NICHT; ein
     // Re-Mount im ENDED-Fenster persistierte dieselbe call_id ein zweites Mal
     // (Disk-vs-Disk-Duplikate, Store-seitig kein append-Dedupe).
     val callRecordedIds: MutableSet<String> = rememberSaveable(
@@ -1978,19 +1973,18 @@ fun ChatScreen(
         )
     }
 
-    // ── W21 ANRUF (P4): Route-Wrapper — Status-Zeile (aktiv) schwebt ÜBER der
-    // Route (WA-Muster unter dem Kopf, kein Verdeckens des Chat-Headers), die
+    // ── Route-Wrapper — Status-Zeile (aktiv) schwebt ÜBER der Route ─────────
+    // (WA-Muster unter dem Kopf, kein Verdeckens des Chat-Headers), die
     // Klingel-Karte liegt als Overlay über Liste UND Conversation. Das
     // bestehende if/else bleibt unangetastet (Flat-Indent bewusst).
-    // W28 (Lane G, Jäger-F2 (HOCH)): die TopBar-Geometrie zieht EINMAL an DIE
-    // Route-Wurzel — vorher saß der CallActiveStrip (erstes Kind) ab (0,0)
-    // HINTER der TopAppBar: der Auflegen-Knopf war unerreichbar (Jäger-Beweis
-    // am Code: Strip-Kinder ohne TopBar-Nachlass) und die Bodies zeigten eine
-    // Zusatz-Lücke in Strip-Höhe. Parität zur W25-PANE-WURZEL: die Wurzel
-    // konsumiert Teil selbst (Oben = TopBar-Geometrie), die Bodies
+    // Die TopBar-Geometrie zieht EINMAL an DIE Route-Wurzel: der
+    // CallActiveStrip (erstes Kind) sitzt ab (0,0) HINTER der TopAppBar —
+    // ohne TopBar-Nachlass ist der Auflegen-Knopf unerreichbar und die
+    // Bodies zeigen eine Zusatz-Lücke in Strip-Höhe. Wie bei der Pane-Wurzel
+    // konsumiert die Wurzel Teil selbst (Oben = TopBar-Geometrie), die Bodies
     // (AgentListBody/ConversationBody) behalten NUR den Boden (der Scaffold-
     // Nachlass unten = Bar-Slot bzw. 0 je Gate) — KEIN Doppel an JEDEM der
-    // drei Konsum-Punkte. Das W21-Design bleibt: der Strip hängt unter dem
+    // drei Konsum-Punkte. Das Design bleibt: der Strip hängt unter dem
     // Kopf, die Liste/Conversation folgt unmittelbar darunter.
     Column(
         modifier = Modifier
@@ -2023,7 +2017,7 @@ fun ChatScreen(
         Box(modifier = Modifier.fillMaxSize()) {
     if (agent == null) {
         AgentListBody(
-            // W28 (Lane G, Jäger-F2): die Wurzel trägt den TopBar-Nachlass —
+            // Die Wurzel trägt den TopBar-Nachlass —
             // hier bleibt NUR der Boden (Bar-Slot bzw. 0 je Gate), KEIN Doppel.
             padding = PaddingValues(bottom = padding.calculateBottomPadding()),
             agents = agents,
@@ -2032,7 +2026,7 @@ fun ChatScreen(
                 selectedAgentId = id
                 // Eingabe beginnt je Conversation neu (Entwurf je Agent
                 // bewusst nicht — ein Feld reicht, State bleibt minimal).
-                // Drill-3-Fix (M8): ein wartender Share-Prompt überlebt die
+                // Ein wartender Share-Prompt überlebt die
                 // Öffnung — der Wipe übernimmt ihn statt zu leeren.
                 inputText = pendingSharePrompt ?: ""
                 pendingSharePrompt = null
@@ -2041,7 +2035,7 @@ fun ChatScreen(
             },
         )
     } else {
-        // W28 (Lane F, Reviewer-B-Auflage P2): die Route-2-Wurzel trägt BEIDE
+        // Die Route-2-Wurzel trägt BEIDE
         // Chat-Zustände — der Boden-Verband folgt JEDEM eigenständig und wird
         // bewusst NICHT hier doppelt verankert:
         //  - Liste (AgentListBody): Boden NUR je Zustand OHNE Leistenslot
@@ -2058,19 +2052,19 @@ fun ChatScreen(
         //    Verband unter PaddingValues(0) — der Conversation-Boden bleibt
         //    allein am Composer, die Liste bekommt den Helfer.
         ConversationBody(
-            // W28 (Lane G, Jäger-F2): die Wurzel trägt den TopBar-Nachlass —
+            // Die Wurzel trägt den TopBar-Nachlass —
             // hier bleibt NUR der Boden (je gate = 0, die Conversation lebt
             // ohnehin ohne Bar-Slot); der ChatInputBar-Boden unverändert.
             padding = PaddingValues(bottom = padding.calculateBottomPadding()),
             agent = agent,
             conversation = allMessages.filter { it.agentId == agent.id },
             working = agentWorking[agent.agentId],
-            // PH2-FIX (Jäger B6): nur der Fehler des AKTIVEN Agenten — Demo-
+            // Nur der Fehler des AKTIVEN Agenten — Demo-
             // Einträge (blank agentId) haben nie einen Banner-Eintrag.
             errorBanner = agent.agentId.takeIf { it.isNotBlank() }?.let { sendErrors[it] },
             onDismissError = { sendErrors = sendErrors - agent.agentId },
             statusOfMessage = { message ->
-                // PH2-FIX (Jäger B7): endgültig fehlgeschlagener Send →
+                // Endgültig fehlgeschlagener Send →
                 // 'failed'-Status (✕-Chip) statt des gelogenen '✓ Gesendet'.
                 if (message.id in failedLocalIds) {
                     "failed"
@@ -2088,7 +2082,7 @@ fun ChatScreen(
                     //   Sendezeit-Snapshot, s. Restore-Verband);
                     // - persistenter High-Water je local_id (Rotation), gefüllt
                     //   vom Sammler-Effekt bei JEDEM Status-Frame.
-                    // 'failed' bleibt Schranke (Sweep-Honesty, HERZ-Befund 8),
+                    // 'failed' bleibt Schranke,
                     // read heilt — dieselbe Monotonie wie shouldApply.
                     ChatStatusRank.highestOf(
                         listOf(
@@ -2115,7 +2109,7 @@ fun ChatScreen(
                     // W4-B (Zitieren): mit aktivem Antwort-Verweis geht die
                     // Antwort in den Zitier-Verband (Draht-Text + Live-Bubble
                     // mit Zitat-Block, s. submitQuoted).
-                    // Komposer Welle 12: die Auswahl am Komposer (Modell/
+                    // Die Auswahl am Komposer (Modell/
                     // Denken) reist mit JEDER Nachricht mit.
                     submitQuoted(
                         agent, text, replyQuote,
@@ -2125,8 +2119,8 @@ fun ChatScreen(
                     replyQuote = null
                 }
             },
-            // PH-3 Welle 2 (Revision (iii)) / W18-1a (Fixliste 18): der
-            // FP-Abgleich lebt als ⋮-Menü-Eintrag und versendet 'FP-ABGLEICH:
+            // Der FP-Abgleich lebt als ⋮-Menü-Eintrag und versendet
+            // 'FP-ABGLEICH:
             // <64 Hex des session_fp>' VERDECKT (RelayClient.sendFpCheck,
             // persist=false) — in der App erscheint er NICHT als Chat-Bubble.
             // Die Antwort kommt als chat.fp_check(-enc)-Kontrollframe bzw.
@@ -2158,7 +2152,7 @@ fun ChatScreen(
             onAttach = { attachSheetOpen = true },
             voiceRecording = voiceRecording,
             onVoiceToggle = { toggleVoice() },
-            // W16 P30b: Hold-to-Record-Verband (Fixliste 30b) — die Geste rutscht
+            // Hold-to-Record-Verband — die Geste rutscht
             // in den runden Mikro-Knopf, die Fahne hängt über der Composer-Zeile.
             onVoiceHoldStart = { startVoiceHold() },
             onVoiceHoldEnd = { outcome, holdMs -> endVoiceHold(outcome, holdMs) },
@@ -2168,7 +2162,7 @@ fun ChatScreen(
             uploadOfMedia = { mediaId ->
                 mediaId.takeIf { it.isNotBlank() }?.let { mediaUploads[it] }
             },
-            // WELLE-13 P8 (UI-Verband): Holen eingehender Medien. Die eigentliche
+            // Holen eingehender Medien. Die eigentliche
             // Download-Implementierung (Relay GET /media/{id}, E2E, Chunk-Frame)
             // bindet der KOORDINATOR an ChatMediaDownload.handler an — die Chat-UI
             // ruft hier nur den Hook und refüllt nach onDone(path) die Bubble
@@ -2195,7 +2189,7 @@ fun ChatScreen(
                     }
                 }
             },
-            // W16 (Fixliste 32): „Chat löschen“ — Nachrichten-Liste SOFORT im
+            // „Chat löschen“ — Nachrichten-Liste SOFORT im
             // State räumen + Persist-Verlauf je Agent asynchron von der Platte
             // (ChatHistoryStore.clearAgent — gehashte Datei + Legacy-Zwilling).
             // KEIN Relay-/E2E-Eingriff: die verschlüsselten Session-Keys
@@ -2222,14 +2216,14 @@ fun ChatScreen(
             historySealBreach = historySealBreach,
             // PH-6: dezenter Suchindex-Aufbau-Hinweis (kein Blockieren).
             searchIndexBuilding = searchIndexBuilding,
-            // W22 MERGE-2 (C-Hook 1/3): globaler Such-Abschnitt + Sprung-Brücke —
+            // Globaler Such-Abschnitt + Sprung-Brücke —
             // Treffer-Anker (Hit → JumpAnchor) an den Resolver-Effekt oben;
             // Ziel-Id geht je Konsum wieder auf null (Screen-Effekt meldet die
             // Landung zurück).
             onGlobalJump = { pendingGlobalJump = GlobalSearchRules.jumpAnchor(it) },
             globalJumpTargetId = globalJumpTargetId,
             onConsumeGlobalJump = { globalJumpTargetId = null },
-            // PH-3 Welle 2: rot-Banner bei Abweichung/Reset unter dem Kopf.
+            // Rot-Banner bei Abweichung/Reset unter dem Kopf.
             e2eBanner = e2eBanner,
             onDismissE2eBanner = { RelayClient.clearE2eBanner() },
             // B6 (Multi-Gerät): dezente Backfill-Zeile + Blickpunkt-Halten.
@@ -2238,7 +2232,7 @@ fun ChatScreen(
             onConsumePrependCount = {
                 RelayClient.clearHistoryPrependCount(agent.id)
             },
-            // W18-1a: das verdeckte FP-Ergebnis DIESES Agenten (Demo-Eintrag
+            // Das verdeckte FP-Ergebnis DIESES Agenten (Demo-Eintrag
             // ohne eigene agentId hat niemals eines) + Abmelden der Zeile.
             fpCheckResult = agent.agentId.takeIf { it.isNotBlank() }
                 ?.let { id -> fpCheckResults[id] },
@@ -2249,13 +2243,13 @@ fun ChatScreen(
             onSetReply = { replyQuote = it },
             onDismissReply = { replyQuote = null },
             onBack = {
-                // PH2-FIX (Jäger B6): Banner des Agenten beim Verlassen clearen.
+                // Banner des Agenten beim Verlassen clearen.
                 closeConversation()
             },
         )
     }
 
-            // ── W21 ANRUF (P4): Klingel-Karte als OVERLAY über beiden Zuständen
+            // ── Klingel-Karte als OVERLAY über beiden Zuständen
             // (Annehmen/Ablehnen sind 48-dp-Pills in CallScreen, Vibration über
             // den Ring-Kanal des RelayClient).
             if (callSession?.phase == CallRules.Phase.RINGING && callSession != null &&
@@ -2269,7 +2263,7 @@ fun ChatScreen(
                     onDecline = { RelayClient.declineCall() },
                 )
             }
-            // ── W23-10: AUSGEHENDER Anruf — dieselbe Overlay-Ebene (reagiert in
+            // ── AUSGEHENDER Anruf — dieselbe Overlay-Ebene (reagiert in
             // Liste UND Conversation, z. B. Tap an der Agenten-Kachel): Vollbild
             // „Klingeln …“ + Abbrechen. Der Agent nimmt mit dem BESTAND
             // call_invite.enc derselben call_id ab → CallActiveStrip übernimmt.
@@ -2289,12 +2283,11 @@ fun ChatScreen(
     // MEDIA-T1: Anhang-Auswahl (Foto/Video, Datei, Sprachnachricht). Der
     // Sheet öffnet NUR innerhalb einer geöffneten Conversation (Picker-
     // Launcher brauchen den Agenten-Kontext); Voice startet direkt.
-    // FIX-WELLE-2 B7: Trigger-Vertrag in AttachSheetRules gepinnt (JVM-
-    // testbar); Rendert-Pfad am Release-Build im Clean-Drill bewiesen.
-    // B7-LIVE-RE-DRILL (03.11.): im gepaarten Live-Chat öffnete das Sheet
-    // NICHT — Root-Cause war das ID-VORZEICHEN (Live-ID = agentId.hashCode(),
-    // B7-Live-Fall → -1167182811), KEIN State-Reset-Race; „offen“ kommt jetzt
-    // vorzeichenfest aus der Agenten-Liste, nicht aus `id >= 0`.
+    // Trigger-Vertrag in AttachSheetRules gepinnt (JVM-testbar). Das
+    // Sheet-Nicht-Öffnen im gepaarten Live-Chat war KEIN State-Reset-Race,
+    // sondern das ID-VORZEICHEN (Live-ID = agentId.hashCode(), kann negativ
+    // sein); „offen“ kommt daher vorzeichenfest aus der Agenten-Liste,
+    // nicht aus `id >= 0`.
     if (AttachSheetRules.shouldRenderSheet(
             attachSheetOpen,
             AttachSheetRules.isConversationOpen(selectedAgentId, agents.map { it.id }),
@@ -2325,7 +2318,7 @@ private fun AgentListBody(
     messages: List<ChatMessage>,
     onOpen: (Int) -> Unit,
 ) {
-    // W28 (Lane F, Reviewer-B-Auflage P2): der BODEN der Liste — NUR je
+    // Der BODEN der Liste — NUR je
     // Zustand OHNE Leistenslot (Rail/TwoPane/Handy-Landschaft, je TwoPane
     // auch PaddingValues(0)) hebt das Scaffold den Boden NICHT und die
     // letzten Reihen endeten hart am Fensterboden IN der Gesture-Säule
@@ -2339,7 +2332,7 @@ private fun AgentListBody(
     val fold = LocalWindowSizeClass.current?.let {
         WindowFoldRules.compose(it.widthSizeClass, it.heightSizeClass)
     }
-    // W24 (Lane D): Such-/Filter-Merker am Screen-Geltungsbereich (derselbe
+    // Such-/Filter-Merker am Screen-Geltungsbereich (derselbe
     // Route-Saveable-Verband wie der Item-Platz vor) + EINE Ableitung mit Keys.
     var listQuery by rememberSaveable { mutableStateOf("") }
     var listFilter by rememberSaveable { mutableStateOf("alle") }
@@ -2348,7 +2341,7 @@ private fun AgentListBody(
     // jede Neukomposition (Send-Fehler, Chat-Events, Status-Chips) rechnete
     // die Filter-Faser vorher NEU; jetzt nur je Treffer/Filter-Änderung.
     // Rückgabe = Reihen MIT Lazy-Key: die agentId NUR je non-blank UND
-    // einmalig (W23-Befund: der Relay-Bestand trägt Alt-""-Zeilen; ein
+    // einmalig (der Relay-Bestand trägt Alt-""-Zeilen; ein
     // Doppel-Key wirft die LazyColumn — AgentListRowKeys fängt die Seiten),
     // sonst Positions-Fallback "row:<idx>" (stabil je Ableitung).
     val filteredAgentRows = remember(agents, messages, listQuery, listFilter) {
@@ -2373,7 +2366,7 @@ private fun AgentListBody(
         modifier = Modifier
             .fillMaxSize()
             .padding(padding)
-            // W28 (Lane F): Boden NUR je Zustand OHNE Leistenslot — der
+            // Boden NUR je Zustand OHNE Leistenslot — der
             // SSOT-Helfer je [WindowFoldRules.bottomBarFloorPadding]; mit
             // Leiste = Modifier (KEIN Extra, github-34 = 0-dp-Delta).
             .then(
@@ -2385,7 +2378,7 @@ private fun AgentListBody(
                     )
                 }
             ),
-        // W15-3/4 (Update): 'Agenten'-Kopfzeile + Untertitel KOMPLETT weg —
+        // 'Agenten'-Kopfzeile + Untertitel KOMPLETT weg —
         // die Liste beginnt direkt mit der Such-Kapsel. Kein hängender
         // Titel-Restraum: SectionTitle trug paddingFromBaseline(top = 28.dp)
         // ein; der ist mit dem Item entfallen. Einzig der Rhythmus-Abstand
@@ -2393,7 +2386,7 @@ private fun AgentListBody(
         // 16-dp-Seiten-Rhythmik der Kapsel/Zeilen.
         contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
     ) {
-        // HIG-W19 (Demo-Befund): ehrlicher Leerzustand ohne Kopplung — statt
+        // Ehrlicher Leerzustand ohne Kopplung — statt
         // erfundener „Agent 1-3“-Einträge der Klartext-Stand plus der Pfad
         // zu Einstellungen › Server (Demo-Daten sind entfernt).
         if (agents.isEmpty()) {
@@ -2414,10 +2407,10 @@ private fun AgentListBody(
                 }
             }
         }
-        // WELLE-13 P11b (Wunschbild): Such-Kapsel + Filter-Chips. Nur
+        // Such-Kapsel + Filter-Chips. Nur
         // ehrliche Filter: Alle / Online / Offline (Ungelesen-Leseschalter
         // existiert datenseitig nicht → der Chip LÜGT, also fehlt er).
-        // W24 (Lane D): Merker + Ableitung wohnen je Screen-Kopf (oben) — das
+        // Merker + Ableitung wohnen je Screen-Kopf (oben) — das
         // Item bindet nur; die Reihen laufen als EIGENE Lazy-Items mit Key.
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -2429,9 +2422,9 @@ private fun AgentListBody(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // HIG-W19: Magnifier als ic_search-Vector (Icons.Filled.Search) —
+                    // Magnifier als ic_search-Vector (Icons.Filled.Search) —
                     // das 🔍-Emoji war schrift-/Versionsabhängig und kein echter
-                    // Ikonenschnitt (Such-Doppel-Befund, gleicher Stil wie
+                    // Ikonenschnitt, gleicher Stil wie
                     // ConversationSearchBar).
                     Icon(
                         Icons.Filled.Search,
@@ -2506,7 +2499,7 @@ private fun AgentListBody(
                 )
             }
         }
-        // W24 (Lane D): je Reih EIGENES Lazy-Item mit stabilem Key — die
+        // Je Reih EIGENES Lazy-Item mit stabilem Key — die
         // Vorschau-Zeile = letzte Nachricht dieses Agenten (oder Hinweis).
         items(filteredAgentRows, key = { it.key }) { row ->
             val agent = row.agent
@@ -2516,7 +2509,7 @@ private fun AgentListBody(
                 agent = agent,
                 preview = preview,
                 onClick = { onOpen(agent.id) },
-                // W23-10: Anruf-Knopf an der Agenten-Kachel — direkt rauf
+                // Anruf-Knopf an der Agenten-Kachel — direkt rauf
                 // (CallRules/RelayClient schließen Zweitrufe fail-closed).
                 onCall = {
                     if (agent.agentId.isNotBlank()) {
@@ -2542,12 +2535,11 @@ private fun AgentListBody(
  *  - Nachrichten-Liste weight(1f) (wird unterm IME-Fenster geschweigt),
  *  - NUR die ChatInputBar trägt imePadding()+navigationBarsPadding()
  *    (IME-Polster direkt am Box-Wrap der InputBar, darunter im Code).
- * edge-to-edge-Grundstand 09.11. = inaktiv (enableEdgeToEdge = 0 Treffer im
- * App-Tree) → klassischer Decor-fits-Pfad; Insets-Schienen sind dort 0 dp und
- * werden mit späterer edge-to-edge-Aktivierung wirksam. UX-Beweis NUR über
- * Emulator-Drill (RP3-Vertrag, siehe Beweis-Marker am InputBar-Box-Wrap) —
- * Robolectric kennt die IME-Grenze nicht (R6); Stand-PC-Re-Drill = spätere
- * Build-Welle.
+ * edge-to-edge ist hier inaktiv (enableEdgeToEdge = 0 Treffer im
+ * App-Tree) → klassischer Decor-fits-Pfad; Insets-Schienen sind dort 0 dp
+ * und werden mit späterer edge-to-edge-Aktivierung wirksam. Der UX-Beweis
+ * läuft NUR über den Emulator (siehe Beweis-Marker am InputBar-Box-Wrap) —
+ * Robolectric kennt die IME-Grenze nicht.
  */
 @Composable
 private fun ConversationBody(
@@ -2565,7 +2557,7 @@ private fun ConversationBody(
     onFpCheck: () -> Unit,
     e2eBanner: String?,
     onDismissE2eBanner: () -> Unit,
-    // W18-1a: verdecktes FP-Abgleich-Ergebnis (Statuszeile statt Chat-Bubble,
+    // Verdecktes FP-Abgleich-Ergebnis (Statuszeile statt Chat-Bubble,
     // FpCheckNotice) + Abmelden der dismissbaren Zeile.
     fpCheckResult: RelayClient.FpCheckResult?,
     onDismissFpCheck: () -> Unit,
@@ -2574,7 +2566,7 @@ private fun ConversationBody(
     onAttach: (() -> Unit)? = null,
     voiceRecording: Boolean = false,
     onVoiceToggle: (() -> Unit)? = null,
-    // W16 P30b: Hold-to-Record-Verband (B2-API voiceHoldToRecord) am runden
+    // Hold-to-Record-Verband (voiceHoldToRecord) am runden
     // Mikro-Knopf + Aufnahme-Fahne über der Composer-Zeile + Abbruch (X).
     onVoiceHoldStart: (() -> Boolean)? = null,
     onVoiceHoldEnd: ((VoiceHoldOutcome, Long) -> Unit)? = null,
@@ -2587,11 +2579,11 @@ private fun ConversationBody(
     replyQuote: ChatQuote? = null,
     onSetReply: (ChatQuote?) -> Unit = {},
     onDismissReply: () -> Unit = {},
-    // WELLE-13 P8 (UI-Verband): Holen-Callback für eingehende Medien ohne
+    // Holen-Callback für eingehende Medien ohne
     // lokale Datei — null = kein Download-Dienst (Voice-Zeile zeigt einen
     // ehrlichen Hinweis statt eines toten Buttons).
     onDownloadMedia: ((mediaId: String, onDone: (String?) -> Unit) -> Unit)? = null,
-    // W16 (Fixliste 32): „Chat löschen“ — die Implementierung (messages-Liste
+    // „Chat löschen“ — die Implementierung (messages-Liste
     // + ChatHistoryStore) lebt im ChatScreen-Verband; hier kommt der
     // Bestätigungsdialog davor und der Nachträgliche Callback dahinter.
     onClearHistory: () -> Unit = {},
@@ -2606,14 +2598,14 @@ private fun ConversationBody(
     historyPrependCount: Int = 0,
     onConsumePrependCount: () -> Unit = {},
     // P24 (MERGE-LANE 18.11.): Siegel-Verstoß beim Verlauf-Restore — FEHLER-
-    // zustand statt Crash: Zeile (Titel + Befund) + Verlauf-löschen-Aktion
+    // zustand statt Crash: Zeile (Titel + Ergebnis-Begründung) + Verlauf-löschen-Aktion
     // über den BESTEHENDEN Bestätigungsdialog-Weg (confirmDeleteChat →
     // onClearHistory; der Chat-löschen-Verband räumt die Verlaufsdatei inkl.
     // Siegel, E2E-Keys unangetastet).
     historySealBreach: Boolean = false,
     // PH-6: dezenter Suchindex-Aufbau-Hinweis (nie blockierend).
     searchIndexBuilding: Boolean = false,
-    // W22 MERGE-2 (C-Hook 1/3): globaler Such-Abschnitt + Sprung-Brücke —
+    // Globaler Such-Abschnitt + Sprung-Brücke —
     // onGlobalJump meldet den Treffer-Anker an den ChatScreen-Resolver
     // (Agent-Wechsel-Gate dort); der Resolver reicht die aufgelöste lokale Id
     // zurück (globalJumpTargetId) und der Screen-Effekt unten setzt
@@ -2624,12 +2616,12 @@ private fun ConversationBody(
     onConsumeGlobalJump: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
-    // W22 A2 (P5): Fokus-Griff des Composers — die Verpasst-Anruf-Zeile setzt
+    // Fokus-Griff des Composers — die Verpasst-Anruf-Zeile setzt
     // ihn (sichtbares Ergebnis des Taps: Tastatur + Antwort-Entwurf).
     val missedCallFocus = remember { FocusRequester() }
-    // W22 A2 Fix 7 (Reviewer-A-Fund): Missed-Tap bei OFFENEM Suchmodus — der
-    // Composer ist dann aus der Composition, ein sofortiges requestFocus würde
-    // still fehlen und der Entwurf bliebe unsichtbar. Der Tap schließt die
+    // Missed-Tap bei OFFENEM Suchmodus — der Composer ist dann aus der
+    // Composition, ein sofortiges requestFocus würde still fehlen und der
+    // Entwurf bliebe unsichtbar. Der Tap schließt die
     // Suche; der Fokus geht erst post-composition (Composer remountet im
     // nächsten Frame).
     var missedFocusPending by remember { mutableStateOf(false) }
@@ -2646,8 +2638,8 @@ private fun ConversationBody(
     val reducedMotion = remember(agent.agentId) {
         ChatMotionRules.reduced(ChatMotionRules.animatorScale(compositionContext.contentResolver))
     }
-    // ── Komposer Welle 12: Modell-/Denken-Auswahl am Komposer ────────────────
-    // W19 (17.11.26): Gateway-Stand dieses Agenten — Modell-Katalog + laufendes
+    // ── Modell-/Denken-Auswahl am Komposer ──────────────────────────────────
+    // Gateway-Stand dieses Agenten — Modell-Katalog + laufendes
     // Modell ('current') + Denk-Stufe ('effort'), ALLES aus agent.models-Frames
     // (keine App-Defaults, Generik-Regel).
     val agentModelsLive by RelayClient.agentModels.collectAsState()
@@ -2655,7 +2647,7 @@ private fun ConversationBody(
     val gatewayModelEffort by RelayClient.agentModelEffort.collectAsState()
     // Auswahl lebt PRO AGENT (SharedPreferences via ChatComposerPrefs); die
     // lokalen States spiegeln sie für die Chips. Das Sheet öffnet per Chip.
-    // W19: initial überlebt NUR ein exakter Server-Listenwert (stale getippte
+    // Initial überlebt NUR ein exakter Server-Listenwert (stale getippte
     // Namen aus Vorgängerversionen fallen auf Auto — Anzeige ehrlich, sendbar
     // via submitQuoted ebenfalls serverlisten-gebunden).
     var composerModel by remember(agent.agentId, agentModelsLive[agent.agentId]) {
@@ -2670,40 +2662,40 @@ private fun ConversationBody(
         mutableStateOf(ChatComposerPrefs.effort(compositionContext, agent.agentId))
     }
     var composerPickerOpen by remember(agent.agentId) { mutableStateOf(false) }
-    // W16 (Fixliste 34): „Unterstützen“-Sheet — der Herz-Tap im Header öffnet
+    // „Unterstützen“-Sheet — der Herz-Tap im Header öffnet
     // DIREKT dieses Sheet (mit der play-Billing-SupporterCard) statt Umweg
     // Einstellungen. GitHub-Edition: Herz nicht gerendert (Header-Gate).
     var supporterSheetOpen by remember(agent.id) { mutableStateOf(false) }
-    // W18-4 (Composer-Eingabe kaputt nach Klicks im Auto-Modell-Menü): beim
-    // Sheet-Schluss Fokus EXPLIZIT räumen — der Auswahl-/Dismiss-Klick durfte
-    // den Fokus im Sheet hängen lassen und die Eingabeleiste war danach tot.
+    // Beim Sheet-Schluss Fokus EXPLIZIT räumen — nach Klicks im Auto-Modell-
+    // Menü darf der Auswahl-/Dismiss-Klick den Fokus sonst im Sheet hängen
+    // lassen und die Eingabeleiste ist danach tot.
     // Das Sheet trägt seit dem 0.16.9-Freitext-Weg KEIN Textfeld mehr (Beweis
     // im ComposerUi), der IME-Grund ist strukturell zu; die clearFocus-Schiene
     // bleibt als Backstop, damit der Speichern-Pfad (Auswahlklick) und der
     // Abbruch-Pfad (onDismissRequest) beide sauber räumen (onDismissRequest
     // feuert beim Programm-Schluss NICHT, siehe ComposerUi-Verband).
     val focusManager = LocalFocusManager.current
-    // WELLE-13 P9 (Vorlesen): je Agent (Prefs vorlesen_<agentId>) — der Spiegel
+    // Vorlesen je Agent (Prefs vorlesen_<agentId>) — der Spiegel
     // füttert den Regler im ChatModelSheet; das Enqueue in ChatScreen liest
     // den Prefs-Stand zur Laufzeit, der Regler wirkt also sofort.
     var composerReadAloud by remember(agent.agentId) {
         mutableStateOf(ChatSpeechPrefs.enabled(compositionContext, agent.agentId))
     }
-    // WELLE-13 P9: Speaking-Chips je Bubble — zustandsgesteuert vom TTS-Singleton
+    // Speaking-Chips je Bubble — zustandsgesteuert vom TTS-Singleton
     // (IDs der gerade/nächst vorgelesenen Antworten; Tap auf den Chip stoppt).
     val speakingIds by ChatSpeechSpeaker.speakingIds.collectAsState()
-    // W18 (17.11.26): Composer-Chip als KURZEL — "A" = Auto (Agenten-
+    // Composer-Chip als KURZEL — "A" = Auto (Agenten-
     // Standard-Modell aus der Konfiguration), "M" = Manuel (ein anderes
     // Modell wurde für diesen Chat gewählt). Das lange 'Auto · <Modell>'
-    // blähte die Pill auf und die Nachrichten-Zeile schrumpfte (Befund).
+    // blähte die Pill sonst auf und die Nachrichten-Zeile schrumpfte.
     // Das Modell selbst zeigt das Modell & Denken-Sheet (Auswahl-Status);
     // TalkBack kriegt die volle Erklärung über die *_a11y-Strings unten.
     val modelChipLabel = if (composerModel != null)
         stringResource(R.string.composer_chip_manual)
     else
         stringResource(R.string.composer_chip_auto)
-    // ── W16 (Fixliste 32): Chat-Menü-Verband — ⋮-Menü am Kopf (ChatScreen-
-    // Header), Mediathek als Overlay über dem Chat (Tab-Zeile entfällt),
+    // ── Chat-Menü-Verband — ⋮-Menü am Kopf (ChatScreen-Header), Mediathek
+    // als Overlay über dem Chat (Tab-Zeile entfällt),
     // Agenten-/Chatdesign-Sheets + Lösch-Bestätigung. Zustand JE Agent
     // (Agent-Wechsel räumt auf; kein saveable — Rotation kehrt in den Chat).
     var showMediathek by remember(agent.id) { mutableStateOf(false) }
@@ -2711,7 +2703,7 @@ private fun ConversationBody(
     var designSheetOpen by remember(agent.id) { mutableStateOf(false) }
     var confirmDeleteChat by remember(agent.id) { mutableStateOf(false) }
     var sheetPictureError by remember(agent.id) { mutableStateOf(false) }
-    // W16 (Chatdesign): Tick-Mirror — Wallpaper-Wechsel invalidiert die
+    // Tick-Mirror — Wallpaper-Wechsel invalidiert die
     // Conversation-Composition. ChatWallpaperPrefs schreibt SharedPreferences
     // (KEIN Snapshot-State); ChatWallpaper liest den Stand je Composition neu
     // — der Tick ist der Recompose-Zündpunkt (sonst frisst der Pick still).
@@ -2723,10 +2715,10 @@ private fun ConversationBody(
     val hasAvatarPicture = remember(avatarRevision, agent.agentId) {
         AgentAvatarStore.hasAvatar(compositionContext, agent.agentId)
     }
-    // W16 (Fixliste 32): Foto-Picker der Sheets — Agenten-Avatar (app-privat
-    // Kopie via AgentAvatarStore, P32a) und Chat-Wallpaper (app-privat Kopie
-    // via ChatWallpaperPrefs, W16.3 F6 — dieselbe Basis wie der Avatar,
-    // Parität AgentAvatarStore; der reine URI-Verweis ist entfallen).
+    // Foto-Picker der Sheets — Agenten-Avatar (app-privat Kopie via
+    // AgentAvatarStore) und Chat-Wallpaper (app-privat Kopie via
+    // ChatWallpaperPrefs — dieselbe Basis wie der Avatar, Parität
+    // AgentAvatarStore; der reine URI-Verweis ist entfallen).
     val avatarPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -2742,7 +2734,7 @@ private fun ConversationBody(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            // W16.3 (F6): Pick-Bytes app-privat kopieren (Parität
+            // Pick-Bytes app-privat kopieren (Parität
             // AgentAvatarStore.setAvatar) — die Kopie überlebt Galerie-
             // Revokes; bei Fail bleibt der Zustand ehrlich auf „Standard"
             // (kein Tick → keine gefälschte Statuszeile).
@@ -2765,7 +2757,7 @@ private fun ConversationBody(
         ChatSearchRules.matches(searchQuery, conversation)
     }
     val searchActive = searchOpen && ChatSearchRules.active(searchQuery)
-    // W22 MERGE-2 (C-Hook 1): Agenten-Snapshot (Katalog-Namen für Gruppen-
+    // Agenten-Snapshot (Katalog-Namen für Gruppen-
     // Label je Treffer) + Index-Zähler (ehrlicher Leerzustand des globalen
     // Abschnitts) — beides je Composition frisch aus dem Store/Flow gelesen,
     // kein eigenes State, kein Blockieren.
@@ -2815,7 +2807,7 @@ private fun ConversationBody(
         delay(1_600L)
         searchHighlightId = null
     }
-    // W22 MERGE-2 (C-Hook 3): aufgelöster GLOBALER Sprung → dieselbe Ordnung
+    // Aufgelöster GLOBALER Sprung → dieselbe Ordnung
     // wie der lokale onJump (searchOpen zu, Query bleibt, searchFocusTarget im
     // Such-Effekt oben scrollt) — Konsum erst nach dem Set (keine Suspension
     // dazwischen, JAG3-Ordnung); der offene Anker wartet oben weiter, falls
@@ -2904,7 +2896,7 @@ private fun ConversationBody(
             )
         }
         // P24 (MERGE-LANE 18.11.): Siegel-Verstoß — FEHLERZUSTAND statt Crash.
-        // Ehrlich laut: Titel + Befund + Verlauf-löschen-Aktion über den
+        // Ehrlich laut: Titel + Begründung + Verlauf-löschen-Aktion über den
         // bestehenden Bestätigungsdialog (confirmDeleteChat → onClearHistory
         // räumt die Agent-Verlaufsdatei inkl. Siegel — ein frischer Load startet
         // einen neuen, gesiegelten Verlauf; E2E-Keys bleiben unangetastet).
@@ -2937,13 +2929,13 @@ private fun ConversationBody(
                 }
             }
         }
-        // WELLE 13: Herz-Knopf = Support — W16 (Fixliste 34): play
-        // öffnet DIREKT das „Unterstützen“-Sheet im Chat; GitHub hat das
-        // Herz vollständig nicht (keine Supporter-Route).
-        // W16 (Fixliste 30a/32): Header im WA-Format — dynamisches Profilbild
-        // (AgentAvatarStore, P32a) + ⋮-Chat-Menü (Agent ansehen / Chatdesign /
-        // Modell & Denken / Mediathek öffnen / Chat löschen). Im Suchmodus
-        // bleibt der Header als Kontext-Zeile (Fixliste 28: „Agent-Header
+        // Herz-Knopf = Support: play öffnet DIREKT das „Unterstützen“-Sheet
+        // im Chat; GitHub hat das Herz vollständig nicht (keine
+        // Supporter-Route).
+        // Header im WA-Format — dynamisches Profilbild (AgentAvatarStore) +
+        // ⋮-Chat-Menü (Agent ansehen / Chatdesign / Modell & Denken /
+        // Mediathek öffnen / Chat löschen). Im Suchmodus
+        // bleibt der Header als Kontext-Zeile (Agent-Header im Suchmodus
         // minimal behalten"); der FP-Abgleich-Button blendet dort aus.
         ConversationHeader(
             agent = agent,
@@ -2956,10 +2948,10 @@ private fun ConversationBody(
                 searchOpen = !searchOpen
                 if (!searchOpen) searchQuery = ""
             },
-            // W16 (Fixliste 34): Herz (play) → DIREKT das „Unterstützen“-Sheet
-            // mit der Billing-Karte (GitHub: Herz entfällt im Header).
+            // Herz (play) → DIREKT das „Unterstützen“-Sheet mit der
+            // Billing-Karte (GitHub: Herz entfällt im Header).
             onSupport = { supporterSheetOpen = true },
-            // W16 (Fixliste 32): Mediathek-Modus = Verlaufssuche ausblenden
+            // Mediathek-Modus = Verlaufssuche ausblenden
             // (kein Blind-Tap auf die Suchleiste, die im Overlay fehlt).
             showSearchButton = !showMediathek,
             onMenuAgent = { agentSheetOpen = true },
@@ -2974,7 +2966,7 @@ private fun ConversationBody(
                 showMediathek = false
                 confirmDeleteChat = true
             },
-            // W23-10: Anruf-Knopf am Chat-Header — Besitzer ruft DIREKT (WA-Muster,
+            // Anruf-Knopf am Chat-Header — Besitzer ruft DIREKT (WA-Muster,
             // kleiner Telefon-Knopf neben ⋮). Demo-/leere agent_id = kein Knopf.
             onCall = {
                 if (agent.agentId.isNotBlank()) {
@@ -2987,17 +2979,17 @@ private fun ConversationBody(
         // der Send-Fehler ist auf der Chat-Route sichtbar, ohne die Route zu
         // verlassen (BridgeStatus rendert hier nicht).
         SendErrorBanner(message = errorBanner, onDismiss = onDismissError)
-        // PH-3 Welle 2: rot-Banner bei Fingerprint-ABWEICHUNG / Session-Reset
+        // Rot-Banner bei Fingerprint-ABWEICHUNG / Session-Reset
         // (möglicher Man-in-the-Middle) — gleiche rot-Sprache wie der Send-Fehler.
         SendErrorBanner(message = e2eBanner, onDismiss = onDismissE2eBanner)
-        // W18-1a: verdecktes FP-Abgleich-Ergebnis — dismissbare Statuszeile
+        // Verdecktes FP-Abgleich-Ergebnis — dismissbare Statuszeile
         // unter dem Kopf (grün = bestanden, rot = Abweichung). NIE eine Chat-
         // Bubble: das Ergebnis lebt im Kontrollframe-Verband (RelayClient).
         FpCheckNotice(result = fpCheckResult, onDismiss = onDismissFpCheck)
-        // ── W16 (Fixliste 32-Nachtrag): die Tab-Zeile [Chat | Mediathek] ist
-        // ENTFERNT — das Chat-Fenster ist pur (nur der Chat selbst). Die
+        // Keine Tab-Zeile [Chat | Mediathek] — das Chat-Fenster ist pur
+        // (nur der Chat selbst). Die
         // Mediathek lebt als Overlay (Menü „Mediathek öffnen"), Zurück per ‹-
-        // Zeile; die Fixliste-28-Ausblendungen bleiben konsistent (im Mediathek-
+        // Zeile; die Ausblendungen bleiben konsistent (im Mediathek-
         // Modus gibt es Composer ohnehin nicht).
         if (showMediathek) {
             Row(
@@ -3044,15 +3036,15 @@ private fun ConversationBody(
                 // Treffer-Liste ersetzt die Timeline (gleicher Slot); Sprung-
                 // Anker: Tap schließt die Liste (Query bleibt) → Timeline +
                 // Scroll + Ember-Highlight je Sprung-Effekt oben.
-                // W22 MERGE-2 (C-Hook 1): der weight ist auf die Column
+                // Der weight ist auf die Column
                 // GEWANDERT — die lokale Trefferliste teilt den Slot mit dem
                 // globalen Abschnitt („Weitere Treffer in Verläufen“), dessen
                 // onJump den Anker an den ChatScreen-Resolver meldet
                 // (Agent-Wechsel-Gate dort, KEIN stiller Konsum).
-                // W28 (Lane G, Jäger-F3 (MITTEL)): der Boden-Träger des Such-
-                // zustands — der Composer (ChatInputBar mit navigationBars-
-                // Padding) ist WEG (W16: „die Fläche gehört der Suche“) und war
-                // der EINE navigationBars-Träger der Conversation (W4-01 §343):
+                // Der Boden-Träger des Suchzustands — der Composer
+                // (ChatInputBar mit navigationBars-Padding) ist WEG („die
+                // Fläche gehört der Suche“), er war der EINE navigationBars-
+                // Träger der Conversation:
                 // die Treffer-Fläche übernimmt — 48 dp Haus-Touch-Raum + navBars
                 // je SSOT-Helfer [WindowFoldRules.searchFloorPadding] (fold-FERN,
                 // der Leistenslot ist hier CONVERSATION-GATED). github-34:
@@ -3079,14 +3071,14 @@ private fun ConversationBody(
                     )
                 }
             } else {
-                // WELLE-13 P11a (Chat-Hintergrund): Wallpaper UNTER dem Verlauf —
+                // Chat-Hintergrund: Wallpaper UNTER dem Verlauf —
                 // Standard = dunkles Eigenmuster (Void-Navy), Nutzer-Foto mit
                 // 55-%-Scrim wenn in den Einstellungen gewählt (ChatWallpaperPrefs).
-                // WELLE-13 P11 (Datum-Chip): Heute/Gestern-Schlüssel je Composition
+                // Datum-Chip: Heute/Gestern-Schlüssel je Composition
                 // (Composable-Scope, NICHT im LazyListScope — remember wäre dort
                 // unzulässig); Tageswechsel-Regeln rein JVM-getestet (ChatDateRules).
                 var todayKey by remember { mutableStateOf(ChatDateRules.dayKey(System.currentTimeMillis())) }
-                // Jaeger-2: Tageswechsel zur Laufzeit (Chip zeigt ab Mitternacht wieder Heute)
+                // Tageswechsel zur Laufzeit (Chip zeigt ab Mitternacht wieder Heute)
                 LaunchedEffect(Unit) {
                     while (true) {
                         kotlinx.coroutines.delay(60_000L)
@@ -3096,11 +3088,10 @@ private fun ConversationBody(
                 val yesterdayKey = remember {
                     ChatDateRules.dayKey(java.time.LocalDate.now().minusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
                 }
-                // W28 (Lane G, Jäger-F3): derselbe Boden-Träger NUR im Such-
-                // zustand — die Suchleiste steht (Composer weg), die Verlaufs-
-                // Timeline lebt darunter und endete sonst hart in der Gesture-
-                // Säule. Ohne Suchzustand trägt die ChatInputBar die Säule
-                // (W4-01-Contract §343) — NO-DOPPEL je Zustand.
+                // Derselbe Boden-Träger NUR im Suchzustand — die Suchleiste
+                // steht (Composer weg), die Verlaufs-Timeline lebt darunter
+                // und endete sonst hart in der Gesture-Säule. Ohne Suchzustand
+                // trägt die ChatInputBar die Säule — NO-DOPPEL je Zustand.
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -3114,7 +3105,7 @@ private fun ConversationBody(
                             },
                         ),
                 ) {
-                    // W16: key(wallpaperTick) — ein Wallpaper-Wechsel baut die
+                    // key(wallpaperTick) — ein Wallpaper-Wechsel baut die
                     // Unterlage frisch (Prefs sind kein Snapshot-State).
                     key(wallpaperTick) {
                         ChatWallpaper(modifier = Modifier.fillMaxSize())
@@ -3131,7 +3122,7 @@ private fun ConversationBody(
                         if (conversation.isEmpty()) {
                             item {
                                 Text(
-                                    // HIG-W19 (Writing): Leerzustand als
+                                    // Leerzustand als
                                     // Ressource (DE/EN) statt deutschem
                                     // Literal — aufgelöst agentenweise.
                                     stringResource(
@@ -3144,13 +3135,13 @@ private fun ConversationBody(
                                 )
                             }
                         }
-                        // WELLE-13 P11: je Nachricht EIN Item — der Datum-Chip
+                        // Je Nachricht EIN Item — der Datum-Chip
                         // (Tageswechsel) rendert ÜBER der Bubble desselben
                         // Items (kein separater lazy-Schlüssel, kein Doppelslot).
                         itemsIndexed(conversation, key = { _, m -> m.id }) { index, message ->
                             val prevDate = if (index > 0) conversation[index - 1].date else null
                             if (ChatDateRules.chipVisible(prevDate, message.date)) {
-                                // W33 P7 a: Datum-Chip folgt der App-/System-
+                                // Datum-Chip folgt der App-/System-
                                 // sprache („Heute/Today/Oggi“, Datum je Sprache).
                                 ChatDateRules.dayLabel(
                                     message.date,
@@ -3161,7 +3152,7 @@ private fun ConversationBody(
                                     ChatDateChip(label = label)
                                 }
                             }
-                            // W22 A2 (P5): Anruf-Einträge rendern STATT der
+                            // Anruf-Einträge rendern STATT der
                             // Text-Bubble — beendete Anrufe als „Anruf (2:41)“-
                             // Ereignis-Pill, verpasste als tappbare Systemzeile
                             // (Antwort-Fokus, s. CallMissedRow-KDoc).
@@ -3171,14 +3162,14 @@ private fun ConversationBody(
                             } else if (callInfo != null &&
                                 callInfo.direction == CallRules.CALL_DIRECTION_OUTGOING
                             ) {
-                                // W23-10: ausgehend + nicht angenommen — ehrliche
+                                // Ausgehend + nicht angenommen — ehrliche
                                 // Pill (KEIN „Zum Antworten tippen“: der Anruf
                                 // ging VON hier aus, die Zeile verspricht keinen
                                 // Chat-Rückweg). Richtung lebt im Eintrag
                                 // (ChatCallInfo.direction = 'outgoing').
                                 CallHistoryBubble(info = callInfo, time = message.time)
                             } else if (callInfo != null) {
-                                // W22 A2/MERGE-2: Entwurf je Locale (Ressource statt
+                                // Entwurf je Locale (Ressource statt
                                 // Literal — stringResource im Item-Scope, der Click-
                                 // Lambda reicht nur den gelesenen Wert weiter).
                                 val callbackDraft = stringResource(R.string.call_missed_callback_draft)
@@ -3188,9 +3179,9 @@ private fun ConversationBody(
                                         // Sichtbares Ergebnis (AKTIONEN-MIT-
                                         // ERGEBNIS): Composer-Fokus + Antwort-
                                         // Entwurf, NICHTS geht ohne Nutzer raus.
-                                        // (Echter Rückruf = v1.1-Outgoing-Route,
-                                        // HOOK-BEDARF im Wellen-Report.)
-                                        // W22 A2 Fix 7: offener Suchmodus ist
+                                        // (Ein echter Rückruf läuft später über
+                                        // eine eigene Outgoing-Route.) Der
+                                        // offene Suchmodus ist
                                         // ZUERST zu schließen — sonst ist der
                                         // Composer aus der Composition und der
                                         // Entwurf bliebe unsichtbar; der Fokus
@@ -3206,12 +3197,12 @@ private fun ConversationBody(
                             } else {
                             MessageBubble(
                             message = message,
-                            // W16 (Fixliste 16a): Label-Spalte (Agenten-Name +
+                            // Label-Spalte (Agenten-Name +
                             // KI-Badge) neben der Bubble entfällt — die Kenn-
                             // zeichnung lebt in der Meta-Fußzeile (ChatWidgets).
                             // PH2-T10: Zustell-/Lese-Chips je EIGENER Nachricht.
                             status = if (!message.fromAgent) statusOfMessage(message) else null,
-                            // PH2-FIX (Jäger B7): Demo-Eintrag (blank agentId) → KEIN
+                            // Demo-Eintrag (blank agentId) → KEIN
                             // Chip — '✓ Gesendet' wäre gelogen, es geht nichts raus.
                             showStatusChip = agent.agentId.isNotBlank(),
                             // PH2-T11: 'Antwort nach X s' je Agenten-Antwort.
@@ -3236,13 +3227,13 @@ private fun ConversationBody(
                             chatReducedMotion = reducedMotion,
                             // W4-B (Chat-Suche): Sprung-Highlight (Ember-Rand ~1,6 s).
                             searchHighlight = searchHighlightId == message.id,
-                            // WELLE-13 P9: Speaking-Chip — diese Agenten-Bubble
+                            // Speaking-Chip — diese Agenten-Bubble
                             // wird gerade vorgelesen; Tap = Stopp (ganze Queue).
                             speaking = message.id in speakingIds,
                             onStopSpeaking = { ChatSpeechSpeaker.stopAll() },
-                            // WELLE-13 P8: Holen-Verband eingehender Medien.
+                            // Holen-Verband eingehender Medien.
                             onDownloadMedia = onDownloadMedia,
-                            // W16 P30/P32: Avatar der Agenten-TTS-Bubble aus
+                            // Avatar der Agenten-TTS-Bubble aus
                             // dem AgentAvatarStore (deterministisch ohne Foto).
                             agentAvatar = if (message.fromAgent) {
                                 { AgentAvatar(agentId = agent.agentId, name = agent.name, diameter = 26.dp) }
@@ -3250,12 +3241,12 @@ private fun ConversationBody(
                                 null
                             },
                             )
-                            }  // W22 A2: Ende Anruf-/Text-Bubble-Zweig
+                            }  // Ende Anruf-/Text-Bubble-Zweig
                         }
                     }
                 }
             }
-            // W16 (Fixliste 28/Zitat-Verband): Antwort-Strip + Composer + Trenner
+            // Antwort-Strip + Composer + Trenner
             // gehören zur Chat-Szene — IM Suchmodus WEG (die Fläche gehört der
             // Suche), beim Schließen (✕/Back/Treffer-Sprung) SOFORT UND VOLL
             // zurück. Der getippte Draft lebt in `inputText` (ChatScreen-State,
@@ -3267,7 +3258,7 @@ private fun ConversationBody(
                 ReplyQuoteStrip(quote = quote, onCancel = onDismissReply)
             }
             HorizontalDivider(color = FlipsiColors.LineStrong)
-            // ── W16 P30b: Aufnahme-Fahne ÜBER der Composer-Zeile (WA-Muster) ──
+            // ── Aufnahme-Fahne ÜBER der Composer-Zeile (WA-Muster) ────────────
             // roter Laufzeit-Punkt + mm:ss + „‹ Wischen zum Abbrechen"; beim
             // Wisch-Abbruch rot, der X-Knopf bricht hart ab (onVoiceCancel).
             // Steht für BEIDE Aufnahme-Spuren: Hold-Geste (P30b) und die
@@ -3290,9 +3281,8 @@ private fun ConversationBody(
             // Grundstand edge-to-edge = 0 Treffer (Manifest-Kommentar) → beide
             // Insets liefern heute 0 dp und werden mit späterem edge-to-edge
             // wirksam (keine Doppelpolster-Risiken in beiden Modi).
-            // Beweis-Marker W4-01: Emulator-Drill RP3 (Tastatur auf → Header
-            // sichtbar, InputBar über Tastatur) mit XML-Dump offen-Tastatur-
-            // Stand → qa/screens4/ (Stand-PC-Re-Drill = spätere Build-Welle).
+            // Emulator-Prüfung: Tastatur auf → Header sichtbar, InputBar über
+            // Tastatur, XML-Dump des offen-Tastatur-Stands.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3306,21 +3296,21 @@ private fun ConversationBody(
                     onAttach = onAttach,
                     voiceRecording = voiceRecording,
                     onVoiceToggle = onVoiceToggle,
-                    // W16 P30b: Hold-to-Record-Verband am runden Knopf + Fahne.
+                    // Hold-to-Record-Verband am runden Knopf + Fahne.
                     onVoiceHoldStart = onVoiceHoldStart,
                     onVoiceHoldEnd = onVoiceHoldEnd,
                     onVoiceHoldCancelState = onVoiceHoldCancelState,
-                    // W16 (Fixliste 35): Modell-Chip (LIVE-Anzeige) — Tap öffnet
+                    // Modell-Chip (LIVE-Anzeige) — Tap öffnet
                     // dasselbe Modell & Denken-Sheet wie der ⋮-Punkt.
                     modelChipLabel = modelChipLabel,
                     onModelChip = { composerPickerOpen = true },
-                    // W22 A2 (P5): Fokus-Griff (Verpasst-Anruf-Zeile → Composer).
+                    // Fokus-Griff (Verpasst-Anruf-Zeile → Composer).
                     inputFocusRequester = missedCallFocus,
                 )
             }
-            } // W16: Ende „!searchOpen" (Composer-Verband des Suchmodus)
-            // W16 (Fixliste 30-Nachtrag): der Modell-/Denken-Picker lebt nach dem
-            // Composer-Umbau im ⋮-Menü („Modell & Denken") — das Sheet bleibt
+            } // Ende „!searchOpen" (Composer-Verband des Suchmodus)
+            // Der Modell-/Denken-Picker lebt im ⋮-Menü („Modell & Denken")
+            // — das Sheet bleibt
             // VERBANDS-gleich (Pro-Agent-Prefs, Vorlesen-Regler), nur der
             // Offen-Sprung kam vom Chip → zum Menüpunkt.
         }
@@ -3330,7 +3320,7 @@ private fun ConversationBody(
                 currentModel = composerModel,
                 currentEffort = composerEffort,
                 onPickModel = { picked ->
-                    // W18-4: Speichern-Pfad — Fokus VOR dem Schließen räumen
+                    // Speichern-Pfad — Fokus VOR dem Schließen räumen
                     // (der Klick schließt das Sheet selbst, onDismissRequest
                     // feuert in diesem Weg nicht).
                     focusManager.clearFocus()
@@ -3340,34 +3330,34 @@ private fun ConversationBody(
                 onPickEffort = { level ->
                     composerEffort = level
                 },
-                // W18-4: Abbruch-Pfad — Fokus ebenfalls explizit räumen.
+                // Abbruch-Pfad — Fokus ebenfalls explizit räumen.
                 onDismiss = {
                     focusManager.clearFocus()
                     composerPickerOpen = false
                 },
-                // WELLE-13 P9: Vorlesen-Regler — Persistenz passiert im Sheet
+                // Vorlesen-Regler — Persistenz passiert im Sheet
                 // (ChatSpeechPrefs), der Spiegel hält die Antwort des Chats.
                 currentReadAloud = composerReadAloud,
                 onToggleReadAloud = { enabled -> composerReadAloud = enabled },
-                // W16 (Fixliste 35): wählbare Modell-Liste — NUR der vom
+                // Wählbare Modell-Liste — NUR der vom
                 // Gateway/Adapter gelieferte Katalog dieses Agenten.
                 gatewayModels = agentModelsLive[agent.agentId],
-                // W19 (17.11.26): Gateway-Stand ANZEIGEN (Aktiv-Zeile) + als
+                // Gateway-Stand ANZEIGEN (Aktiv-Zeile) + als
                 // Slider-Suggestion, solange der Nutzer keine App-Auswahl hat
                 // (die App-Auswahl gewinnt weiterhin).
                 gatewayCurrent = gatewayModelCurrent[agent.agentId],
                 gatewayEffort = gatewayModelEffort[agent.agentId],
             )
         }
-        // W16 (Fixliste 34): „Unterstützen“-Sheet am Herz-Tap (direkt im Chat,
-        // play-only — GitHub ohne Billing-Route hat weder Herz noch Sheet).
+        // „Unterstützen“-Sheet am Herz-Tap (direkt im Chat, play-only —
+        // GitHub ohne Billing-Route hat weder Herz noch Sheet).
         if (supporterSheetOpen && BuildConfig.EDITION_PLAY) {
             ChatSupporterSheet(
                 activity = com.hermesandroid.bridge.i18n.AppLanguage.LocalAppActivity.current,
                 onDismiss = { supporterSheetOpen = false },
             )
         }
-        // ── W16 (Fixliste 32): Sheets + Lösch-Bestätigung des ⋮-Chat-Menüs ────
+        // ── Sheets + Lösch-Bestätigung des ⋮-Chat-Menüs ────────────────────────
         if (agentSheetOpen) {
             ModalBottomSheet(
                 onDismissRequest = {
@@ -3418,7 +3408,7 @@ private fun ConversationBody(
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (agent.agentId.isNotBlank()) {
-                            // W16 (Fixliste 32a): Profilbild ändern → Galerie-Pick
+                            // Profilbild ändern → Galerie-Pick
                             // → AgentAvatarStore (app-privat JPEG-Kopie).
                             TextButton(onClick = {
                                 sheetPictureError = false
@@ -3483,8 +3473,8 @@ private fun ConversationBody(
                         label = stringResource(R.string.design_wallpaper_standard),
                         active = !wallpaperSet,
                         onClick = {
-                            // W16.3 (F6): Kopie + Prefs-Eintrag räumen (URI-AltStand
-                            // fliegt mit dem Key-Renaming ohnehin nie mehr an).
+                            // Kopie + Prefs-Eintrag räumen — ein einmal gesetzter
+                            // URI-Alt-Stand wird ohnehin nie mehr wiederverwendet.
                             ChatWallpaperPrefs.clearWallpaper(compositionContext)
                             wallpaperTick++
                         },
@@ -3534,12 +3524,12 @@ private fun ConversationBody(
 }
 
 /**
- * Kopf der Conversation (W16, Fixliste 30a/32 — WA-Format): dynamisches
- * Profilbild je Agent (AgentAvatarStore, P32a — Tap = „Agent ansehen“) +
- * Agent-Name + ⋮-Chat-Menü (Agent ansehen/Chatdesign/Modell
+ * Kopf der Conversation (WA-Format): dynamisches Profilbild je Agent
+ * (AgentAvatarStore — Tap = „Agent ansehen“) + Agent-Name + ⋮-Chat-Menü
+ * (Agent ansehen/Chatdesign/Modell
  * & Denken/Mediathek öffnen/Chat löschen). Menü dynamisch je Agent, KEINE
  * hartcodierten Namen.
- * W23-8: KEIN Online-Text mehr im Kopf — der Status hängt als Dot
+ * Kein Online-Text im Kopf — der Status hängt als Dot
  * am Avatar-Fuß (AgentStatusDot; dasselbe Composable wie Dashboard/
  * Agenten-Liste).
  * PH2-T10 (F2-S3): arbeitet der Agent gerade (chat.activity working=true),
@@ -3547,11 +3537,11 @@ private fun ConversationBody(
  * läuft sekündlich ab started_at (Empfang beim Agenten) hoch.
  * W4-B (Chat-Suche): Magnifier-Knopf am Chat-Kopf → Suchleiste + Treffer-
  * Liste + Sprung-Anker (ChatSearchRules/ConversationBody); der Knopf toggelt
- * (Suchleiste offen = Schließen-Semantik, A11y je Zustand). W16.1 (Fixliste
- * 36): der FP-Abgleich lebt als Eintrag im ⋮-Menü (Kopf-Button entfernt,
- * KEIN DOPPEL); der Header bleibt als Kontext-Zeile (wer der Chat ist).
- * W16 (Fixliste 32): im Mediathek-Modus ruht die Verlaufssuche (Suchleiste
- * lebt nur im Chat-Zweig) → der Magnifier entfällt dort.
+ * (Suchleiste offen = Schließen-Semantik, A11y je Zustand). Der FP-Abgleich
+ * lebt als Eintrag im ⋮-Menü (KEIN DOPPEL); der Header bleibt als
+ * Kontext-Zeile (wer der Chat ist).
+ * Im Mediathek-Modus ruht die Verlaufssuche (Suchleiste lebt nur im
+ * Chat-Zweig) → der Magnifier entfällt dort.
  */
 @Composable
 private fun ConversationHeader(
@@ -3563,18 +3553,18 @@ private fun ConversationHeader(
     // ConversationBody gehalten — der Kopf reicht nur den Knopf durch).
     searchOpen: Boolean = false,
     onSearchToggle: () -> Unit = {},
-    // WELLE 13: Herz-Knopf = Support/IAP-Dialog (2,99-Perk, kein Zwang).
+    // Herz-Knopf = Support/IAP-Dialog (2,99-Perk, kein Zwang).
     onSupport: () -> Unit = {},
-    // W16 (Fixliste 32): Verlaufssuche nur im Chat-Zweig anbieten (Mediathek-
+    // Verlaufssuche nur im Chat-Zweig anbieten (Mediathek-
     // Overlay = kein Blind-Tap auf die versteckte Leiste).
     showSearchButton: Boolean = true,
-    // W16 (Fixliste 32): ⋮-Menü-Aktionen — dynamisch je Agent.
+    // ⋮-Menü-Aktionen — dynamisch je Agent.
     onMenuAgent: () -> Unit = {},
     onMenuDesign: () -> Unit = {},
     onMenuModel: () -> Unit = {},
     onMenuMediathek: () -> Unit = {},
     onMenuDelete: () -> Unit = {},
-    // W23-10: Anruf-Knopf (WA-Muster, rechts neben ⋮) — der Bindungs-Layer
+    // Anruf-Knopf (WA-Muster, rechts neben ⋮) — der Bindungs-Layer
     // prüft agentId; Demo-Zeilen rendern bewusst OHNE Knopf (s. Raster unten).
     onCall: () -> Unit = {},
 ) {
@@ -3618,11 +3608,11 @@ private fun ConversationHeader(
                 tint = FlipsiColors.TextPrimary,
             )
         }
-        // W16 (Fixliste 32a): dynamisches Profilbild — eigenes Foto oder
-        // deterministische Farbe + Initial (AgentAvatarStore, derselbe Store
-        // wie Bubble/Agenten-Tab). Tap öffnet „Agent ansehen“ (Header-Tap ↔
+        // Dynamisches Profilbild — eigenes Foto oder deterministische
+        // Farbe + Initial (AgentAvatarStore, derselbe Store wie
+        // Bubble/Agenten-Tab). Tap öffnet „Agent ansehen“ (Header-Tap ↔
         // Sheet, WA-Muster); A11y-Beschilderung über contentDescription.
-        // HIG-W19: Tap-Ziel 48 dp — 38-dp-Avatar sitzt zentriert in einer
+        // Tap-Ziel 48 dp — 38-dp-Avatar sitzt zentriert in einer
         // 48-dp-Wrapper-Box (der Tap erfasst den Ring, nicht nur das Bild).
         Box(
             modifier = Modifier
@@ -3637,7 +3627,7 @@ private fun ConversationHeader(
                 diameter = 38.dp,
                 description = stringResource(R.string.agent_avatar_a11y),
             )
-            // W23-8: der Online-Status lebt als Dot am Avatar-Fuß —
+            // Der Online-Status lebt als Dot am Avatar-Fuß —
             // derselbe AgentStatusDot wie Agenten-Liste/Dashboard, der 2dp-
             // Void-Ring begrenzt sauber (kein randloser Einstich ins Bild).
             // 4dp-Rand: der 10dp-Dot bleibt komplett innerhalb des 48dp-
@@ -3653,13 +3643,14 @@ private fun ConversationHeader(
             )
         }
         Spacer(Modifier.width(10.dp))
-        // W16-P32-Fix (Drill 05:50): der ungewichtete Titel-Text fraß die
-        // Zeilenbreite — bei schmalen Flächen bekam das ⋮ (letztes Row-Kind)
-        // ~0 px = unsichtbar + stumm (Such-/Mediathek-Modus: FP ruht → ⋮ OK).
+        // Der Titel-Text ist bewusst gewichtet — der ungewichtete Titel
+        // fraß die Zeilenbreite, das ⋮ (letztes Row-Kind) bekam bei
+        // schmalen Flächen ~0 px = unsichtbar (Such-/Mediathek-Modus:
+        // FP ruht → ⋮ OK).
         // Fix: Titel+Status in einer WEIGHT-Zeile (fill = true) mit Ellipsis —
         // sie schrumpfen und die Aktionen (Suche/Herz/FP/⋮) bleiben sichtbar.
-        // W23-8: Online-TEXT-Zeile ENTFERNT („online als Text finde ich
-        // nicht nötig") — der Status lebt allein als Dot am Avatar-Fuß. Der
+        // Keine Online-TEXT-Zeile — der Status lebt allein als Dot am
+        // Avatar-Fuß. Der
         // Name steht allein in der Gewicht-Zeile (P32-Fix bleibt: kein Loch,
         // Aktionen rechts bleiben sichtbar).
         Row(
@@ -3690,14 +3681,14 @@ private fun ConversationHeader(
                 color = FlipsiColors.Ember,
             )
         }
-        // W16.1 (Fixliste 36): der FP-Abgleich-Button lebt NICHT mehr in der
+        // Der FP-Abgleich-Button lebt NICHT in der
         // Kopf-Zeile — er ist Eintrag im ⋮-Menü (derselbe onFpCheck-Callback,
         // sendet 'FP-ABGLEICH: <hex>' als verschlüsselte Nachricht; Agent
         // antwortet automatisch ✓ gleich / ✗ ABWEICHUNG als rot-Banner).
         // KEIN-DOPPEL: der alte Kopf-Button ist ENTFERNT (nicht nur versteckt);
         // damit stirbt auch die P32-Clip-Quelle (FP-Feld am schmalen Kopf)
         // samt der headerNarrow-Kompakt-Variante.
-        // W4-B + W16 (Fixliste 32): Magnifier nur im Chat-Zweig anbieten —
+        // Magnifier nur im Chat-Zweig anbieten —
         // im Mediathek-Overlay lebt die Suchleiste nicht (kein Blind-Tap);
         // A11y-Label je Zustand (nie nur Farbe).
         if (showSearchButton) {
@@ -3711,10 +3702,10 @@ private fun ConversationHeader(
                 )
             }
         }
-        // WELLE 13 (Besitzer 12.11.): Herz = Unterstützer-Knopf (IAP, unaufdringlich).
-        // W16 (Fixliste 34): play-only — die GitHub-Edition kennt KEINE
-        // Supporter-Route (Play-Billing), das Herz entfällt dort vollständig;
-        // play öffnet DIREKT das Unterstützen-Sheet statt Umweg Einstellungen.
+        // Herz = Unterstützer-Knopf (IAP, unaufdringlich), play-only — die
+        // GitHub-Edition kennt KEINE Supporter-Route (Play-Billing), das
+        // Herz entfällt dort vollständig; play öffnet DIREKT das
+        // Unterstützen-Sheet statt Umweg Einstellungen.
         if (BuildConfig.EDITION_PLAY) {
             IconButton(onClick = onSupport) {
                 Icon(
@@ -3724,13 +3715,12 @@ private fun ConversationHeader(
                 )
             }
         }
-        // W16.1 (Fixliste 36): Hier stand der FP-Abgleich-Button (Breit-Label
-        // + schmale „FP“-Icon-Variante unter 340 dp) — er wanderte ins ⋮-Menü.
-        // W23-10 (Besitzer 18.11.): Anruf-Knopf im WA-Raster (kleiner Telefon-Button
-        // rechts oben, neben ⋮) — SIR ruft den Agenten DIREKT aus der App an
+
+        // Anruf-Knopf im WA-Raster (kleiner Telefon-Button rechts oben,
+        // neben ⋮) — SIR ruft den Agenten DIREKT aus der App an
         // (RelayClient.startOutboundCall → call_request.enc). Demo-Zeilen
         // (leere agent_id) bekommen bewusst keinen Knopf — nichts, woran man
-        // klingeln kann. ⋮-Rest unverändert (W16, Fixliste 32).
+        // klingeln kann.
         if (agent.agentId.isNotBlank()) {
             IconButton(onClick = onCall) {
                 Icon(
@@ -3742,11 +3732,11 @@ private fun ConversationHeader(
                 )
             }
         }
-        // W16 (Fixliste 32): ⋮-Chat-Menü im Header (WA-Muster, Referenz-
-        // Screenshot) — die 4 Besitzer-Punkte (Agent ansehen, Chatdesign, Mediathek
-        // öffnen, Chat löschen) plus „Modell & Denken“ (der Welle-12-Picker
-        // zog mit dem Composer-Umbau aus den Chips hierher, kein Feature-Ver-
-        // lust). Dropdown dynamisch je Agent, KEINE hartcodierten Namen.
+        // ⋮-Chat-Menü im Header (WA-Muster) — die 4 Punkte (Agent ansehen,
+        // Chatdesign, Mediathek öffnen, Chat löschen) plus „Modell & Denken“
+        // (der Picker wohnt hier statt an den Composer-Chips, kein
+        // Feature-Verlust). Dropdown dynamisch je Agent, KEINE hartcodierten
+        // Namen.
         Box {
             IconButton(onClick = { menuOpen = true }) {
                 Icon(
@@ -3787,8 +3777,8 @@ private fun ConversationHeader(
                         onMenuMediathek()
                     },
                 )
-                // W16.1 (Fixliste 36): „FP-Abgleich“ im ⋮-Menü — war Kopf-Button;
-                // letzter Eintrag vor der destruktiven Aktion (sicheres Ende).
+                // „FP-Abgleich“ im ⋮-Menü, letzter Eintrag vor der
+                // destruktiven Aktion (sicheres Ende).
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.chat_menu_fp)) },
                     onClick = {
@@ -3858,7 +3848,7 @@ private fun SendErrorBanner(message: String?, onDismiss: () -> Unit) {
 }
 
 /**
- * W18-1a: Statuszeile des VERDECKTEN FP-Abgleichs unter dem Chat-Kopf —
+ * Statuszeile des VERDECKTEN FP-Abgleichs unter dem Chat-Kopf —
  * bestanden (grün) oder Abweichung (rot, zusätzlich zum e2eBanner). Das
  * Abgleich-Ergebnis lebt im Kontrollframe-Verband (chat.fp_check(.enc)) und
  * erscheint bewusst NIEMALS als Chat-Bubble (keine Persist, kein Verlauf, keine
@@ -3897,11 +3887,11 @@ private fun FpCheckNotice(result: RelayClient.FpCheckResult?, onDismiss: () -> U
 }
 
 // ── Medienart → String-Ressource ─────────────────────────────────────────────
-// HIG-W19 (Demo-Befund): sampleAgents()/sampleMessages() ENTFERNT — keine
-// erfundenen Chats mehr; eine leere Liste zeigt den ehrlichen Leerzustand.
+// Kein sampleAgents()/sampleMessages() — keine erfundenen Chats mehr;
+// eine leere Liste zeigt den ehrlichen Leerzustand.
 
 /**
- * W15 (I18n): Media-Art → String-Ressource (DE/EN) für Bubble-Platzhalter
+ * Media-Art → String-Ressource (DE/EN) für Bubble-Platzhalter
  * („[Datei] name (Größe)“). UI-Spiegel von MediaProtocol.kindLabel — jenes
  * bleibt als stabile Protokoll-/Test-Kennung bestehen.
  */
@@ -3929,7 +3919,7 @@ private fun formatTimestamp(ts: Long): String =
     SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(ts))
 
 /**
- * W22 A2 (P5): Dedupe-Text von Verlaufs-Einträgen — Call-Einträge tragen
+ * Dedupe-Text von Verlaufs-Einträgen — Call-Einträge tragen
  * KEINEN Anzeige-Text (leer), der Restore-/Merge-Schlüssel baut sich statt-
  * dessen aus den Call-Feldern (Richtung/Verpasst/Dauer): zwei Anrufe der-
  * selben Minute (z. B. verpasst + sofortiger zweiter Versuch) wären sonst
@@ -3945,9 +3935,9 @@ private fun callDedupeText(text: String, call: ChatCallInfo?): String =
     call?.let { "call\u0000${it.direction}\u0000${it.missed}\u0000${it.durationSec}" } ?: text
 
 /**
- * PH2-FIX (Jäger B8): Saver für die local_id → msg_id-Zuordnung — flache
- * Pair-Liste [localId, msgId, …], damit die Zustell-Chips eine Rotation
- * überleben (vorher: remember → Chips downgradeten auf '✓ Gesendet').
+ * Saver für die local_id → msg_id-Zuordnung — flache Pair-Liste
+ * [localId, msgId, …], damit die Zustell-Chips die Rotation überleben
+ * und nicht auf '✓ Gesendet' herabgestuft werden.
  */
 val MsgIdByLocalIdSaver = listSaver<Map<Long, String>, Any>(
     save = { map -> map.entries.sortedBy { it.key }.flatMap { listOf(it.key, it.value) } },
@@ -3957,9 +3947,9 @@ val MsgIdByLocalIdSaver = listSaver<Map<Long, String>, Any>(
 )
 
 /**
- * PH2-FIX (Jäger B7): Saver für die fehlgeschlagenen local_ids — derselbe
- * Rotations-Schutz wie bei MsgIdByLocalIdSaver (sonst zeigt der Chip nach
- * dem Drehen wieder '✓ Gesendet', obwohl der Send scheiterte).
+ * Saver für die fehlgeschlagenen local_ids — derselbe Rotations-Schutz
+ * wie bei MsgIdByLocalIdSaver (sonst zeigt der Chip nach dem Drehen
+ * wieder '✓ Gesendet', obwohl der Send scheiterte).
  */
 val FailedLocalIdsSaver = listSaver<Set<Long>, Any>(
     save = { ids -> ids.sorted() },
@@ -4010,7 +4000,7 @@ val RestoredStatusSaver = listSaver<Map<Long, String>, Any>(
 )
 
 /**
- * W24 (Lane D, Chat-Rotation): Saver der Send-Fehler-Map (agentId → Meldung) —
+ * Saver der Send-Fehler-Map (agentId → Meldung) —
  * derselbe Rotations-Schutz wie die Nachbarschaft (MsgIdByLocalIdSaver/
  * RestoredStatusSaver): der ✕-Chip (failedLocalIds) überlebte das Drehen,
  * der Fehlertext im Banner nicht. Flache Pair-Liste [agentId, text, …].
@@ -4028,7 +4018,7 @@ val SendErrorsSaver = listSaver<Map<String, String>, Any>(
 )
 
 /**
- * W24 (Lane D): Saver des Antwort-Verweises (W4-B) — flache Feld-Liste
+ * Saver des Antwort-Verweises — flache Feld-Liste
  * [fromAgent, senderName, text]; leer = kein Zitier-Modus. Die Wahl folgt der
  * saveable Conversation (Rotation erhält den Modus; Wechsel/Löschen räumen
  * hart, wie bisher).
@@ -4048,7 +4038,7 @@ val ChatQuoteSaver = listSaver<ChatQuote?, Any>(
 )
 
 /**
- * W24 (Lane D): Saver des globalen Sprung-Ankers — flach [agentId, localId,
+ * Saver des globalen Sprung-Ankers — flach [agentId, localId,
  * msgId] (msgId null → ""-Slot: eine echte Broker-msg_id ist nie leer).
  * Der offene Anker überlebt die Rotation; unauflösbare Reste konsumiert der
  * Resolver-Effekt weiterhin erst nach der Landung.
@@ -4067,13 +4057,13 @@ val JumpAnchorSaver = listSaver<GlobalSearchRules.JumpAnchor?, Any>(
     },
 )
 
-/** Eine Reihen-Zelle der Agenten-Liste: Agent + ihr Lazy-Key (W24 Lane D). */
+/** Eine Reihen-Zelle der Agenten-Liste: Agent + ihr Lazy-Key. */
 private data class AgentListRow(val agent: ChatAgent, val key: String)
 
 /**
- * W24 (Lane D, Chat-Rotation): Rotations-Überlebens-Pfad der Voice-Recorder —
- * der KEEPER hält die drei Chat-Recorder-Spuren (Tap-Fallback B1, Hold-Geste
- * P30b, Call-Turn P5) PROZESS-eben statt im Composition-Stand: der Alt-Stand
+ * Rotations-Überlebens-Pfad der Voice-Recorder — der KEEPER hält die
+ * drei Chat-Recorder-Spuren (Tap-Fallback, Hold-Geste, Call-Turn)
+ * PROZESS-eben statt im Composition-Stand: der Alt-Stand
  * (remember{VoiceMemoRecorder} am ChatScreen) starb je Rotation mitten in der
  * Aufnahme — MediaRecorder + Datei weg, Mikro-Claim still gefallen, die Fahne
  * zeigte nichts mehr. Der Keeper liefert JE Composition dieselbe Instanz (die
@@ -4085,7 +4075,7 @@ private data class AgentListRow(val agent: ChatAgent, val key: String)
  * - onScreenDisposed() = befristeter Hard-Cancel (GRACE_MS): folgt binnen der
  *   Frist ein neuer Mount (Rotation, Falt-Rundlauf), verwirft sich der Cancel
  *   selbst (Epoche geändert); ohne Re-Claim (Tab-/Route-Weg, Lock-Gate) feuert
- *   er — kein Zombie-Recorder, kein Mikro-Claim über den Screen weg (W16 B2).
+ *   er — kein Zombie-Recorder, kein Mikro-Claim über den Screen weg.
  * Der Process-Neustart ist die HONESTE Grenze: Recorder + Flag sterben
  * gemeinsam (Flag-Sync fängt den restaurierten Alt-Flag ab).
  */
@@ -4141,16 +4131,16 @@ internal object ChatVoiceRecorderKeeper {
             fallback?.takeIf { it.isRecording }?.cancel()
             hold?.takeIf { it.isRecording }?.cancelNow()
             call?.takeIf { it.isRecording }?.cancel()
-            // W16 B2-Verband: auch die Bubble-Wiedergabe stirbt mit dem
+            // Auch die Bubble-Wiedergabe stirbt mit dem
             // echten Verlassen — kein unsichtbarer Player über den Screen weg.
             ChatVoicePlayback.stop()
         }.also { mainHandler.postDelayed(it, GRACE_MS) }
     }
 }
 
-// ── W16 (Fixliste 32): die Tab-Verband-Konstanten TAB_CHAT/TAB_MEDIATHEK und
-// die ChatTabsRow-Komposable sind ENTFERNT — Mediathek wandert ins ⋮-Menü
-// („Mediathek öffnen“) als Overlay, der Chat-Fenster ist pur.
+// Keine Tab-Verband-Konstanten TAB_CHAT/TAB_MEDIATHEK und keine
+// ChatTabsRow-Komposable — die Mediathek lebt als Overlay im ⋮-Menü
+// („Mediathek öffnen“), das Chat-Fenster ist pur.
 
 // ── W4-B (Chat-Suche): Suchleiste + Trefferliste ─────────────────────────────
 
@@ -4159,7 +4149,7 @@ internal object ChatVoiceRecorderKeeper {
  * Fokus-Anker (Tastatur öffnet je Magnifier-Toggle) und X-Knopf (X = leert
  * erst die Query; leere Query = Leiste zu).
  *
- * ## Drill-Acker (Bau-Welle, Emulator)
+ * ## Drill-Acker (Emulator)
  * - Magnifier → Leiste erscheint, Tastatur fokusiert (FocusRequester); Query
  *   tippt → Trefferliste ersetzt die Timeline im selben Slot.
  * - X mit Query → Query leer, Leiste bleibt; X mit leerer Query → Leiste zu,
@@ -4180,7 +4170,7 @@ private fun ConversationSearchBar(
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // HIG-W19 (Such-Doppel): derselbe Kapsel-Schnitt wie die Such-Kapsel
+        // Derselbe Kapsel-Schnitt wie die Such-Kapsel
         // der Agenten-Liste (PanelElev, 24-dp-Radius, 16/10-Padding,
         // ic_search-Vector) statt OutlinedTextField-Mischstil.
         Row(
@@ -4239,7 +4229,7 @@ private fun ConversationSearchBar(
  * Effekt in ConversationBody schließt die Liste, scrollt zur Bubble und
  * markiert sie ~1,6 s — Reduced-Pass-Faser: sofortiger Sprung-Scroll).
  *
- * ## Drill-Acker (Bau-Welle, Emulator)
+ * ## Drill-Acker (Emulator)
  * - >200-Eintrag-Verlauf: Suchbegriff im ÄLTESTEN Eintrag trifft (Filter-
  *   Verband über den Disk-Restore, nie am 200er-chatEvents-Cap hängend).
  * - Treffer im ZITAT einer Antwort-Bubble springt zur Bubble (mitgesucht).
@@ -4290,7 +4280,7 @@ private fun ConversationSearchResults(
                             ChatQuoteRules.quoteLabel(match.fromAgent, agentName),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            // HIG-W19 (Apple-Audit): Treffer-Label als TEXT
+                            // Treffer-Label als TEXT
                             // braucht 4,5:1 — TextSecondary (6,63:1 auf Panel);
                             // LineStrong (3,09:1) allein für Grafik-Kanten.
                             color = FlipsiColors.TextSecondary,
