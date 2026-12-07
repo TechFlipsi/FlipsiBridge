@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -201,7 +203,15 @@ fun ChatModelSheet(
         onDismissRequest = ::closeSheet,
         containerColor = FlipsiColors.Panel,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        // W33-L17: vertikaler Bildlauf — die Column rollte nicht, bei kleiner
+        // Höhe lag die Zeile „Vorlesen“ (+ Slider-Ende) außerhalb des Sicht-
+        // bereichs. Inhalt, Reihenfolge und Verhalten sonst unverändert.
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
             // W26 (Audit „composer_demo_hint"): der blank-agentId-Hinweis-Zweig
             // ist ENTFERNT (Pfad tot — der EINZIGE Caller übergibt die agentId
             // der offenen Konversation, Demo-Einträge existieren nicht mehr;
