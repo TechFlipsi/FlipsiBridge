@@ -1192,7 +1192,10 @@ object RelayClient {
         _chatRetryHealed.asStateFlow()
 
     private fun emitChatRetryHealed(healed: ChatSendQueueRules.HealedSend) {
-        _chatRetryHealed.update { it + healed }
+        // W33-L26 (B, Gegen-Leser): Spur mit Deckel — ohne ihn wuchs die
+        // Liste unbeschränkt (ChatScreen wandert bei jedem Neu-Wert über die
+        // GESAMTE Liste). Nur die letzten HEALED_CAP Quittungen bleiben.
+        _chatRetryHealed.update { ChatSendQueueRules.appendHealed(it, healed) }
     }
 
     private val _historyPrependCounts = MutableStateFlow<Map<Int, Int>>(emptyMap())

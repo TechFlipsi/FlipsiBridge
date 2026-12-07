@@ -243,4 +243,16 @@ object ChatSendQueueRules {
         .firstOrNull { c -> heals(c.agentId, c.wireText, c.time, healed) }
         ?.localId
 
+    // ── W33-L26 (B, Gegen-Leser): Heilungs-Spur mit Deckel ──────────────────
+    //
+    // RelayClient sammelt die Quittungen in einer StateFlow-Liste; der
+    // ChatScreen wandert bei JEDEM neuen Wert über die GESAMTE Liste. Ohne
+    // Deckel wächst die Spur unbeschränkt (Speicher + Recompose-Wachstum).
+    //
+    /** Cap der Heilungs-Quittungs-Spur — die letzten N Einträge bleiben. */
+    const val HEALED_CAP = 32
+
+    /** Anhängen mit Spur-Deckel: die ÄLTESTEN Quittungen fallen zuerst raus. */
+    fun appendHealed(list: List<HealedSend>, healed: HealedSend): List<HealedSend> =
+        (list + healed).takeLast(HEALED_CAP)
 }

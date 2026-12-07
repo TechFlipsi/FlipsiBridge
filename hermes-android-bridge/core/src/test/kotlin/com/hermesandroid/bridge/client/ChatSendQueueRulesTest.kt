@@ -263,4 +263,21 @@ class ChatSendQueueRulesTest {
         // Leere Schlange → kein Wecker.
         assertNull(ChatSendQueueRules.nextWakeMs(ChatSendQueueRules.empty(), now))
     }
+
+    @Test
+    fun heilSpurBleibtBegrenzt() {
+        var list = emptyList<ChatSendQueueRules.HealedSend>()
+        for (i in 1..ChatSendQueueRules.HEALED_CAP + 5) {
+            list = ChatSendQueueRules.appendHealed(
+                list, ChatSendQueueRules.HealedSend("agent1", "t$i", sentAtMs = i.toLong()))
+        }
+        assertEquals(32, ChatSendQueueRules.HEALED_CAP)
+        // Deckel: nur die LETZTEN 32 bleiben, ÄLTESTE fallen zuerst raus.
+        assertEquals(ChatSendQueueRules.HEALED_CAP, list.size)
+        assertEquals("t${ChatSendQueueRules.HEALED_CAP + 5}", list.last().text)
+        assertFalse(list.any { it.text == "t1" })
+        assertTrue(list.any { it.text == "t6" })
+        // Anfügen unter dem Deckel ändert nichts an der Reihenfolge.
+        assertEquals("t7", list.first().text)
+    }
 }
