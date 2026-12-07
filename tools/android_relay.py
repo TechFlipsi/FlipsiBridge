@@ -3010,23 +3010,51 @@ class _ByteBoundedDeque(deque):
         while self._bytes > self._max_bytes and len(self) > 1:
             self.popleft()
 
-    def append(self, item) -> None:
+    def _self_evict_bytes(self, add_count: int, from_left: bool) -> int:
+        """Bytes der Einträge, die deque SELBST wegen maxlen verdrängt.
+
+        deque verdrängt intern direkt (nie über unser überschriebenes
+        popleft()) — ohne diese Vorkorrektur driftet self._bytes mit jedem
+        verdrängten Eintrag nach oben. append/extend verdrängen LINKS
+        (die ältesten), extendleft verdrängt RECHTS (die neuesten).
+        """
+        if self.maxlen is None:
+            return 0
+        overflow = min(len(self) + add_count - self.maxlen, len(self))
+        if overflow <= 0:
+            return 0
+        n = len(self)
+        if from_left:
+            return sum(_entry_bytes(self[i]) for i in range(overflow))
+        return sum(_entry_bytes(self[n - overflow + i]) for i in range(overflow))
+
+    def _append_raw(self, item, at_left: bool) -> None:
+        # W33: deque verdrängt bei vollem maxlen INTERN (nie über unser
+        # überschriebenes popleft()) — append verdrängt LINKS (den ältesten
+        # Eintrag), appendleft RECHTS (den neuesten). Ohne Abzug hier driftet
+        # self._bytes mit jedem intern verdrängten Eintrag nach oben. Der
+        # Abzug je Einzel-Anhang fängt die kumulative Verdrängung von
+        # extend/extendleft automatisch mit (je Einzel-Schritt = je Verdrängung
+        # exakt ein Abzug).
+        self._bytes -= self._self_evict_bytes(1, from_left=not at_left)
         self._bytes += _entry_bytes(item)
-        super().append(item)
+        if at_left:
+            super().appendleft(item)
+        else:
+            super().append(item)
+
+    def append(self, item) -> None:
+        self._append_raw(item, at_left=False)
         self._evict_oldest()
 
     def extend(self, iterable) -> None:
-        items = list(iterable)
-        for item in items:
-            self._bytes += _entry_bytes(item)
-        super().extend(items)
+        for item in iterable:
+            self._append_raw(item, at_left=False)
         self._evict_oldest()
 
     def extendleft(self, iterable) -> None:
-        items = list(iterable)
-        for item in items:
-            self._bytes += _entry_bytes(item)
-        super().extendleft(items)
+        for item in iterable:
+            self._append_raw(item, at_left=True)
         self._evict_oldest()
 
     def popleft(self):
