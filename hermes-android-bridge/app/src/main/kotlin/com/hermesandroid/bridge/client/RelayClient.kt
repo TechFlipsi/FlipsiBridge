@@ -6065,8 +6065,9 @@ object RelayClient {
             Log.w(TAG, "W33-S5: Platte-Heilung geworfen ($it) — keine Quittung, Anzeige bleibt ✕")
             return
         }
-        // Rückgabe 0 = kein 'failed'-Bestand auf der Platte (fail-soft) —
-        // gilt als in Ordnung; >= 1 = Zeile geheilt. NUR DANN die Quittung.
+        // Rückgabe 0 = kein 'failed'-Bestand auf der Platte (fail-soft) — gilt
+        // als in Ordnung; 1 = Zeile geheilt. Beides: Quittung. Ohne Quittung
+        // bleibt nur der Schreib-Fehler (oben, mit Protokollzeile).
         if (healedRows >= 0) {
             emitChatRetryHealed(ChatSendQueueRules.HealedSend(agentId, text, sentAtMs, msgId))
         }
