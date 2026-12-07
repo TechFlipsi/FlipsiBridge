@@ -483,6 +483,12 @@
     <string name="media_voice_pause_a11y">Sprachnachricht pausieren</string>
     <string name="chat_tts_voice_prepare">Erzeuge Audio …</string>
     <string name="chat_tts_voice_prepare_a11y">Sprachnachricht-Datei wird erzeugt — einen Moment</string>
+    <!-- W33-L17: 17 fehlende DE-Quellen nachgetragen (Sprachausgabe/Anruf/Absturzbericht). -->
+    <string name="chat_tts_missing_data">Keine Sprachdaten für %1$s installiert — Vorlesen nicht möglich</string>
+    <string name="chat_tts_no_engine">Keine Sprachausgabe-Engine gefunden — Vorlesen nicht verfügbar</string>
+    <string name="chat_tts_lang_german">Deutsch</string>
+    <string name="chat_tts_lang_english">Englisch</string>
+    <string name="chat_tts_lang_italian">Italienisch</string>
     <string name="chat_voice_too_short">Sprachnachricht zu kurz — verworfen</string>
     <string name="chat_voice_recording_swipe_hint">‹ Wischen zum Abbrechen</string>
     <string name="chat_voice_recording_cancel_active">Loslassen = Abbrechen</string>
@@ -895,6 +901,7 @@
     <string name="call_history_missed">Verpasster Anruf · Zum Antworten tippen</string>
     <string name="call_history_missed_a11y">Verpasster Anruf — tippen, um im Chat zu antworten</string>
     <string name="call_missed_callback_draft">Bitte ruf mich zurück.</string>
+    <string name="call_missed_trace">Verpasster Anruf</string>
     <string name="settings_call_title">Anrufe</string>
     <string name="settings_call_record_title">Anruf-Verlauf aufzeichnen</string>
     <string name="settings_call_record_desc">Beendete und verpasste Anrufe erscheinen im Chat-Verlauf. Aus: Anrufe hinterlassen keine Spur.</string>
@@ -936,4 +943,16 @@
     <string name="wear_denied_password">Uhr abgewiesen: Kopplungs-Passwort am Relay gesetzt. Passwort leeren (Geräte → Passwort), dann neu koppeln.</string>
     <string name="wear_denied_generic">Uhr am Relay abgewiesen (%1$s). Erneut versuchen.</string>
     <string name="wear_release_hint">Freigabe im Anmelde-Tor unten bei den Geräten erteilen (TTL 10 Minuten).</string>
+    <!-- W33-L17 (Absturzbericht): Titel, Hinweise, Dialog und Berichts-Kopf auch als DE-Quelle. -->
+    <string name="crash_hint_title">Absturz festgestellt</string>
+    <string name="crash_hint_message">Die App wurde am %1$s unerwartet beendet.</string>
+    <string name="crash_hint_show">Bericht anzeigen und senden</string>
+    <string name="crash_hint_later">Später</string>
+    <string name="crash_dialog_title">Absturzbericht</string>
+    <string name="crash_dialog_send">Bericht senden</string>
+    <string name="crash_dialog_close">Schließen</string>
+    <string name="crash_dialog_none">Kein Absturzbericht vorhanden.</string>
+    <string name="crash_dialog_privacy">Der Bericht enthält: Uhrzeit, App-Version, Android-Version, Gerät, Fehlerart, Fehlermeldung und Aufrufliste. Keine Nachrichten, keine Serveradressen, keine Schlüssel — Dateipfade und Adressen im Fehlertext sind geschwärzt.</string>
+    <string name="crash_report_subject">FlipsiBridge Absturzbericht</string>
+    <string name="crash_report_about_entry">Absturzbericht</string>
 </resources>
