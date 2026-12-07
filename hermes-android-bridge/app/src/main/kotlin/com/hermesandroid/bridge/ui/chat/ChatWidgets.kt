@@ -1065,19 +1065,75 @@ object ChatDateRules {
     /**
      * Anzeige-Label des Tages: „Heute“ / „Gestern“ / sonst ausgeschrieben
      * („Mittwoch, 11. November“). Unbraubares Datum → null (kein Chip).
+     *
+     * Legacy-Vertrag (ChatDateRulesTest): die 3-Argument-Fassung bleibt fest
+     * Deutsch — die APP ruft die Locale-Variante unten mit der App-/System-
+     * sprache (W33 P7 a: „Heute“/„Today“/„Oggi“, ausgeschriebenes Datum je
+     * Sprache statt fest Deutschland).
      */
-    fun dayLabel(date: String, todayKey: String, yesterdayKey: String): String? {
+    fun dayLabel(date: String, todayKey: String, yesterdayKey: String): String? =
+        dayLabel(date, todayKey, yesterdayKey, java.util.Locale.GERMANY)
+
+    /**
+     * W33 P7 a (Issue 9, Punkt 1): Locale-Variante — „Heute/Gestern“
+     * (de: Heute/Gestern · en: Today/Yesterday · it: Oggi/Ieri) und das
+     * ausgeschriebene Datum folgen der übergebenen App-/Systemsprache;
+     * unbrauchbare Sprache → Englisch-Muster (nicht Deutsch).
+     */
+    fun dayLabel(
+        date: String,
+        todayKey: String,
+        yesterdayKey: String,
+        locale: java.util.Locale,
+    ): String? {
         if (date.isBlank()) return null
         return when (date) {
-            todayKey -> "Heute"
-            yesterdayKey -> "Gestern"
+            todayKey -> heuteLabel(locale)
+            yesterdayKey -> gesternLabel(locale)
             else -> runCatching {
                 java.time.LocalDate.parse(date).format(
-                    java.time.format.DateTimeFormatter.ofPattern("EEEE, d. MMMM", java.util.Locale.GERMANY),
+                    java.time.format.DateTimeFormatter.ofPattern(datumPattern(locale), locale),
                 )
             }.getOrNull()
         }
     }
+
+    /** Heutiges-Tag-Label je Sprache (unbekannt → Englisch). */
+    fun heuteLabel(locale: java.util.Locale): String = when (locale.language?.lowercase()) {
+        "de" -> "Heute"
+        "it" -> "Oggi"
+        else -> "Today"
+    }
+
+    /** Vortag-Label je Sprache (unbekannt → Englisch). */
+    fun gesternLabel(locale: java.util.Locale): String = when (locale.language?.lowercase()) {
+        "de" -> "Gestern"
+        "it" -> "Ieri"
+        else -> "Yesterday"
+    }
+
+    /**
+     * Datums-Muster je Sprache (deutsches „Mi., d. MMMM“-Gefüge wäre im
+     * Englischen/Italienischen falsch geformt): de → „EEEE, d. MMMM“,
+     * en → „EEEE, MMMM d“, it → „EEEE d MMMM“, sonst englisch.
+     */
+    fun datumPattern(locale: java.util.Locale): String = when (locale.language?.lowercase()) {
+        "de" -> "EEEE, d. MMMM"
+        "it" -> "EEEE d MMMM"
+        else -> "EEEE, MMMM d"
+    }
+
+    /**
+     * A11y-Beschreibung des Datum-Chips je Sprache („Datum X“/„Date X“/
+     * „Data X“) — pure, damit der JVM-Test mitläuft; die Compose-Fassung ruft
+     * mit Locale.getDefault() (AppLanguageGate richtet sie).
+     */
+    fun chipBeschreibung(label: String, locale: java.util.Locale): String =
+        when (locale.language?.lowercase()) {
+            "de" -> "Datum $label"
+            "it" -> "Data $label"
+            else -> "Date $label"
+        }
 }
 
 /**
@@ -1087,6 +1143,9 @@ object ChatDateRules {
  */
 @Composable
 internal fun ChatDateChip(label: String, modifier: Modifier = Modifier) {
+    // W33 P7 a: A11y-Text nicht mehr fest „Datum“ — folgt der App-/System-
+    // sprache (AppLanguageGate richtet Locale.getDefault per App-Wahl).
+    val beschreibung = ChatDateRules.chipBeschreibung(label, java.util.Locale.getDefault())
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Text(
             label,
@@ -1095,7 +1154,7 @@ internal fun ChatDateChip(label: String, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .background(color = FlipsiColors.PanelElev, shape = RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 4.dp)
-                .semantics { contentDescription = "Datum $label" },
+                .semantics { contentDescription = beschreibung },
         )
     }
 }

@@ -3091,7 +3091,14 @@ private fun ConversationBody(
                         itemsIndexed(conversation, key = { _, m -> m.id }) { index, message ->
                             val prevDate = if (index > 0) conversation[index - 1].date else null
                             if (ChatDateRules.chipVisible(prevDate, message.date)) {
-                                ChatDateRules.dayLabel(message.date, todayKey, yesterdayKey)?.let { label ->
+                                // W33 P7 a: Datum-Chip folgt der App-/System-
+                                // sprache („Heute/Today/Oggi“, Datum je Sprache).
+                                ChatDateRules.dayLabel(
+                                    message.date,
+                                    todayKey,
+                                    yesterdayKey,
+                                    locale = java.util.Locale.getDefault(),
+                                )?.let { label ->
                                     ChatDateChip(label = label)
                                 }
                             }
