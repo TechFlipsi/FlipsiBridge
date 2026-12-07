@@ -34,6 +34,11 @@ def relay_state_isolation(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("ANDROID_RELAY_PASSWORD_FILE",
                        str(relay_state / "pairing_password.json"))
     monkeypatch.setenv("ANDROID_RELAY_INVITES", str(relay_state / "relay-invites.json"))
+    # W33 (P1 c): Die chat_id-Merk-Datei des Adapters liegt ohne Env neben der
+    # Identität (/root/.flipsibridge) — ohne Isolation schrieb ein Testlauf die
+    # Test-Geräte device-b4a/b in die Live-Ablage; der nächste Lauf las sie.
+    monkeypatch.setenv("FLIPSI_PHONE_CHAT_ID_FILE",
+                       str(relay_state / "phone-chat-ids.json"))
     # W30-W12 (H-1): Revoke-Tombstones gehören zur gekapselten State-Welt —
     # ohne Env fiel je Revoke-Testlauf die /opt-/Plugin-Ablage an (bewiesen:
     # ein Bestandstest schrieb die TEST-ID 'watch-...' als Tombstone in
