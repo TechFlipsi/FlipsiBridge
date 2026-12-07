@@ -515,6 +515,15 @@ _CALL_WAIT_MIN_S = 30.0
 _CALL_WAIT_MAX_S = 300.0
 _CALL_ANSWER_WAIT_DEFAULT_S = 120.0
 _CALL_AUTO_END_DEFAULT = True             # env FLIPSI_CALL_AUTO_END („0" = aus)
+# W33-L14: AUTO-END wartet auf das vermutliche Ende der Durchsage (die App
+# stoppt die Sprachausgabe beim Auflegen — abgeschnittene Ansagen vermeiden).
+# Schätzung: Anlaufzeit je TTS-Baustein + Zeichen/Sekunde (env übersteuerbar).
+_CALL_SPEECH_HEAD_START_S = 0.5           # Anlaufen der TTS je Baustein
+_CALL_SPEECH_CHARS_PER_S_DEFAULT = 15.0   # env FLIPSI_CALL_SPEECH_CHARS_PER_S
+_CALL_SPEECH_CHARS_PER_S_MIN = 5.0
+_CALL_SPEECH_CHARS_PER_S_MAX = 40.0
+_CALL_SPEECH_WAIT_STEP_S = 0.1            # kleine Warte-Schritte (Abbruchfeder)
+_CALL_SPEECH_WAIT_MAX_S = 120.0           # Obergrenze der Sprech-Wartezeit
 _CALL_TOOLS = ("flipsi_call_user", "flipsi_call_end")
 
 _SYNC_ENC_FRAME = B3_SYNC_ENC_FRAME
@@ -1615,6 +1624,20 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             self.call_ring_timeout_s = _CALL_RING_TIMEOUT_S_DEFAULT
         self.call_auto_end: bool = (_cfg(extra, "FLIPSI_CALL_AUTO_END",
                                          default="1") != "0")
+        # W33-L14: geschätzte Sprachgeschwindigkeit (Zeichen/Sekunde) für die
+        # AUTO-END-Sprechwartzeit — env übersteuerbar, geklemmt nach dem Muster
+        # von call_ring_timeout_s.
+        try:
+            self.call_speech_chars_per_s: float = max(
+                _CALL_SPEECH_CHARS_PER_S_MIN,
+                min(_CALL_SPEECH_CHARS_PER_S_MAX,
+                    float(_cfg(extra, "FLIPSI_CALL_SPEECH_CHARS_PER_S",
+                               default=str(_CALL_SPEECH_CHARS_PER_S_DEFAULT))
+                        or _CALL_SPEECH_CHARS_PER_S_DEFAULT)))
+        except (TypeError, ValueError):
+            self.call_speech_chars_per_s = _CALL_SPEECH_CHARS_PER_S_DEFAULT
+        # Schlaf-Funktion austauschbar (Tests ohne echte Zeit).
+        self.call_speech_sleep = asyncio.sleep
         # call_id → {call_id, state, fut, say, wire_chat_id, gw_chat_id,
         #            bound_session, started, tts_seq, was_accepted}
         self._calls: dict[str, dict] = {}
@@ -6020,6 +6043,45 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             chunks = chunks[:_CALL_CHUNKS_MAX]
         return chunks
 
+    def _call_speech_wait_s(self, say: Optional[str]) -> float:
+        """W33-L14: geschätzte Sprechdauer der Durchsage (AUTO-END-Wartezeit).
+
+        Anlaufzeit je TTS-Baustein (Satz) + Zeichenlänge je Zeichengeschwin-
+        digkeit (call_speech_chars_per_s); oben auf _CALL_SPEECH_WAIT_MAX_S
+        begrenzt. 0.0 ohne Durchsage."""
+        chunks = self._call_split_chunks(say or "")
+        if not chunks:
+            return 0.0
+        try:
+            cps = max(1.0, float(self.call_speech_chars_per_s))
+        except (TypeError, ValueError):
+            cps = _CALL_SPEECH_CHARS_PER_S_DEFAULT
+        est = (_CALL_SPEECH_HEAD_START_S * len(chunks)
+               + sum(len(c) for c in chunks) / cps)
+        return max(0.0, min(_CALL_SPEECH_WAIT_MAX_S, est))
+
+    async def _call_wait_until_spoken(
+            self, call_id: str, wait_s: float,
+            step_s: float = _CALL_SPEECH_WAIT_STEP_S) -> bool:
+        """W33-L14: kleine Schritte bis zur vermuteten Sprechende warten.
+
+        Bricht SOFORT ab, wenn der Anruf nicht mehr „accepted" ist (die App
+        hat selbst aufgelegt — dann nichts mehr nachschieben). Rückgabe:
+        True = Fenster komplett gewartet, Anruf blieb accepted."""
+        waited = 0.0
+        while True:
+            with self._calls_lock:
+                entry = self._calls.get(call_id)
+                noch_offen = (entry is not None
+                              and entry.get("state") == "accepted")
+            if not noch_offen:
+                return False
+            if waited >= wait_s:
+                return True
+            schritt = min(step_s, wait_s - waited)
+            await self.call_speech_sleep(schritt)
+            waited += schritt
+
     def _consume_call_voice_answer(self, chat_id: str, name: str,
                                    answer_text: str, msg_id: str) -> bool:
         """Eine im ANRUF gespro-
@@ -6392,9 +6454,16 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                             **({"tts_error": tts_error} if tts_error else {}),
                             "chat_id": gw_chat_id}
             if (say and self.call_auto_end and status == "accepted"):
-                end_result = await self.call_end(call_id=call_id)
-                if end_result.get("ok"):
-                    status = "ended"
+                # W33-L14: AUTO-END erst NACH der vermuteten Sprechende-Dauer —
+                # die App stoppt die Sprachausgabe beim Auflegen; ein sofortiges
+                # call_end hätte die Durchsage abgeschnitten. Bricht die Warte-
+                # prüfung ab (App selbst geendet), bleibt der Zustands-Aufleger
+                # weg (Verhalten wie call_end ohne offenen Anruf).
+                if await self._call_wait_until_spoken(
+                        call_id, self._call_speech_wait_s(say)):
+                    end_result = await self.call_end(call_id=call_id)
+                    if end_result.get("ok"):
+                        status = "ended"
         elif say:
             # §3.5 Chat-Fallback: verpasst/abgewiesen/eend-bei-Ring — die
             # Durchsage geht als normale Chat-Nachricht raus (nichts verloren).
