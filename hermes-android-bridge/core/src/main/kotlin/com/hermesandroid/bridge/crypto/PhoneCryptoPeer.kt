@@ -328,8 +328,19 @@ class PhoneCryptoPeer(
                 pn = runCatching { intOf(hdrJson, "pn") }.getOrDefault(0),
             )
             val chatIdIn = frame.get("chat_id")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
-            val pt = ratchet!!.decrypt(header, nonce, ct, encAad(sid, chatIdIn))
+            // W33-F1: fehlender Ratchet (Null — Programmfehler, kein Krypto-
+            // Eingangs-Fail) fail-fast als RatchetException statt als NPE in
+            // die „GCM-Tag ungültig“-Färbung zu laufen (Parität encryptFrame).
+            val r = ratchet ?: throw RatchetException("kein Ratchet — zuerst Handshake")
+            val pt = r.decrypt(header, nonce, ct, encAad(sid, chatIdIn))
             return JsonParser.parseString(String(pt, Charsets.UTF_8)).asJsonObject
+        } catch (e: RatchetException) {
+            // W33-F1: ein fehlender Ratchet (z. B. „kein Peer-Key — zuerst
+            // Handshake“) ist KEIN Eingangs-Krypto-Versagen wie ein falscher
+            // GCM-Tag, sondern ein Programm-/Zustandsfehler — unverfälscht
+            // weiterreichen (nicht als „GCM-Tag ungültig“ verfärben).
+            sleepDecryptFail()
+            throw e
         } catch (e: CryptoFrameException) {
             sleepDecryptFail()
             throw e
