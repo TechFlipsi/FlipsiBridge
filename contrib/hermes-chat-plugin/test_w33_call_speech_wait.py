@@ -170,13 +170,28 @@ class TestW33L14CallSpeechWait:
         await a.drain_bg_tasks()
         task = asyncio.create_task(a.call_user("Gespräch", say=None))
         cid = await _p3_accept_call(a, ws, peer)
-        for _ in range(20):
-            await asyncio.sleep(0)
+        # W33-L15: auf das EREIGNIS warten (Annahme vom receive-Loop ver-
+        # arbeitet), begrenzt auf 5 s in kleinen Schritten — die feste Zahl
+        # von Loop-Takten war zeitweise zu kurz bzw. zu lang.
+        frist = asyncio.get_running_loop().time() + 5.0
+        while True:
+            with a._calls_lock:
+                zustand = a._calls[cid]["state"]
+            if zustand == "accepted":
+                break
+            assert asyncio.get_running_loop().time() <= frist, \
+                "Anrufannahme wurde nicht innerhalb von 5 s verarbeitet"
+            await asyncio.sleep(0.01)
         await a.drain_bg_tasks()
-        assert not task.done(), "Anruf ohne say läuft weiter offen"
+        assert a._calls[cid]["state"] == "accepted", \
+            "Anruf ohne say läuft weiter offen"
         assert schlaf.wartezeiten == [], \
             "ohne Durchsage gibt es keine Sprechwartzeit"
         assert n_call_end(ws) == 0, "ohne say nie AUTO-END"
+        if task.done():
+            assert task.result()["status"] == "accepted", \
+                "ohne say endet der Werkzeug-Aufruf (fern) mit 'accepted' – " \
+                "kein AUTO-END, der Anruf selbst bleibt offen"
         task.cancel()
         try:
             await task
