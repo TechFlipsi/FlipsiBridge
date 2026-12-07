@@ -266,6 +266,11 @@ fun CallActiveStrip(
     talkRecording: Boolean,
     handsFree: Boolean,
     sttListening: Boolean,
+    // W33 P7 c (Issue 9, Punkt 3): true = die Spracherkennung ist gescheitert
+    // (on-device-Provider fehlt, Mikro-Verweigerung oder Fatal-Fail) — die
+    // push-to-Talk-Sprechtaste wird GERAHMT hervorgehoben, weil sie jetzt der
+    // Weg ist (kein Farb-Einzelkriterium: 2dp-Kante).
+    sttFailed: Boolean = false,
     infoLine: String?,
     onToggleSteer: () -> Unit,
     onScreengrabRequest: () -> Unit,
@@ -369,6 +374,9 @@ fun CallActiveStrip(
                     background = if (talkRecording) FlipsiColors.SignalRed else FlipsiColors.Ember,
                     content = FlipsiColors.Void,
                     modifier = Modifier.weight(1.1f),
+                    // W33 P7 c: Spracherkennung gescheitert → Sprechtaste rahmen
+                    // (der Nutzer soll sehen: diese Taste ist jetzt der Weg).
+                    highlight = sttFailed,
                     onClick = if (talkRecording) onTalkEnd else onTalkStart,
                     // LANG DRÜCKEN = Modus-Auswahl Freihand (Mikro-Button lang,
                     // EIN Aufenthaltsort — s. KDoc oben).
@@ -429,6 +437,9 @@ private fun CallPillButton(
     background: Color,
     content: Color,
     modifier: Modifier = Modifier,
+    // W33 P7 c: optionale Hervorhebung (2dp-Kante) — z. B. Sprechtaste, wenn
+    // die Spracherkennung scheitert; bewusst Grenze + a11y, kein reines Rot.
+    highlight: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     longClickA11y: String? = null,
@@ -442,6 +453,15 @@ private fun CallPillButton(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(background)
+            .then(
+                if (highlight) {
+                    // W33 P7 c: Hervorhebung als 2dp-Kante (Signalgrün) — auch
+                    // mit deaktiviertem Farbsinn erkennbar, Kontrast ≥ 4,5:1.
+                    Modifier.border(2.dp, FlipsiColors.SignalGreen, RoundedCornerShape(24.dp))
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (onLongClick != null) {
                     Modifier.combinedClickable(
@@ -462,7 +482,10 @@ private fun CallPillButton(
             color = content,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            // W33 P7 c (Issue 9, Punkt 3): maxLines 1 schnitt an schmaler Breite
+            // („Aufnahme — loslassen“, „Wisch-Freigabe an“ …) — ZWEI Zeilen
+            // lassen die Beschriftung umbrechen statt abschneiden.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
@@ -523,7 +546,8 @@ private fun SteerPill(
             color = content,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            // W33 P7 c: zwei Zeilen statt abschneiden an schmaler Breite.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )

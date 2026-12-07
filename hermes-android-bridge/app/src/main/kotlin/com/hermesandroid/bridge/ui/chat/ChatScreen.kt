@@ -1503,6 +1503,10 @@ fun ChatScreen(
     // die Rotation (der Phasen-Effekt räumt sie weiter bei Phasenende; je
     // Mount mit Phase != ACTIVE setzt sie sich selbst auf null).
     var callInfoLine by rememberSaveable { mutableStateOf<String?>(null) }
+    // W33 P7 c: Freihand-Spracherkennung ist gescheitert (Fatal/Provider/Mikro)
+    // — die Anruf-Leiste rahmt darauf hin die Sprechtaste. Saveable wie die
+    // Info-Zeile (Rotation überlebt derselbe ehrliche Stand).
+    var callSttFailed by rememberSaveable { mutableStateOf(false) }
     // W24 (Lane D): Bestätigungs-Chip saveable (der Ablauf-Effekt startet je
     // Mount neu). screengrabBusy bewusst NICHT saveable: die Send-Coroutine
     // stirbt mit der Composition (rememberCoroutineScope) — ein restauriertes
@@ -1530,6 +1534,8 @@ fun ChatScreen(
         }
         callTalkRecording = true
         callInfoLine = null
+        // W33 P7 c: Sprechtaste startet — Hervorhebung zurückräumen.
+        callSttFailed = false
     }
 
     /** P5-Turn senden (loslassen) oder verwerfen — Chunk-Cap per Auto-Stopp. */
@@ -1740,6 +1746,9 @@ fun ChatScreen(
                 // SICHTBAR auf Push-to-Talk zurück, der Hinweis sagt warum.
                 callHandsFree = false
                 callSttListening = false
+                // W33 P7 c: Merk-Markierung für die Leiste — die Sprechtaste
+                // wird hervorgehoben, weil sie jetzt der Weg ist.
+                callSttFailed = true
                 callInfoLine = context.getString(R.string.call_stt_failed)
             }
         })
@@ -1759,6 +1768,8 @@ fun ChatScreen(
         callHandsFreeChosen = true
         if (toHandsFree) {
             if (!callSttSupported) {
+                // W33 P7 c: auch hier Sprechtaste hervorheben (STT nie da).
+                callSttFailed = true
                 callInfoLine = context.getString(R.string.call_stt_unavailable)
                 return
             }
@@ -1766,14 +1777,20 @@ fun ChatScreen(
                 context, android.Manifest.permission.RECORD_AUDIO,
             ) == PackageManager.PERMISSION_GRANTED
             if (!micGranted) {
+                // W33 P7 c: Mikro verweigert = STT-Ausfall → Sprechtaste anheben.
+                callSttFailed = true
                 callInfoLine = context.getString(R.string.chat_media_permission_missing)
                 return
             }
             callHandsFree = true
+            // W33 P7 c: Freihand läuft wieder — Hervorhebung zurückräumen.
+            callSttFailed = false
             callStt.start()
         } else {
             callHandsFree = false
             callStt.stop()
+            // W33 P7 c: bewusster Push-to-Talk-Wechsel — Hervorhebung zurück.
+            callSttFailed = false
             callInfoLine = null
         }
     }
@@ -1783,6 +1800,8 @@ fun ChatScreen(
         val phase = callSession?.phase
         if (phase != CallRules.Phase.ACTIVE) {
             callDurationTick = 0L
+            // W33 P7 c: Anruf zu Ende — STT-Ausfall-Markierung auch räumen.
+            callSttFailed = false
             callInfoLine = null
             screengrabConfirmOpen = false
             if (callTalkRecording) {
@@ -1952,6 +1971,7 @@ fun ChatScreen(
                 talkRecording = callTalkRecording,
                 handsFree = callHandsFree,
                 sttListening = callSttListening,
+                sttFailed = callSttFailed,
                 infoLine = callInfoLine,
                 onToggleSteer = { RelayClient.setCallAgentSteer(!cs.agentScreenSteer) },
                 onScreengrabRequest = { callScreengrabTap() },
