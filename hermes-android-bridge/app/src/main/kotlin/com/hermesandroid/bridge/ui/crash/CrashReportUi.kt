@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.hermesandroid.bridge.R
+import com.hermesandroid.bridge.crash.CrashReportRules
 import com.hermesandroid.bridge.crash.CrashReportStore
 
 /**
@@ -58,7 +59,13 @@ object CrashReportState {
         if (date != null) {
             hint = String.format(hintTemplate, date)
         }
-        reportText = CrashReportStore.readReport(context)
+        reportText = CrashReportRules.redact(
+            CrashReportStore.readReport(context) ?: "",
+            // Zeig-Pfad: alte Berichte (abgelegt, BEVOR die Adresse als Muster
+            // bekannt war) beim Zeigen NACHschwärzen — die Quelle ist dieselbe
+            // wie beim Erzeugen (RelayClient: Prefs/Vault).
+            CrashReportStore.knownServerAddresses(),
+        )
     }
 
     fun openDialog() {

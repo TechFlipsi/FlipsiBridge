@@ -4,6 +4,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.hermesandroid.bridge.server.ServerProfileRules
 
 /**
  * W33-P7e: reiner (JVM-seitiger) Teil des Absturzberichts — ohne Android-
@@ -43,6 +44,7 @@ object CrashReportRules {
         manufacturer: String,
         model: String,
         throwable: Throwable,
+        serverAddresses: Collection<String> = emptyList(),
     ): String {
         val sb = StringBuilder()
         sb.append("FlipsiBridge Absturzbericht\n")
@@ -63,20 +65,32 @@ object CrashReportRules {
                 .append(frame.lineNumber).append(")\n")
         }
         if (frames.size > MAX_FRAMES) sb.append("  … (gekürzt)\n")
-        return redact(sb.toString())
+        return redact(sb.toString(), serverAddresses)
     }
 
     /**
      * Schwärzung (Punkt 4): Dateipfade (private App-Daten, System-, Speicher-
-     * Pfade), URLs und IPs sowie E-Mail-Adressen werden maskiert. Reine Funktion
-     * — ein Fehlschlag liefert bewusst einen Platzhalter statt den Klartext.
+     * Pfade), URLs und IPs sowie E-Mail-Adressen werden maskiert. Über
+     * [extraPatterns] wird die bekannte Serveradresse der App (Quelle wie
+     * RelayClient.connect) als MUSTER mitgeschickt — ein BLOSSER Hostname
+     * (ohne https://) matcht sonst keines der URL-/IP-Muster und bliebe
+     * klartextig im Bericht. Reine Funktion — ein Fehlschlag liefert bewusst
+     * einen Platzhalter statt den Klartext.
      */
-    fun redact(text: String): String = try {
-        text
+    fun redact(text: String, extraPatterns: Collection<String> = emptyList()): String = try {
+        var out = text
             .replace(URL_REGEX, "<Adresse>")
             .replace(PATH_REGEX, "<Pfad>")
             .replace(IPV4_REGEX, "<Adresse>")
             .replace(EMAIL_REGEX, "<Adresse>")
+        for (pattern in extraPatterns) {
+            val host = ServerProfileRules.hostOf(pattern)
+            // Schranke: zu kurz/punktlos würde Wörter des Klartexts zerlegen
+            // („pi“ in „Pixel“) — echte Relay-Hosts tragen einen Punkt.
+            if (host.isBlank() || host.length < 5 || !host.contains('.')) continue
+            out = out.replace(host, "<Adresse>")
+        }
+        out
     } catch (_: Throwable) {
         "<Bericht geschwärzt>"
     }

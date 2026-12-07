@@ -65,6 +65,42 @@ class CrashReportRulesTest {
     }
 
     @Test
+    fun `Blosser Hostname der bekannten Serveradresse wird geschwaerzt`() {
+        // Vorlage: Fehlermeldung mit NUR dem Hostnamen (ohne https://) —
+        // URL-/IP-Muster treffen so etwas nicht; nur das mitgeschickte
+        // Adress-Muster (Quelle wie RelayClient) schwärzt es.
+        val t = RuntimeException("Verbindung zu mein-relais.ddns.net:9443 fehlgeschlagen (Timeout)")
+        t.stackTrace = arrayOf(StackTraceElement("com.example.Loader", "load", "Loader.kt", 7))
+        val report = CrashReportRules.buildReport(
+            timeLabel = "07.12.2026 11:00",
+            appVersion = "1.0",
+            androidVersion = "14",
+            manufacturer = "Google",
+            model = "Pixel 8",
+            throwable = t,
+            serverAddresses = listOf("https://mein-relais.ddns.net:9443"),
+        )
+        assertFalse(report.contains("mein-relais.ddns.net"))
+        assertTrue(report.contains("<Adresse>"))
+        // Scheme-los gespeicherte Adresse (wie im Profil-Store möglich) wirkt auch.
+        val red2 = CrashReportRules.redact(
+            "WS-Endpunkt wein-relais.ddns.net:9443 nicht erreichbar",
+            listOf("wein-relais.ddns.net:9443"),
+        )
+        assertFalse(red2.contains("wein-relais.ddns.net"))
+    }
+
+    @Test
+    fun `Schwaerzungs-Schranke laesst kurze punktlose Muster und gewoehnlichen Text stehen`() {
+        val red = CrashReportRules.redact(
+            "Meldung: Pixel 8 berichtet pi und lan im Text",
+            listOf("https://pi:9", "http://lan", "ohnePunkt:8765"),
+        )
+        assertTrue(red.contains("Pixel"))
+        assertTrue(red.contains("berichtet pi und lan im Text"))
+    }
+
+    @Test
     fun `Schwaerzung laesst gewoehnlichen Text und Quelldateien stehen`() {
         val red = CrashReportRules.redact(
             "Meldung: Boom in BridgeApplication.onCreate(BridgeApplication.kt:31)",

@@ -3,6 +3,8 @@ package com.hermesandroid.bridge.crash
 import android.content.Context
 import android.os.Build
 import java.io.File
+import com.hermesandroid.bridge.auth.PairingManager
+import com.hermesandroid.bridge.client.RelayClient
 
 /**
  * W33-P7e: Android-seitiger Absturzfang. Wird SO FRÜH wie möglich in
@@ -45,6 +47,10 @@ object CrashReportStore {
                     manufacturer = Build.MANUFACTURER ?: "?",
                     model = Build.MODEL ?: "?",
                     throwable = throwable,
+                    // Punkt 4: die bekannte Serveradresse der App als Muster
+                    // mitschicken — ein blässer Hostname (ohne https://) würde
+                    // sonst von den URL-/IP-Mustern NICHT geschwärzt.
+                    serverAddresses = knownServerAddresses(),
                 )
                 CrashReportRules.saveReportFile(reportFile(context), report)
             } catch (_: Throwable) {
@@ -80,5 +86,19 @@ object CrashReportStore {
         if (file.isFile) CrashReportRules.formatTime(file.lastModified()) else null
     } catch (_: Throwable) {
         null
+    }
+
+    /**
+     * Die bekannte Serveradresse der App — dieselbe Quelle, die auch
+     * RelayClient.connect nutzt (Prefs `serverUrl`, Fallback Vault-Rettung).
+     * Im Fang (je Absturz frisch gelesen) und beim Zeigen (probe) verbraucht;
+     * jedes Scheitern still — der Bericht wird in jedem Fall geschwärzt.
+     */
+    fun knownServerAddresses(): List<String> = try {
+        listOfNotNull(
+            RelayClient.serverUrl ?: PairingManager.restoreUrlIfPrefsLost(),
+        )
+    } catch (_: Throwable) {
+        emptyList()
     }
 }
