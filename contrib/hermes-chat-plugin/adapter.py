@@ -1,5 +1,25 @@
 """FlipsiBridge-Chat-Adapter (Hermes-Platform-Plugin, Skeleton).
 
+Inhaltsverzeichnis (Abschnitte und zugehörige Funktionen):
+- Verbindung: connect, disconnect, _open_ws, _frame_loop, _read_ws_frames,
+  _dispatch_frame, _pin_relay_url, _handle_relay_ident, is_connected
+- Ver- und Entschlüsselung: DoubleRatchet, AgentCryptoSession, PhoneCryptoPeer,
+  load_or_create_identity, encrypt_frame, decrypt_frame, _handle_crypto_hello,
+  _decrypt_inbound, _enc_fanout_frames, _session_for_frame, _send_session_reset
+- Senden: send, send_typing, send_image, send_media, _send_json, _send_ack,
+  _send_read_receipt, _send_activity
+- Verlauf: _handle_backfill_request, _backfill_entries, _send_backfill_response,
+  _gateway_history_entries, _send_sync_echo_frames, _persist_chats,
+  _persisted_chats
+- Anrufe: call_user, call_end, _handle_call_request_outbound,
+  _handle_call_signal, _call_fanout_frames, _call_register
+- geplante Aufgaben: emit_cron_status, _cron_refresh_loop, _cron_status_payload,
+  _schedule_cron_remove, _cron_remove_coro, _schedule_cron_ctrl, _cron_ctrl_coro,
+  _cron_add_coro
+- Freigaben: _invite_exchange, _save_agent_token, _load_saved_agent_token,
+  _handle_agent_register_ok, _pairing_store, _ensure_phone_auto_approved,
+  _read_phone_pin, _check_phone_identity_pin, _confirm_phone_pin, _write_phone_pin
+
 Muster: BasePlatformAdapter-Schnittstelle aus gateway/platforms/base.py
 (connect/disconnect/send/send_typing/send_image/get_chat_info) — Referenz:
 ADDING_A_PLATFORM.md, Plugin-Pfad (0 Hermes-Core-Änderungen, ctx.register_platform).
@@ -243,7 +263,7 @@ _STATUS_SEND_TIMEOUT_S = 0.5           # Status-Send-Gate (fail-soft, nie Chat-k
 _STATUS_WEB_TOOLS = frozenset({"web_search", "web_extract", "browser_exec"})
 _STATUS_WEB_LABEL = "Sucht im Web"     # web-Verband-Label (fester Vertrag an die App)
 
-# ── F1 (18.11.2026, Vollgas-Batch): cron.status-Live-Verband ────────────
+# ── cron.status-Live-Verband ────────────
 # Geplante/laufende Cron-Jobs des GATEWAYS auf der bestehenden Agent-WS —
 # APP-GENERISCH (der App ist es egal, welcher Agent schickt): Frame lebt je
 # AGENT (chat_id "agent-global", Parität agent.status), Payload nur Bekanntes:
@@ -281,7 +301,7 @@ _CRON_STATUS_JOBS_MAX = 32             # Liste gekappt (RAM-/Frame-Schutz, ehrli
 # einem Gateway-Neustart sind ALLE Keys weg, während Phone + Relay-Broker
 # die Session weiterhalten: der Adapter sendet dann ALLES in Klartext, der
 # Relay-Downgrade-Guard verwirft (kein Klartext-Fallback!) → App blind
-# (Beweis 29.11.: 113 verworfene Klartext-agent.status/cron.status-Frames).
+# (Beweis: 113 verworfene Klartext-agent.status/cron.status-Frames).
 # Gegenstück: der Adapter meldet nach JEDEM (Re)Connect seine bekannten
 # Sessions (nach Restart = 0) via 'agent.sessions' — der Relay invalidiert
 # die agent-seitig toten Sessions + pusht einen BENIGNEN Reset ans Phone
@@ -729,8 +749,8 @@ def _enc_aad(session_id: str, chat_id: str, agent_id: str,
     andere Art eingespielt werden. kind=None → Rückfall fb-v1 (Alt-Sessions,
     alte App-Versionen 0.20.0 und älter).
 
-    W4-FIX-JAG2 (S3): msg_id bleibt bewusst AUCH außerhalb des AAD —
-    dokumentierte Acceptance, kein Fix:
+    msg_id bleibt bewusst AUCH außerhalb des AAD —
+    dokumentierte Acceptance:
       * Kompat: jede AAD-Änderung bricht die laufenden Alt-Adapter/APK-
         Sessions (AAD steckt in JE enc-Frame; keine Übergangsvariante ohne
         Doppel-Decode-Pfad). Frame-Typen sind unveränderlich.
@@ -1336,7 +1356,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         # TOFU-Phone-Pin) — das Fenster bleibt unverändert.
         # Härtung gegen Wiedereinführung: konfigurierter PSK wird NICHT mehr
         # verwendet, sondern EINMAL laut gewarnt (Ops sieht den toten Key).
-        # SCOPE-GUARD (02.11.2026): FlipsiBridge-spezifisch — KEIN
+        # SCOPE-GUARD: FlipsiBridge-spezifisch — KEIN
         # Plattform-übergreifender Eingriff, andere Adapter (Discord/
         # Telegram/Signal/WhatsApp/…) bleiben unberührt.
         _configured_psk = _cfg(extra, "FLIPSI_PAIRING_PSK")
@@ -3427,7 +3447,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     "FlipsiBridge: Session-MAP voll (Cap %d) — älteste Geräte-"
                     "Session %s (device %s) evicted (B3-Neu-Gerät)",
                     B3_SESSIONS_CAP, evicted.session_id[:8], _log_id(oldest, 24))
-        # Fund 05.12.2026: Die Wire-chat_id eines Geräts geht bei der Session-
+        # Die Wire-chat_id eines Geräts geht bei der Session-
         # Rotation (neues crypto.hello, spätestens alle 24 h) nicht verloren.
         # Sonst verweigert der Anruf-Pfad (braucht chat_id je Session) fail-
         # closed, bis das Handy wieder einen Frame sendet. Erbe: vorige Session
@@ -3610,7 +3630,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         Agenten NULL Consumer — `respond_to_hello` validierte nur die Hex-
         Form, jeder Paarungs-Code-Inhaber etablierte sich als 'das Phone'
         (Session-Verdrängung, FP-ABGLEICH verglich dann nur Angreifer-vs-
-        Agent). Fix: Der ERSTE Handshake pint ik_pub des Phones lokal
+        Agent). Der ERSTE Handshake pint ik_pub des Phones lokal
         (0600, neben dem Identity-File); ein WECHSEL ist ein lautes
         Warn-Ereignis (Neu-Gerät ODER Übernahme — klärt der FP-Abgleich).
 
@@ -3777,11 +3797,11 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     frame_session, "cross-session-takeover"))
             return None
         if sess is None:
-            # SIRS-01 (P0, Volltest 03.11.2026): Agent-Restart (Crash/Update/
+            # Agent-Restart (Crash/Update/
             # Wartung) verliert die In-Memory-Session, das Phone sendet weiter
             # chat.send.enc auf der ALTEN Session. Bisher: STILL verworfen —
             # das Phone zeigte '✓✓ Zugestellt' + E2E-Badge weiter, der Chat
-            # war tot. Fix (PoC SIRS-01): statt still verwerfen → SOFORT
+            # war tot. Statt still verwerfen → SOFORT
             # crypto.session_reset für die fremde session_id ans Relay (der
             # Relay entfernt die Session aus seiner Registry + informiert das
             # Phone) → das Phone stößt einen Neu-Handshake an. Dedup über
@@ -3858,7 +3878,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         claimed = text[len(_FP_PREFIX):].strip().replace(" ", "").lower()
         matches = (re.fullmatch(r"[0-9a-f]{64}", claimed) is not None
                    and hmac.compare_digest(claimed, sess.fingerprint))
-        # SIRS-03 (Volltest 03.11.2026): Der FP-Abgleich wurde GELESEN und
+        # Der FP-Abgleich wurde GELESEN und
         # automatisch BEANTWORTET — trotzdem ging nie ein chat.read für ihn
         # raus, der Phone-Chip blieb bei '✓✓ Zugestellt', obwohl die Antwort
         # bereits existierte. Der Abgleich ist eine echte Lese-Verarbeitung →
@@ -4532,7 +4552,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
     # (im Fächer), reine in-memory-Verbandsarbeit + _schedule_status_frames,
     # Rückgabe IMMER None.
 
-    # ───────────────── F1 (18.11.2026): cron.status-Live-Verband ─────────
+    # ───────────────── cron.status-Live-Verband ─────────
     # Geplante/laufende Cron-Jobs des GATEWAYS → App (Karte „Geplante Aufgaben“,
     # APP-GENERISCH — die App kennt keinen Agent-Namen im Frame). Quelle:
     # <hermes_home>/cron/jobs.json (read-only + TTL, die gleiche SSOT, auf der
@@ -5699,7 +5719,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         lernen (Scope-Schlüssel für pre_tool_call/Subagent-Hooks). Fremde
         Plattform: weder lernen noch falten."""
         session_id = str(kwargs.get("session_id") or "").strip()
-        # B2 (Flagship-Review 17.11.): Normalisierung SYMMETRISCH zum ON-Gate
+        # Normalisierung SYMMETRISCH zum ON-Gate
         # (_status_event_fields lower()-t) — kapitalisierte Plattformwerte
         # (z.B. 'Discord') lernten sonst nie die Session und die Pill blieb
         # dauerhaft ON (Stuck-ON). Beide Gates nutzen dieselbe Kleinschreibung.
