@@ -39,7 +39,21 @@ class BridgeApplication : Application() {
         // BindException, wenn beide parallel laufen (z. B. github + play am
         // selben Gerät). Play-Edition weicht daher um +1 aus.
         val bridgePort = if (BuildConfig.APPLICATION_ID.endsWith(".play")) 8766 else 8765
-        BridgeServer.start(port = bridgePort)
+        try {
+            BridgeServer.start(port = bridgePort)
+        } catch (t: Throwable) {
+            // Issue 8: ein Startfehler darf den App-Start nie killen (sonst
+            // Absturz, bevor etwas erscheint). Protokollieren und weiter — der
+            // lokale Dienst gilt als nicht verfügbar; BridgeServer.start hält
+            // seinen server-Zustand je nach Stufe selbst konsistent.
+            try {
+                android.util.Log.w(
+                    "BridgeApplication",
+                    "BridgeServer-Start fehlgeschlagen (Port $bridgePort): ${t.message}",
+                )
+            } catch (_: Throwable) {
+            }
+        }
 
         // Initialize relay client and auto-connect if previously configured
         RelayClient.init(applicationContext)

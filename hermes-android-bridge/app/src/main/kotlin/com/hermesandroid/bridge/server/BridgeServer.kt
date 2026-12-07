@@ -19,7 +19,7 @@ object BridgeServer {
 
     fun start(port: Int = 8765) {
         if (server != null) return
-        server = embeddedServer(Netty, port = port, host = "0.0.0.0") {
+        val engine = embeddedServer(Netty, port = port, host = "0.0.0.0") {
             install(ContentNegotiation) {
                 gson {
                     setPrettyPrinting()
@@ -53,7 +53,26 @@ object BridgeServer {
                 }
             }
             configureRouting()
-        }.also { it.start(wait = false) }
+        }
+        // W33-Fix (Issue 8): Startfehler (belegter Port → BindException, sonstiger
+        // Fehler) fangen — die App startet trotzdem weiter; der lokale Dienst
+        // gilt dann als nicht verfügbar. OHNE diesen Fang lief die BindException
+        // ungefangen aus Application.onCreate → Absturz bei jedem Start, bevor
+        // etwas erscheint. server = null halten, damit ein späterer start()-Aufruf
+        // (z. B. Toggle in der UI) den Versuch erneut wagt.
+        try {
+            engine.start(wait = false)
+            server = engine
+        } catch (t: Throwable) {
+            server = null
+            try {
+                android.util.Log.w(
+                    "BridgeServer",
+                    "Start auf Port $port fehlgeschlagen — Bridge bleibt verfügbar-frei: ${t.message}",
+                )
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     fun stop() {
