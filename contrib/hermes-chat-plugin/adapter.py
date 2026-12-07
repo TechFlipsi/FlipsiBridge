@@ -1877,6 +1877,23 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             self._invite_result = (True, token[:_AGENT_TOKEN_SAVED_CAP])
         ev.set()
 
+    async def _cancel_cron_side_tasks(self) -> None:
+        """W33 N1: Neben-Abläufe der Cron-Steuer (remove/ctrl) beenden —
+        Parität zu _models_task/_cron_task (disconnect) JEDEM Verbindungswechsel
+        inkl. der WS-Wiederaufnahme im Frame-Loop; sonst feuern stale Tasks
+        ihre Acks gegen die tote/ersetzte WS."""
+        for attr in ("_cron_ctrl_tasks", "_cron_remove_tasks"):
+            tasks = getattr(self, attr, None) or []
+            setattr(self, attr, [])
+            for task in tasks:
+                if task.done():
+                    continue
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
+
     async def disconnect(self) -> None:
         """Frame-Loop stoppen + WS sauber schließen."""
         self._connected = False
@@ -1885,6 +1902,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         self._status["fut"] = None
         self._status["pending"] = None
         self._status["loop"] = None
+        await self._cancel_cron_side_tasks()
         if self._models_task is not None:
             self._models_task.cancel()
             try:
@@ -2390,6 +2408,9 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             if not self._connected:
                 break
             logger.info("FlipsiBridge: WS verloren — Reconnect in %.1fs", backoff)
+            # W33 N1: Neben-Abläufe der Cron-Steuer beenden, bevor die WS neu
+            # aufgebaut wird — stale Tasks feuern sonst gegen die alte WS.
+            await self._cancel_cron_side_tasks()
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, self._RECONNECT_BACKOFF_MAX)
             try:
@@ -3053,6 +3074,11 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                 session_id, latest=True,
                 limit=max(1, min(int(limit or 0) or self.backfill_k, B3_BACKFILL_MAX)))
         except Exception as exc:
+            # W33 M3: Cache verwerfen — der gecachte SessionDB-Zugriff ist nach
+            # einem Fehler nicht mehr vertrauenswürdig; der nächste Versuch
+            # öffnet die Sitzungs-Datenbank (nur-lesend) neu, sonst bliebe der
+            # Verlauf leer bis zum Neustart.
+            self._backfill_state_db = None
             logger.warning(
                 "FlipsiBridge: Gateway-Verlaufs-Zug fehlgeschlagen (%s) — Backfill ehrlich ohne Verlauf",
                 type(exc).__name__)
@@ -3212,6 +3238,9 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             coro.close()
             logger.debug("FlipsiBridge: Hintergrund-Task ohne Loop verworfen")
             return
+        # W33 M2: beendete Tasks räumen — die Liste wächst sonst im Dauerbetrieb
+        # ohne Ende (Parität zu den Cron-Steuer-Tasks, die je Scheduling räumen).
+        self._bg_tasks = [t for t in self._bg_tasks if not t.done()]
         self._bg_tasks.append(task)
 
     async def drain_bg_tasks(self) -> None:
@@ -4601,18 +4630,23 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             frames = [{
                 "type": CRON_STATUS_FRAME, "v": _PROTOCOL_VERSION,
                 "agent_id": self.agent_id, **payload}]
-        sent = False
+        sent = 0
+        failed = 0
         for status_env in frames:
             try:
                 await asyncio.wait_for(self._send_json(status_env),
                                        _CRON_STATUS_SEND_TIMEOUT_S)
-                sent = True
+                sent += 1
             except Exception as exc:
+                failed += 1
                 logger.warning("FlipsiBridge: cron.status-Send fehlgeschlagen: %s",
                                exc)
-        if sent:
+        # W33 M10: nur wenn JEDES Frame (je Geräte-Session) durchging, gilt der
+        # Stand als gesendet — ein Teil-Fehlschlag lässt das Change-Detect-Band
+        # stehen, damit der Refresh-Loop den neuen Stand erneut zustellt.
+        if failed == 0 and sent > 0:
             self._cron_sent_fp = fp
-        return sent
+        return failed == 0 and sent > 0
 
     async def _cron_refresh_loop(self) -> None:
         """F1-Refresh: alle cron_refresh_s den Zeilen-Stand prüfen — nur bei
@@ -6297,20 +6331,12 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                         "error": "kein offener Anruf gefunden"}
             target_call_id = str(target["call_id"])
             target_state = str(target.get("state") or "")
-            target["state"] = "ended"
-            fut = target.get("fut")
-            target["fut"] = None
-            a_fut = target.get("answer_fut")
-            target["answer_fut"] = None
             bound = target.get("bound_session")
             wire_chat_id = target.get("wire_chat_id") or ""
-        if fut is not None and not fut.done():
-            # Ring-Phase: der wartende call_user wacht mit 'ended' auf.
-            fut.set_result("ended")
-        if a_fut is not None and not a_fut.done():
-            # expect_answer-Wartezeit: der agentenseitige Aufleger weckt den
-            # Wartenden (Ergebnis "ended" statt vollem Wartefenster).
-            a_fut.set_result(None)
+        # W33 M1: „Aufgelegt" wird ERST vermerkt, NACHDEM das call_end-Frame
+        # ein Gerät wirklich erreicht hat — scheitert das Senden, klingelt/das
+        # Gespräch läuft am Handy weiter und der Zustand hier bleibt offen
+        # (Wiederversuch möglich: das Handy klingelt aber weiter).
         clear = {"call_id": target_call_id}
         if bound is not None and getattr(bound, "chat_id", None):
             frames = [bound.encrypt_frame(CALL_END_FRAME, bound.chat_id,
@@ -6327,6 +6353,25 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
         if not frames or sent < 1:
             return {"ok": False, "call_id": target_call_id,
                     "error": "call_end konnte nicht gesendet werden (WS tot)"}
+        # Erst NACH erfolgreichem Senden: Zustand schließen + Wartende wecken
+        # (Nur offene Anrufe — ein zwischenzeitlich selbst beendeter Anruf
+        # (Signal der App) wird nicht überschrieben.)
+        fut = a_fut = None
+        with self._calls_lock:
+            target = self._calls.get(target_call_id)
+            if target is not None and target.get("state") in ("ringing", "accepted"):
+                target["state"] = "ended"
+                fut = target.get("fut")
+                target["fut"] = None
+                a_fut = target.get("answer_fut")
+                target["answer_fut"] = None
+        if fut is not None and not fut.done():
+            # Ring-Phase: der wartende call_user wacht mit 'ended' auf.
+            fut.set_result("ended")
+        if a_fut is not None and not a_fut.done():
+            # expect_answer-Wartezeit: der agentenseitige Aufleger weckt den
+            # Wartenden (Ergebnis "ended" statt vollem Wartefenster).
+            a_fut.set_result(None)
         logger.info(
             "FlipsiBridge: Anruf %s beendet (Zustand davor: %s, %d Frame(s))",
             _log_id(target_call_id, 24), target_state, sent)
