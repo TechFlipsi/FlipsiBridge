@@ -111,6 +111,10 @@ class PhoneCryptoPeer(
     private var ratchet: DoubleRatchet? = null
     private var createdAtMs: Long = 0
     private var acked: Boolean = false
+    // W33 SE5: Art-bindendes AAD (fb-v2) nur, wenn das hello_ack die
+    // Capability 'aad_kind_v2' bestätigt — sonst Rückfall fb-v1 (alter Server,
+    // App 0.20.0 und älter).
+    internal var aadKindV2: Boolean = false
 
     /** E2E-Session aktiv (hello_ack VERIFIZIERT, < 24 h)? — makeHello reicht NICHT. */
     fun isActive(nowMs: Long = System.currentTimeMillis()): Boolean =
@@ -197,6 +201,9 @@ class PhoneCryptoPeer(
             addProperty("ik_pub", CryptoEngine.hex(ik.pub))
             addProperty("ek_pub", CryptoEngine.hex(ekPair.pub))
             addProperty("spk_pub", CryptoEngine.hex(spk.pub))
+            // W33 SE5: Phone bietet Art-AAD (fb-v2) an; das hello_ack-Feld
+            // entscheidet (alter Server ohne Feld → Rückfall fb-v1).
+            addProperty("aad_kind_v2", true)
             addProperty("ts", nowMs)
         }
     }
@@ -233,6 +240,9 @@ class PhoneCryptoPeer(
             throw CryptoFrameException("hello_ack-Payload falsch")
         }
         ratchet?.initInitiator(ekPair.priv, ekPair.pub, kexPub)
+        // W33 SE5: Art-AAD (fb-v2) nur, wenn der Agent im hello_ack bestätigt
+        // hat — alter Server ohne Feld → Rückfall fb-v1 (Alt-App kompatibel).
+        aadKindV2 = ack.get("aad_kind_v2")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
         createdAtMs = nowMs
         acked = true
         pending = null // k_init nur für den Handshake — danach verwerfen
@@ -256,7 +266,7 @@ class PhoneCryptoPeer(
         val sid = sessionId ?: throw RatchetException("keine session_id")
         val enc = r.encrypt(
             CryptoEngine.utf8(CryptoEngine.canonicalJson(payload)),
-            encAad(sid, chatIdIn),
+            encAad(sid, chatIdIn, if (aadKindV2) frameKindOf(frameType) else null),
         )
         return JsonObject().apply {
             addProperty("type", frameType)
@@ -328,11 +338,12 @@ class PhoneCryptoPeer(
                 pn = runCatching { intOf(hdrJson, "pn") }.getOrDefault(0),
             )
             val chatIdIn = frame.get("chat_id")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
-            // W33-F1: fehlender Ratchet (Null — Programmfehler, kein Krypto-
-            // Eingangs-Fail) fail-fast als RatchetException statt als NPE in
-            // die „GCM-Tag ungültig“-Färbung zu laufen (Parität encryptFrame).
+            // W33 SE5: Art-AAD — die Bindung folgt dem klaren Wire-Typ, der
+            // (je Session-Verhandlung) im AAD steckt, nicht dem Feld allein.
+            val frameType = frame.get("type")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
             val r = ratchet ?: throw RatchetException("kein Ratchet — zuerst Handshake")
-            val pt = r.decrypt(header, nonce, ct, encAad(sid, chatIdIn))
+            val pt = r.decrypt(header, nonce, ct,
+                encAad(sid, chatIdIn, if (aadKindV2) frameKindOf(frameType) else null))
             return JsonParser.parseString(String(pt, Charsets.UTF_8)).asJsonObject
         } catch (e: RatchetException) {
             // W33-F1: ein fehlender Ratchet (z. B. „kein Peer-Key — zuerst
@@ -357,9 +368,14 @@ class PhoneCryptoPeer(
 
     // ── interne Helfer ──────────────────────────────────────────────────────
 
-    /** AAD (bindend): 'fb-v1|session_id|chat_id|agent_id' — Typ bewusst NICHT drin. */
-    internal fun encAad(sessionId: String, chatId: String): ByteArray =
-        CryptoEngine.utf8("fb-v1|$sessionId|$chatId|$agentId")
+    /** AAD (bindend): 'fb-v1|session_id|chat_id|agent_id'; W33 SE5 mit kind ∈
+     * {call_invite, call_signal, history, chat} →
+     * 'fb-v2|session_id|chat_id|agent_id|<kind>' — identische Ableitung wie
+     * adapter.py `_frame_kind`; der rohe Typ bleibt bewusst außerhalb (der
+     * Relay benennt chat.reply.enc → chat.event.enc um, beides = 'chat'). */
+    internal fun encAad(sessionId: String, chatId: String, kind: String? = null): ByteArray =
+        if (kind == null) CryptoEngine.utf8("fb-v1|$sessionId|$chatId|$agentId")
+        else CryptoEngine.utf8("fb-v2|$sessionId|$chatId|$agentId|$kind")
 
     private fun intOf(obj: JsonObject, field: String): Int {
         val v = obj.get(field)?.takeIf { it.isJsonPrimitive }?.asInt
@@ -400,3 +416,17 @@ private val CHAT_ID_HANDSHAKE_RE = Regex("^[A-Za-z0-9][A-Za-z0-9_.-]{7,127}$")
 
 fun isChatIdHandshakeForm(chatId: String?): Boolean =
     chatId != null && CHAT_ID_HANDSHAKE_RE.matches(chatId)
+
+/**
+ * W33 SE5: Wire-Typ → bindende Art für das AAD v2 — PARITÄT zu
+ * adapter.py `_frame_kind` (beide Seiten MÜSSEN dieselbe Art aus demselben
+ * klaren Typ ableiten; der umgenannte chat.reply.enc → chat.event.enc fällt
+ * unter 'chat', die Umbenennung bleibt unschädlich).
+ */
+fun frameKindOf(frameType: String): String = when (frameType) {
+    "call_invite.enc", "call_request.enc" -> "call_invite"
+    "call_end.enc", "call_ended.enc", "call_ringing.enc", "call_accepted.enc",
+    "call_declined.enc", "call_missed.enc" -> "call_signal"
+    "chat.sync.enc", "chat.backfill.enc" -> "history"
+    else -> "chat"
+}
