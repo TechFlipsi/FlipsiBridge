@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.hermesandroid.bridge.R
 import com.hermesandroid.bridge.client.CallRules
 import com.hermesandroid.bridge.client.CallRules.CallSession
+import com.hermesandroid.bridge.client.KlingelKarteRegeln
 import com.hermesandroid.bridge.ui.FlipsiColors
 
 /**
@@ -161,12 +165,39 @@ fun CallRingingOverlay(
             .semantics { contentDescription = ringingA11y },
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        // W33-L21 (Befund Querlage 1280×720): der Inhalt stand fest mittig OHNE
+        // Bildlauf — war er höher als das Fenster, überlief er an beider Enden:
+        // oben die zusammengequetschte Überschrift, unten lagen „Annehmen“ und
+        // „Ablehnen“ unter dem Rand. Jetzt: Bildlauf GENAU dann, wenn die
+        // Regel KlingelKarteRegeln Bedarf schätzt; sonst bleibt die Karte
+        // unangetastet (Hochformat unverändert — derselbe Container, kein
+        // Zusatz-Modifier).
+        BoxWithConstraints(contentAlignment = Alignment.Center) {
+            val brauchtBildlauf = KlingelKarteRegeln.bildlaufNotwendig(
+                anzichtHoeheDp = maxHeight.value,
+            )
+            Column(
+                modifier = Modifier
+                    .then(
+                        if (brauchtBildlauf) {
+                            // Voll-Container statt Zentrierung: ein Bildlauf-
+                            // Container unter Zentrierung würde den oberen Rand
+                            // des überlaufenden Inhalts unerreichbar halten —
+                            // oben beginnt die Karte, nach unten gescollt.
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                // Innen-Padding (nach dem Bildlauf) hält den
+                                // Seitenausschnitt beim Scollen.
+                                .padding(horizontal = 24.dp)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp)
+                        },
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             // Generisches Anruf-Signet (ic_call) — Alias/Kennung generisch:
             // Anzeigename (relay.state alias) oder ehrlich die agent_id.
             Box(
@@ -238,6 +269,7 @@ fun CallRingingOverlay(
                     onClick = onAccept,
                 )
             }
+        }
         }
     }
 }
