@@ -697,9 +697,37 @@ def _fb_v1_kdf(dh1: bytes, dh2: bytes, dh3: bytes, psk: bytes, session_id: str,
     }
 
 
-def _enc_aad(session_id: str, chat_id: str, agent_id: str) -> bytes:
+_FRAME_KIND_INVITE = frozenset({"call_invite.enc", "call_request.enc"})
+_FRAME_KIND_SIGNAL = frozenset({
+    "call_end.enc", "call_ended.enc", "call_ringing.enc", "call_accepted.enc",
+    "call_declined.enc", "call_missed.enc"})
+_FRAME_KIND_HISTORY = frozenset({"chat.sync.enc", "chat.backfill.enc"})
+
+
+def _frame_kind(frame_type: str) -> str:
+    """Wire-Typ → bindende Art für das AAD v2 ('call_invite'|'call_signal'|
+    'history'|'chat'). Identische Ableitung wie PhoneCryptoPeer.frameKindOf —
+    NICHT der rohe Typ (der Relay benennt chat.reply.enc → chat.event.enc um;
+    beides fällt unter 'chat', die Umbenennung bleibt unschädlich)."""
+    t = str(frame_type or "")
+    if t in _FRAME_KIND_INVITE:
+        return "call_invite"
+    if t in _FRAME_KIND_SIGNAL:
+        return "call_signal"
+    if t in _FRAME_KIND_HISTORY:
+        return "history"
+    return "chat"
+
+
+def _enc_aad(session_id: str, chat_id: str, agent_id: str,
+             kind: Optional[str] = None) -> bytes:
     """AAD = 'fb-v1|session_id|chat_id|agent_id' (Typ bewusst NICHT drin:
     der Relay benennt chat.reply.enc → chat.event.enc um).
+    W33: kind ist gesetzt (Session 'aad_kind_v2') → 'fb-v2|session_id|
+    chat_id|agent_id|<Art>' — die Art des Rahmens (Chat/Anruf-Einladung/
+    Anruf-Signal/Verlauf) ist bindend, ein abgefangener ct kann nicht als
+    andere Art eingespielt werden. kind=None → Rückfall fb-v1 (Alt-Sessions,
+    alte App-Versionen 0.20.0 und älter).
 
     W4-FIX-JAG2 (S3): msg_id bleibt bewusst AUCH außerhalb des AAD —
     dokumentierte Acceptance, kein Fix:
@@ -720,7 +748,9 @@ def _enc_aad(session_id: str, chat_id: str, agent_id: str) -> bytes:
     # den Frame-Loop töten konnte (kein CryptoFrameError-Fang) — jetzt
     # deterministisch als CryptoFrameError (Frame wird verworfen, Loop lebt).
     try:
-        return f"fb-v1|{session_id}|{chat_id}|{agent_id}".encode("utf-8")
+        if kind is None:
+            return f"fb-v1|{session_id}|{chat_id}|{agent_id}".encode("utf-8")
+        return f"fb-v2|{session_id}|{chat_id}|{agent_id}|{kind}".encode("utf-8")
     except UnicodeEncodeError as exc:
         raise CryptoFrameError("session_id/chat_id nicht UTF-8-codierbar") from exc
 
@@ -924,6 +954,9 @@ class _CryptoSessionBase:
         self.created = time.time()
         self.ratchet = DoubleRatchet(root_key, rotate_every=rotate_every)
         self._fp_hex = session_fp_hex
+        # W33 SE5: Art-bindendes AAD (fb-v2) nur, wenn die Übergangs-Verhandlung
+        # (Hello 'aad_kind_v2' + hello_ack-Feld) es BEIDSEITIG einschaltet.
+        self.aad_kind_v2 = False
 
     @property
     def fingerprint(self) -> str:
@@ -937,7 +970,9 @@ class _CryptoSessionBase:
                       clear: Optional[dict] = None) -> dict:
         """chat.*.enc-Frame bauen (Klartext-Payload → AES-GCM, Metadaten klar)."""
         header, nonce, ct = self.ratchet.encrypt(
-            _json_payload(payload), _enc_aad(self.session_id, chat_id, self.agent_id))
+            _json_payload(payload),
+            _enc_aad(self.session_id, chat_id, self.agent_id,
+                     _frame_kind(frame_type) if self.aad_kind_v2 else None))
         frame = {
             "type": frame_type,
             "v": _PROTOCOL_VERSION,
@@ -990,8 +1025,10 @@ class _CryptoSessionBase:
             if not ct or len(ct) > _ENC_CT_MAX_BYTES:
                 raise CryptoFrameError("ct leer/zu groß")
             chat_id = str(frame.get("chat_id") or "")
-            pt = self.ratchet.decrypt(frame.get("hdr"), nonce, ct,
-                                      _enc_aad(self.session_id, chat_id, self.agent_id))
+            pt = self.ratchet.decrypt(
+                frame.get("hdr"), nonce, ct,
+                _enc_aad(self.session_id, chat_id, self.agent_id,
+                         _frame_kind(frame.get("type")) if self.aad_kind_v2 else None))
             return json.loads(pt.decode("utf-8"))
         except json.JSONDecodeError as exc:
             time.sleep(_DECRYPT_FAIL_DELAY)
@@ -1042,6 +1079,11 @@ class AgentCryptoSession(_CryptoSessionBase):
                          ik_p, ek_p, spk_p, ik_a, spk_a)
         sess = cls(session_id, agent_id, kdf["root0"], kdf["session_fp"], rotate_every)
         sess.ratchet.init_responder(ek_p)
+        # W33 SE5: Übergang Art-AAD — das Phone bietet 'aad_kind_v2' an; nur
+        # wenn beide Seiten es können (Hello-Feld gesetzt UND Ack-Feld gesetzt)
+        # nutzt die Session fb-v2 (Art im AAD), sonst Rückfall fb-v1 (App
+        # 0.20.0 und älter, laufende Alt-Sessions).
+        sess.aad_kind_v2 = bool(hello.get("aad_kind_v2"))
         ack_nonce = os.urandom(12)
         ack_ct = AESGCM(kdf["k_init"]).encrypt(
             ack_nonce,
@@ -1055,6 +1097,9 @@ class AgentCryptoSession(_CryptoSessionBase):
             "kex_pub": sess.ratchet.dh_pub.hex(),
             "nonce": _b64e(ack_nonce),
             "ct": _b64e(ack_ct),
+            # W33 SE5: Ack-Feld = Agent kann Art-AAD — die Session schaltet
+            # nur auf fb-v2, wenn AUCH das Hello-Feld gesetzt war.
+            "aad_kind_v2": sess.aad_kind_v2,
         }
         return sess, ack
 
@@ -1101,6 +1146,9 @@ class PhoneCryptoPeer(_CryptoSessionBase):
             "ik_pub": self.ik_pub.hex(),
             "ek_pub": self.ek_pub.hex(),
             "spk_pub": self.spk_pub.hex(),
+            # W33 SE5: Phone bietet Art-AAD (fb-v2) an; das hello_ack-Feld
+            # entscheidet, ob die Session es nutzt (Rückfall fb-v1 ohne Feld).
+            "aad_kind_v2": True,
             "ts": int(time.time() * 1000),
         }
 
@@ -1122,6 +1170,9 @@ class PhoneCryptoPeer(_CryptoSessionBase):
         if pt != b"flipsi-verify-v1|" + self.session_id.encode("utf-8"):
             raise CryptoFrameError("hello_ack-Payload falsch")
         self.ratchet.init_initiator(self.ek_priv, self.ek_pub, kex_pub)
+        # W33 SE5: Art-AAD nur, wenn der Agent im hello_ack bestätigt hat
+        # (alter Server ohne Feld → Rückfall fb-v1).
+        self.aad_kind_v2 = bool(ack.get("aad_kind_v2"))
         self.created = time.time()
         self._pending = None  # k_init nur für den Handshake — danach verwerfen
 
