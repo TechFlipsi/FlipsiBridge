@@ -43,6 +43,7 @@ import com.hermesandroid.bridge.R
 import com.hermesandroid.bridge.client.CallRules
 import com.hermesandroid.bridge.client.CallRules.CallSession
 import com.hermesandroid.bridge.client.KlingelKarteRegeln
+import com.hermesandroid.bridge.client.SprechtasteRegeln
 import com.hermesandroid.bridge.ui.FlipsiColors
 
 /**
@@ -374,7 +375,17 @@ fun CallActiveStrip(
             // Agent-Ausgabe), loslassen sendet ihn; LANG DRÜCKEN = Modus-
             // Auswahl Freihand (Gate + Fail-Weg in der Bindung, nicht hier —
             // der Strip bleibt Presentation-only).
-            if (handsFree) {
+            // W33-L21 (Befund „Sprechtaste nach Ausfall“): die alte Schranke
+            // `if (handsFree)` wählte NUR auf den Modus — mit stehender
+            // Ausfall-Merkung verdrängte die „Hands-free“-Pill GENAU die
+            // Taste, um die der Hinweis bittet (fehlt UND ohne Hervorhebung).
+            // Regel SprechtasteRegeln: mit Ausfall bleibt die push-to-Talk-
+            // Sprechtaste DA und HERVORGEHOBEN; Freihand ist weiter über den
+            // Lang-Druck dieses Mikro-Knopfes wählbar, sobald sie wieder geht.
+            if (SprechtasteRegeln.freihandTasteZeigen(
+                    handsFree = handsFree, sttGescheitert = sttFailed,
+                )
+            ) {
                 CallPillButton(
                     label = if (sttListening) {
                         stringResource(R.string.call_stt_handsfree_listening)
