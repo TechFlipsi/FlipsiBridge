@@ -7,6 +7,7 @@ import android.hardware.display.VirtualDisplay
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Base64
@@ -122,7 +123,18 @@ object ScreenRecorder {
                 val height = metrics.heightPixels
                 val density = metrics.densityDpi
 
-                val mr = MediaRecorder(service).apply {
+                // W33-L17: MediaRecorder(Context) gibt es erst ab API 31
+                // (minSdk 26) — ohne Versionswechsel warf der Aufruf auf
+                // Android 8-11 beim Start der Aufnahme einen NoSuchMethodError
+                // (ein Error, den das catch-Exception unten NICHT fängt).
+                // Auf API 31+ der Context-Konstruktor, darunter der alte
+                // MediaRecorder() (dort verworfen, aber funktionsfähig).
+                @Suppress("DEPRECATION")
+                val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    MediaRecorder(service)
+                } else {
+                    MediaRecorder()
+                }.apply {
                     setVideoSource(MediaRecorder.VideoSource.SURFACE)
                     setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                     setOutputFile(outputFile.absolutePath)
