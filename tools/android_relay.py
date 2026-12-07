@@ -1,6 +1,29 @@
 """
 android_relay — WebSocket relay that bridges HTTP tool calls to a phone over WS.
 
+Inhaltsverzeichnis (Abschnitte und zugehörige Funktionen):
+- Zugang: start_relay, stop_relay, is_relay_running, is_phone_connected,
+  set_pairing_code, _valid_pairing_code, _constant_time_eq, _handle_ws,
+  _bearer_token, _resolve_agent_by_token, _auth_is_blocked, _auth_record_failure
+- Geräte-Verzeichnis: get_device_registry, get_agent_registry,
+  _load_device_registry_file, _store_device_registry, _migrate_device_registry,
+  _registry_sweep, _device_known, _handle_phone_device_revoke,
+  _notify_agents_device_revoked
+- Zustellung: _handle_chat, _handle_chat_event, _deliver_to_agent,
+  _deliver_to_phone, _deliver_locked, _flush_phone_outbox, _flush_agent_queue,
+  _chat_rate_allow, _prune_chat_queue, _set_chat_status
+- verschlüsselte Verbindungen: _relay_identity, _relay_sign_meta,
+  _handle_key_publish, _handle_key_get, _handle_crypto_hello, _validate_enc_frame,
+  _relay_replay_allow, _prune_crypto_sessions, _invalidate_agent_sessions,
+  _handle_agent_session_reset, _refresh_enc_frame_ts
+- Bilder und Dateien: _handle_media, _validate_media_meta, _media_meta_ok,
+  _handle_agent_media_enc, _handle_agent_media_ack, _relay_binary_stream
+- geplante Aufgaben: _handle_phone_cron_add, _handle_phone_cron_remove,
+  _handle_phone_cron_pause, _handle_phone_cron_resume, _handle_agent_cron_status,
+  _handle_agent_cron_ctrl_ok, _agent_cron_jobs_ok
+- Server-Start: _run_loop, _serve, _ssl_context, _mtls_gate, _handle_http,
+  _periodic_registry_sweep
+
 The relay runs an aiohttp server exposing:
   - /ws          WebSocket endpoint the phone connects to (Authorization: Bearer *** header for auth)
   - /ping, /screen, /tap, /tap_text, /type, /swipe, /open_app, /press_key,
@@ -20,12 +43,12 @@ Command JSON format:
   Phone -> Relay:  {"request_id": "uuid", "result": {...}, "status": 200}
 """
 
-# TLS (W3-01): ANDROID_RELAY_TLS=1 + ANDROID_RELAY_CERT/ANDROID_RELAY_KEY (PEM-
+# TLS: ANDROID_RELAY_TLS=1 + ANDROID_RELAY_CERT/ANDROID_RELAY_KEY (PEM-
 # Dateipfade) aktivieren NATIVES TLS auf dem Relay-Socket (wss:// bzw. https://).
 # =1 ohne CERT/KEY = Konfig-Fehler (fail-closed, RuntimeError beim Start);
 # ANDROID_RELAY_TLS=0 erzwingt Plaintext (Interims-/QA-Kill-Switch); ohne Flag
 # gilt weiterhin: CERT+KEY vorhanden = TLS an (altbewährte Aktivierung). Ein
-# externer Host ohne TLS bleibt fail-closed (D5b, s. _serve).
+# externer Host ohne TLS bleibt fail-closed (s. _serve).
 
 import asyncio
 import base64
@@ -611,7 +634,7 @@ def _mask_id(value: Optional[str]) -> str:
 # JEDES bekannte Gerät bekommt seinen EIGENEN WS-Slot, seine EIGENE Outbox und
 # kann ohne Tor (neu-)koppeln. Unbekannte Geräte passieren das ANMELDE-TOR
 # (pairing.request → Freigabe pairing.approve, TTL 10 min, einmalig; alternativ
-# das W17.2-Kopplungs-Passwort als Direkt-Enroll) — ohne Tor-Bestehen bleibt
+# das Kopplungs-Passwort als Direkt-Enroll) — ohne Tor-Bestehen bleibt
 # der 403/4403-family "code-in-use" als Fehlton bestehen und
 # die IP-Rate-Chain zählt weiter.
 _DEVICE_REGISTRY_MAX_DEFAULT = 4   # Besitzer-Decision-Kern (Plan Kap. 6): 4 Geräte
@@ -818,12 +841,12 @@ def _load_revoked_devices() -> set[str]:
             _REVOKED_DEVICE_FILE)
         return set()
     except OSError as exc:
-        # W30-W14 (Jäger-Delta D1-F5): OSError war bis dato STILL-leer —
-        # asymmetrisch zum LOUD-JSON-Zweig. Ein leerer Load heißt: der
-        # Tombstone-Guard (_device_gate_decide) trifft bis zum Neustart NIE,
-        # und bei leerer Registry nimmt die Erst-Annahme den Code-Inhaber
-        # wieder als ADMIN auf (der H-1-Fall, den Welle 12 dichtmachen sollte).
-        # Fail-soft bleibt (kein hartes Startverhalten), aber LOUD — die Zeile
+        # Der OSError-Zweig ist bewusst LOUD statt still (Parität zum
+        # LOUD-JSON-Zweig): ein stiller leerer Load ließe den Tombstone-
+        # Guard (_device_gate_decide) bis zum Neustart NIE treffen, und
+        # bei leerer Registry nähme die Erst-Annahme den Code-Inhaber
+        # wieder als ADMIN auf. Fail-soft bleibt (kein hartes
+        # Startverhalten) — die Zeile
         # ist ehrlich, der Environment-Verband kann nachgeprüft werden.
         logger.error(
             "DEVICE-REVOKED: %s ist nicht lesbar (%s) — Revoke-Gedächtnis "
@@ -3830,7 +3853,7 @@ def _run_loop(state: _RelayState, ready: threading.Event) -> None:
 
 
 def _ssl_context() -> Optional["ssl.SSLContext"]:
-    """Build SSL context from env vars if configured (W3-01 TLS-Schiene).
+    """Build SSL context from env vars if configured (TLS-Schiene).
 
     Aktivierung: ANDROID_RELAY_TLS=1 + ANDROID_RELAY_CERT/ANDROID_RELAY_KEY
     (Pflicht-Konfig für den Domain-Betrieb). ANDROID_RELAY_TLS=1 ohne
@@ -3839,7 +3862,7 @@ def _ssl_context() -> Optional["ssl.SSLContext"]:
     Plaintext (bewusster Kill-Switch für LAN-Interims/QA). Ohne Flag gilt
     CERT+KEY vorhanden = TLS an (klassische Aktivierung, Default bleibt
     Plaintext-fähig für das LAN-Interim — externer Host ohne TLS bleibt
-    über das D5b-Gate in _serve verweigert).
+    über das TLS-Gate in _serve verweigert).
     """
     import ssl as _ssl
 
@@ -4225,7 +4248,7 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
                     f
                     for f in os.listdir(apk_dir)
                     if f.endswith(".apk")
-                    # PH-7/J2-F4+J4-F3 (11.11.2026): Play-APKs gehören nie auf den
+                    # Play-APKs gehören nie auf den
                     # Self-Update-Track (eigene App-ID, Updates via Play Store) —
                     # ansonsten installiert ein GitHub-Gerät eine Zweit-App.
                     and not f.endswith("-play.apk")
@@ -4325,9 +4348,9 @@ async def _serve(state: _RelayState, ready: threading.Event) -> None:
     # SEC-W1 D5b: Externer Host ohne TLS war nur eine Warnung — ein Deploy-
     # Tippfehler (ANDROID_RELAY_HOST=0.0.0.0 o. ä.) lieferte Pairing-Code +
     # Chat-Inhalte im Klartext. Fail-closed: explizites Opt-in nötig (gleiches
-    # Muster wie FLIPSI_ALLOW_INSECURE im Adapter). W3-01: Der Live-Relay
-    # läuft seit 03.11.2026 MIT nativem TLS (ANDROID_RELAY_TLS=1 in der
-    # Unit) — das ALLOW_PLAINTEXT-Opt-in ist dort ENTFERNT, das Gate greift.
+    # Muster wie FLIPSI_ALLOW_INSECURE im Adapter). Der Live-Relay läuft
+    # MIT nativem TLS (ANDROID_RELAY_TLS=1 in der Unit) — das
+    # ALLOW_PLAINTEXT-Opt-in ist dort ENTFERNT, das Gate greift.
     if not ssl_ctx and host not in ("localhost", "127.0.0.1", "::1") \
             and os.getenv("ANDROID_RELAY_ALLOW_PLAINTEXT") != "1":
         raise RuntimeError(
@@ -4577,7 +4600,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
     # Registrierung weiter unten verifiziert sie unter phone_ws_lock erneut.
     pairing_epoch = state.pairing_epoch
 
-    # ── W17-F2: Optionales Kopplungs-Passwort (Code UND Passwort) ────────────
+    # ── Optionales Kopplungs-Passwort (Code UND Passwort) ────────────
     # Die Kopplungs-Route ist der WS-Handshake selbst: ist der Passwortschutz
     # aktiv, verlangt sie ZUSÄTZLICH zum Bearer-Code den Header
     # 'X-Pairing-Password'. Fehl-Eingaben (fehlerhaft oder falsch) laufen wie
@@ -4586,7 +4609,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
     # Handshake-Fenster. Fehl-Text = strukturiertes JSON (wie /key_get-Fehler):
     # die App zeigt daraufhin ihr Passwort-Prompt statt des Code-Fehlers.
     #
-    # Umfang-Fix (17.11.26): das Passwort-Tor verlangt NUR die NEU-Kopplung
+    # Umfang: das Passwort-Tor verlangt NUR die NEU-Kopplung
     # (Enrollment eines UNBEKANNTEN Geräts). BEKANNTE Geräte (Registry-Eintrag)
     # reconnecten OHNE Passwort — laufende/bereits gekoppelte Geräte bleiben
     # vom nachträglichen Setzen des Schutzes unberührt. Die Kennung steht fest
@@ -4628,7 +4651,7 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
         # Gate-Entscheidung (sie traut nicht dem bloßen `pairing_pw gesetzt`).
         pw_verified = True
 
-    # ── B1: Geräte-Registry-Tor (W17.1-Sperre → Anmelde-Tor) ─────────────────
+    # ── B1: Geräte-Registry-Tor (Anmelde-Tor) ─────────────────
     # Der Kopplungs-Handshake trägt die stabile Gerätekennung (X-Device-Id;
     # NONE = Legacy-Client → Legacy-Default "phone"). Bekannte Geräte
     # (device_id in der Registry) koppeln DIREKT — ein Reconnect ersetzt
@@ -4719,8 +4742,8 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
             content_type="application/json",
             headers={"X-Bridge-Error": "device-cap"},
         )
-    # 02.11.26 Security-Audit-Fix (REL-04/Skeptiker-P2): >4MB-Frames rissen die
-    # WS-Verbindung (Journal-Beweis 04:08:41). Jetzt hartes Frame/Message-Limit
+    # Ohne hartes Frame/Message-Limit rissen >4MB-Frames sonst die
+    # WS-Verbindung. Jetzt hartes Frame/Message-Limit
     # + receive_timeout, damit ein dekompressionsbomber-Frame stattdessen sauber
     # abgewiesen wird (App bekommt 1009-Code statt toter Socket).
     ws = web.WebSocketResponse(
@@ -5736,7 +5759,7 @@ _CHAT_QUEUE_MAXLEN = _env_clamped_int(
 # bestätigung (PH2-T10: Status=read + chat.status-Frame ans Phone); chat.
 # activity = Arbeitsstatus (PH2-T10: je Wechsel ein chat.activity-Frame,
 # dedupliziert). read/activity sind bewusst NICHT rate-limited.
-# PH-FIX-BACKEND-B (02.11.2026, PIPELINE-BUGS „Kosmetik“-Fund): agent.register
+# agent.register
 # ist allowlisted — der Adapter sendet ihn JEDES Connect/Reconnect (adapter.py
 # _read_ws_frames/send_json). Auth läuft NUR über den WS-Connect-Bearer, der
 # Frame ist reine Anzeige-Metadaten: display_name übernehmen (Config-Wert der
@@ -7901,8 +7924,8 @@ def _agent_models_ok(models) -> bool:
 # cron.status-Zeilen-Vertrag (Parität
 # contrib/hermes-chat-plugin/adapter.py _cron_row + App-Parser
 # DashboardRules/parseCronJobs): name ≤ 64, status ∈ {planned, running,
-# paused}, next_at NUR bei planned mit strikt positivem ms. W26c:
-# cron_id (Verbriefung, ECHTE Job-ID) ≤ 128 wird durchgelassen/geclippt,
+# paused}, next_at NUR bei planned mit strikt positivem ms. cron_id
+# (Verbriefung, ECHTE Job-ID) ≤ 128 wird durchgelassen/geclippt,
 # fehlend bleibt die Zeile gültig (Alt-Adapter — fail-soft).
 _CRON_KNOWN_STATES = frozenset({"planned", "running", "paused"})
 
