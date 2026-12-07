@@ -1047,12 +1047,22 @@ fun CallMissedRow(
  */
 object ChatDateRules {
 
-    /** Tages-Schlüssel aus Unix-Millisekunden: „yyyy-MM-dd“ (stabil sortierbar). */
-    fun dayKey(ts: Long): String =
-        java.time.LocalDate.ofInstant(
-            java.time.Instant.ofEpochMilli(ts),
-            java.time.ZoneId.systemDefault(),
-        ).toString()
+    /**
+     * Tages-Schlüssel aus Unix-Millisekunden: „yyyy-MM-dd“ (stabil sortierbar).
+     * W33-L17: Instant.atZone(...).toLocalDate() statt LocalDate.ofInstant(...):
+     * ofInstant gibt es auf Android erst ab API 34 (minSdk = 26) — auf Android
+     * 8–13 warf der Aufruf NoSuchMethodError. atZone+toLocalDate rechnet denselben
+     * Moment in derselben Zone auf denselben Tag um (Ergebnis identisch) und
+     * ist Bestandteil von java.time seit API 26.
+     */
+    fun dayKey(ts: Long): String = dayKey(ts, java.time.ZoneId.systemDefault())
+
+    /** Tages-Schlüssel aus Unix-Millisekunden in einer FESTEN Zone (JVM-Test): „yyyy-MM-dd“. */
+    fun dayKey(ts: Long, zone: java.time.ZoneId): String =
+        java.time.Instant.ofEpochMilli(ts)
+            .atZone(zone)
+            .toLocalDate()
+            .toString()
 
     /**
      * true = vor dieser Nachricht gehört ein Datum-Chip in den Verlauf:
