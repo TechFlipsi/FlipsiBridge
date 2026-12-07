@@ -50,6 +50,7 @@ internal fun fbV1Kdf(
  * Kotlin-Gegenstück der Python-REFERENZ `PhoneCryptoPeer`
  * (contrib/hermes-chat-plugin/adapter.py) — Frame-Formate EXAKT identisch:
  * - crypto.hello: {type, v, session_id, agent_id, ik_pub, ek_pub, spk_pub, ts}
+ *   (P1 a: zusätzlich chat_id im Klartext — Parität zu 3d6e780)
  * - crypto.hello_ack (Verifikation): {session_id, agent_id, kex_pub, nonce, ct}
  * - chat.*.enc: {type, v, session_id, chat_id, agent_id, hdr{rk,n,pn,rot?},
  *                 nonce(b64 12B), ct(b64), ts} — AAD bindet chat_id, der
@@ -130,6 +131,10 @@ class PhoneCryptoPeer(
      * Handshake-Start: frisches EK, fb-v1-Ableitung, DoubleRatchet-Wurzel.
      * chatId = phone-gewählte Konversations-ID (8–128 Z.; AAD bindet daran —
      * der Relay ersetzt sie im enc-Modus NICHT).
+     * P1 a (Parität zu 3d6e780): Die Kennung reist ZUSÄTZLICH im Klartext-
+     * Hello (Feld `chat_id`) — der Adapter lernt daraus den Wire-chat_id und
+     * kann sofort einen Anruf fanouten, ohne auf eine erste Handy-Nachricht
+     * zu warten. Form-Gate: [isChatIdHandshakeForm].
      */
     /**
      * P1b-FIX (vc36-Drill, 02.11.): Der WS-Empfangspfad dispatcht JEDE Frame
@@ -152,6 +157,13 @@ class PhoneCryptoPeer(
     ): JsonObject {
         require(sessionIdIn.length in 8..128) { "session_id 8-128 Zeichen" }
         require(chatIdIn.length in 8..128) { "chat_id 8-128 Zeichen" }
+        // P1 a: Form-Gate wie am Server (Adapter `_CHAT_ID_HANDSHAKE_RE`:
+        // erstes Zeichen alphanumerisch, nur [A-Za-z0-9_.-]) — der Relay
+        // antwortet auf Schrott-Form mit 400 und der Adapter verwarf sie
+        // still; hier fail-fast, bevor ein Handshake unnütz startet.
+        require(isChatIdHandshakeForm(chatIdIn)) {
+            "chat_id: erstes Zeichen alphanumerisch, nur [A-Za-z0-9_.-] (8-128)"
+        }
         val ekPair = keyGen()
         ek = ekPair
         sessionId = sessionIdIn
@@ -172,6 +184,11 @@ class PhoneCryptoPeer(
             addProperty("type", "crypto.hello")
             addProperty("v", PROTOCOL_VERSION)
             addProperty("session_id", sessionIdIn)
+            // P1 a (Parität zu 3d6e780): aktuelle Kennung der Unterhaltung im
+            // Klartext-Hello — der Adapter lernt daraus den Wire-chat_id und
+            // kann sofort fanouten, ohne auf eine erste Handy-Nachricht zu
+            // warten (IDs bleiben bewusst Klartext-Router-Logik, Kein Secret).
+            addProperty("chat_id", chatIdIn)
             addProperty("agent_id", agentId)
             // Drill-Fund #1 (B2-Routing): Der Relay bindet die E2E-Session an
             // die Geräte-Kennung — ohne Feld/Header fällt er auf den Legacy-
@@ -358,3 +375,17 @@ class PhoneCryptoPeer(
     internal fun ratchetForTest(): DoubleRatchet? = ratchet
 
 }
+
+/**
+ * P1 a (Parität zu 3d6e780): Form-Gate für die Kennung der Unterhaltung im
+ * Klartext-Hello — identisch zur Adapter-Referenz
+ * (`_CHAT_ID_HANDSHAKE_RE`, adapter.py): 8–128 Zeichen, erstes Zeichen
+ * alphanumerisch, nur [A-Za-z0-9_.-]. Der Relay verlangt zusätzlich nur
+ * 8–128/UTF-8 (400 bei Schrott-Form); dieses Gate ist die schärfste
+ * gemeinsame Form und hält die App frei von Kennungen, die am Server
+ * verworfen oder beantwortet werden würden.
+ */
+private val CHAT_ID_HANDSHAKE_RE = Regex("^[A-Za-z0-9][A-Za-z0-9_.-]{7,127}$")
+
+fun isChatIdHandshakeForm(chatId: String?): Boolean =
+    chatId != null && CHAT_ID_HANDSHAKE_RE.matches(chatId)
