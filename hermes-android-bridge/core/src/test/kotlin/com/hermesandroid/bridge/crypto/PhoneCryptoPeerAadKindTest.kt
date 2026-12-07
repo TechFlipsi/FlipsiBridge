@@ -2,6 +2,7 @@ package com.hermesandroid.bridge.crypto
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -214,11 +215,11 @@ class PhoneCryptoPeerAadKindTest {
         // chat_id/agent_id, KEINE Art im AAD).
         val sid = phone.sessionId!!
         val chatId = phone.chatId!!
-        assertEquals(
+        assertArrayEquals(
             CryptoEngine.utf8("fb-v1|$sid|$chatId|agent1"),
             phone.encAad(sid, chatId))
         val mitArt = phone.encAad(sid, chatId, "call_invite")
-        assertEquals("fb-v2|…|Art nur bei verhandelter Session",
+        assertArrayEquals("fb-v2|…|Art nur bei verhandelter Session",
             CryptoEngine.utf8("fb-v2|$sid|$chatId|agent1|call_invite"), mitArt)
 
         // fb-v1-Frame mit umgebautem Typ bleibt (dokumentierte Legacy-Lücke)
