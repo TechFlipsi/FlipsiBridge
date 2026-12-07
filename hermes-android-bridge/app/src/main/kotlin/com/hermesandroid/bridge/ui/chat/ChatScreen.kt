@@ -115,6 +115,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/*
+ * Inhaltsverzeichnis (Abschnitte, keine Zeilennummern):
+ * Anrufe: callTalkStart, callTalkStop, callScreengrabExecute, callScreengrabTap, callSendSttTurn, callToggleHandsFree
+ * Verlauf: ConversationBody, ConversationSearchBar, ConversationSearchResults, callDedupeText, formatTimestamp
+ * Senden: submitQuoted, submitMedia, sendPickedUri, submitVoiceFile, toggleVoice, startVoiceHold, endVoiceHold, cancelVoiceRecording
+ * Sonstiges: ChatScreen, AgentListBody, ConversationHeader, formatElapsed, screengrabDownscaleBytes, SendErrorBanner, FpCheckNotice, mediaKindRes, openAgent, closeConversation, ChatVoiceRecorderKeeper, AgentListRow
+ */
+
 /**
  * Chat-Screen (Route 2): Agenten-Liste mit Online-Punkt und Nachrichten-
  * Vorschau; je Agent eine eigene Conversation (Verlauf + Eingabe-Leiste +
