@@ -3315,10 +3315,13 @@ class TestPh3CryptoE2E:
                 agent_session, ack = _ph3_adapter.AgentCryptoSession.respond_to_hello(
                     hello_frame, self.identity)
                 await agent.send_json(ack)
-                await _recv_until(phone, "crypto.hello_ack", timeout=6)
-                peer.consume_ack(
-                    {"session_id": self.SESSION_ID, "kex_pub": ack["kex_pub"],
-                     "nonce": ack["nonce"], "ct": ack["ct"]})
+                # W33-SE5: der Relay reicht den hello_ack unverändert durch —
+                # das Phone konsumiert den vollständigen ACK-Frame (inkl.
+                # aad_kind_v2), NICHT einen 4-Felder-Hardcode (alte Relay-
+                # Annahme). Sonst blieb das Phone bei fb-v1, der Agent bei
+                # fb-v2 → GCM-Tag ungültig.
+                ack_frame = await _recv_until(phone, "crypto.hello_ack", timeout=6)
+                peer.consume_ack(ack_frame)
 
                 # Phone sendet verschlüsselt → Status queued/delivered entsteht.
                 frame = peer.encrypt_frame("chat.send.enc", "chat-00007",

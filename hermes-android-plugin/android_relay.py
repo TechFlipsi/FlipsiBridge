@@ -6360,6 +6360,14 @@ async def _handle_agent_hello_ack(state: _RelayState, agent_id: str, data: dict)
     }
     if session_device_id:
         frame["device_id"] = str(session_device_id)
+    # SE5 (W33): die Bestätigung des Agenten über die Art-Absicherung wird
+    # unverändert durchgereicht (der ACK-Frame wird hier sonst aus festen
+    # Feldern NEU gebaut — das Feld fiele still weg und Handy/Agent
+    # benutzten differente Absicherungen; nichts ließe sich entschlüsseln).
+    # Nur der boolesche Wert läuft durch (True/False); fehlt das Feld
+    # (Legacy-Agent), bleibt der Frame unverändert.
+    if isinstance(data.get("aad_kind_v2"), bool):
+        frame["aad_kind_v2"] = data["aad_kind_v2"]
     # hello_ack = Rest-Transkript des Handshake-Verbands → signiert
     # (App-Verifikation bleibt app-seitig; das sig-Feld schadet am Phone nicht).
     _relay_sign_meta(frame)
@@ -9240,6 +9248,12 @@ async def _handle_crypto_hello(request: web.Request, state: _RelayState) -> web.
         **({"chat_id": chat_id} if chat_id else {}),
         "ts": int(time.time() * 1000),
     }
+    # SE5 (W33): Art-Absicherung — das Angebot der App (`aad_kind_v2`)
+    # läuft in Agenten-Stream NUR bei booleschem wahr durch; fehlt das
+    # Feld (Legacy-App), bleibt der Frame byte-identisch zur alten Form.
+    # Schrott-Werte ("abc" u. a.) werden nicht durchgereicht (fail-closed).
+    if body.get("aad_kind_v2") is True:
+        frame["aad_kind_v2"] = True
     # PH-4-T2: Handshake-Verband signiert (Instanz-Identität + Offline-
     # Nachweisbarkeit; Fail-soft ohne Identität — kein Feld, Legacy-Verband).
     _relay_sign_meta(frame)
