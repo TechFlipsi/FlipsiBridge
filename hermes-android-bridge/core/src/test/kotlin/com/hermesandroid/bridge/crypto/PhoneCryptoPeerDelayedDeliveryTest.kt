@@ -134,7 +134,7 @@ class PhoneCryptoPeerDelayedDeliveryTest {
         val altTs = System.currentTimeMillis() - 20 * 60 * 1000L
         val frame = agent.encryptFrame(
             "chat.event.enc",
-            phone.chatId ?: fail("keine Session-chat_id"),
+            phone.chatId ?: error("keine Session-chat_id"),
             mapOf("text" to "zwischengelagerte Antwort"),
         )
         frame.addProperty("ts", altTs)
@@ -146,7 +146,7 @@ class PhoneCryptoPeerDelayedDeliveryTest {
     @Test
     fun replayBleibtGeblockt_undZukunftTsAuch() {
         val (phone, agent) = freshPair()
-        val chatId = phone.chatId ?: fail("keine Session-chat_id")
+        val chatId = phone.chatId ?: error("keine Session-chat_id")
         val frame = agent.encryptFrame(
             "chat.event.enc", chatId, mapOf("text" to "einmalig"),
         )
