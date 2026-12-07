@@ -2,6 +2,7 @@ package com.hermesandroid.bridge
 
 import android.app.Application
 import com.hermesandroid.bridge.auth.PairingManager
+import com.hermesandroid.bridge.crash.CrashReportStore
 import com.hermesandroid.bridge.client.RelayClient
 import com.hermesandroid.bridge.model.DeviceCapabilities
 import com.hermesandroid.bridge.power.WakeLockManager
@@ -16,6 +17,15 @@ class BridgeApplication : Application() {
     }
 
     override fun onCreate() {
+        // W33-P7e: Absturzfang SO FRÜH wie möglich — VOR allen eigenen
+        // Initialisierungen, damit auch ein Absturz beim Start erfasst wird.
+        // Der Fang darf nicht abstürzen (alle Schritte in try/catch), schreibt
+        // schnell (eine geschwärzte Datei) und ändert das Systemverhalten
+        // danach nicht (bisheriger Handler läuft wie bisher).
+        try {
+            CrashReportStore.install(this)
+        } catch (_: Throwable) {
+        }
         super.onCreate()
         instance = this
         PairingManager.init(applicationContext)

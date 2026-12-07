@@ -911,6 +911,8 @@
     <string name="call_history_missed">Missed call · Tap to reply</string>
     <string name="call_history_missed_a11y">Missed call — tap to reply in the chat</string>
     <string name="call_missed_callback_draft">Please call me back.</string>
+    <!-- W33-M9: chat trace for a missed call (even without notification permission). -->
+    <string name="call_missed_trace">Missed call</string>
     <string name="settings_call_title">Calls</string>
     <string name="settings_call_record_title">Record call history</string>
     <string name="settings_call_record_desc">Ended and missed calls appear in the chat history. Off: calls leave no trace.</string>
@@ -952,4 +954,15 @@
     <string name="wear_denied_password">Watch rejected: a pairing password is set at the relay. Clear the password (Devices → Password), then re-pair.</string>
     <string name="wear_denied_generic">Watch rejected at the relay (%1$s). Try again.</string>
     <string name="wear_release_hint">Grant the release in the pairing gate below (Devices), TTL 10 minutes.</string>
+    <string name="crash_hint_title">Crash detected</string>
+    <string name="crash_hint_message">The app was terminated unexpectedly on %1$s.</string>
+    <string name="crash_hint_show">Show and send report</string>
+    <string name="crash_hint_later">Later</string>
+    <string name="crash_dialog_title">Crash report</string>
+    <string name="crash_dialog_send">Send report</string>
+    <string name="crash_dialog_close">Close</string>
+    <string name="crash_dialog_none">No crash report available.</string>
+    <string name="crash_dialog_privacy">The report contains: time, app version, Android version, device, error type, error message and stack trace. No messages, no server addresses, no keys — file paths and addresses in the error text are redacted.</string>
+    <string name="crash_report_subject">FlipsiBridge crash report</string>
+    <string name="crash_report_about_entry">Crash report</string>
 </resources>

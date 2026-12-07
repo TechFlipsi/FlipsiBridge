@@ -95,6 +95,14 @@ class MainActivity : ComponentActivity() {
         // W4 (App-Lane C): App-Sprache VOR setContent laden (idempotent) — der
         // AppLanguageGate-Leser bekommt den persistierten Tag (SYSTEM/DE/EN).
         com.hermesandroid.bridge.i18n.AppLanguage.init(applicationContext)
+        // W33-P7e: Absturzbericht-Verband prüfen — stürzte die App vorher ab,
+        // erscheint der Hinweis „Die App wurde am … unerwartet beendet“
+        // ([CrashReportHost]); ohne Bericht bleibt alles null.
+        com.hermesandroid.bridge.ui.crash.CrashReportState.probe(
+            context = this,
+            hintTemplate = getString(R.string.crash_hint_message),
+            noneReportText = getString(R.string.crash_dialog_none),
+        )
         requestCameraIfNeeded()
         // W22 LANE B (G11): Share-Target — ACTION_SEND (text/plain) erreicht
         // uns aus jedem Browser („Teilen → FlipsiBridge“); onCreate deckt den
@@ -197,6 +205,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                // W33-P7e: Absturzbericht-Host EINMALIG hier (noch im Theme,
+                // nach dem Sprach/Gate-Verbund) — Start-Hinweis und Vollansicht
+                // mit Teilen-Menü; auch vom „Über“-Eintrag aus erreichbar.
+                com.hermesandroid.bridge.ui.crash.CrashReportHost()
                 }
             }
         }

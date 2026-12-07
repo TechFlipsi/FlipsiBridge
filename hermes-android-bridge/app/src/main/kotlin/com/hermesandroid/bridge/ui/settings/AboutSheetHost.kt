@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.hermesandroid.bridge.BuildConfig
 import com.hermesandroid.bridge.R
 import com.hermesandroid.bridge.ui.FlipsiColors
+import com.hermesandroid.bridge.ui.crash.CrashReportState
 
 /**
  * Welle 16 / P20+P27: About/Rechtliches hat GENAU EINEN Ort — das
@@ -142,6 +144,22 @@ private fun AboutSheetContent() {
         // [OssLicensesHost][OssLicensesScreen.kt]). EIN Zugang (P18/P38):
         // niemals zusätzlich in den Einstellungen oder Tiefe-Routen.
         OssEntryCard()
+        // W33-P7e: fester Eintrag „Absturzbericht“ im Bereich Über — falls der
+        // Start-Hinweis weggeklickt wurde, bleibt der letzte Bericht hier
+        // abrufbar; öffnet denselben Dialog ([CrashReportHost] am Screen).
+        if (CrashReportState.hasAny()) {
+            TextButton(
+                onClick = {
+                    AboutState.close()
+                    CrashReportState.openDialog()
+                },
+            ) {
+                Text(
+                    stringResource(R.string.crash_report_about_entry),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         // W16.1 (P38): der frühere „Über die App: Rechtliches (Vollansicht)"-
         // Sprung (requestLegalDepth → Route 3) ist ENTFERNT — hinter der Tiefe
         // standen ausschließlich die Phase-8-Platzhalterkarten, während die
