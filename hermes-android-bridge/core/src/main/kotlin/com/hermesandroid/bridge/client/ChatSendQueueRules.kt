@@ -26,8 +26,14 @@ object ChatSendQueueRules {
     /** Basis-Pause zwischen zwei Versuchen (Drain läuft an Connect-Knoten). */
     const val RETRY_BASE_MS = 30_000L
 
-    /** Kurven-Deckel (30 s → 60 s → 120 s, Parität Backoff-Verband). */
+    /** Deckel der Backoff-Kurve (30 s → 60 s → 120 s). */
     const val RETRY_CAP_MS = 120_000L
+
+    // In der Praxis wirkt nur die erste Stufe: Ein neuer Queue-Eintrag startet
+    // mit attempts = 1. Nach dem ersten Fehlschlag wird 30 s gewartet
+    // (backoffMs(1)), der zweite Fehlschlag erhöht attempts auf 3, erreicht
+    // damit MAX_ATTEMPTS und verwirft den Eintrag sofort — die Stufen 60 s und
+    // 120 s der Kurve werden nie als Wartezeit erreicht.
 
     /** Sende-Arten je Fehlerpfad — die Einordnung passiert am Aufrufort. */
     enum class SendFailureKind {
@@ -112,8 +118,10 @@ object ChatSendQueueRules {
         if (attempts >= MAX_ATTEMPTS) {
             return State(rest, state.deliveredTotal, state.droppedTotal + 1)
         }
-        // Backoff nach dem gerade verbrauchten Versuch (Versuch 1 → +30 s,
-        // Versuch 2 → +60 s; Deckel RETRY_CAP_MS).
+        // Backoff nach dem gerade verbrauchten Versuch: nur, wenn der Eintrag
+        // weiterlebt (attempts noch unter der GRENZE), eine Wartezeit — bei
+        // attempts = 1 → +30 s. Erreicht der neue Wert die GRENZE, geht es
+        // oben in den Verwurf-Zweig ohne weitere Wartezeit.
         val again = item.copy(
             attempts = attempts,
             nextAttemptMs = nowMs + backoffMs(item.attempts),
