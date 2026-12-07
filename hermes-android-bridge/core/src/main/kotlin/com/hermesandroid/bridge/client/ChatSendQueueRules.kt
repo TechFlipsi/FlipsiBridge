@@ -115,7 +115,7 @@ object ChatSendQueueRules {
 
     fun claimDue(state: State, nowMs: Long): Pair<List<Item>, State> {
         val ready = state.items.filter { it.nextAttemptMs <= nowMs }
-        if (ready.isEmpty()) return emptyList() to state
+        if (ready.isEmpty()) return emptyList<Item>() to state
         val held = state.items.map {
             if (it.nextAttemptMs <= nowMs) it.copy(nextAttemptMs = nowMs + CLAIM_HELD_MS)
             else it
