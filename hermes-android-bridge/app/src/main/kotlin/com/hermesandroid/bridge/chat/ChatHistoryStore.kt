@@ -69,6 +69,15 @@ import javax.crypto.SecretKey
  *   SealBreach — ehrlich laut statt stilles Laden), UNSEALED (Alt-Bestand
  *   nach Update) migriert verlustfrei, JE Schreib-Finale siegelt neu (atomar,
  *   unter fileLock). Side-Car bewusst außerhalb des Siegel-Scopes.
+ * - SE4 (Auftrag des Eigentümers): Der Verlauf-Inhalt liegt ab jetzt
+ *   ZEILENweise AES/GCM-VERSCHLÜSSELT auf der Platte ([ChatHistoryVault],
+ *   Schlüssel im AndroidKeyStore — Vorbild PairingCodeCipher). Alt-Klartext-
+ *   Bestand wird verlustfrei beim ERSTEN LESEN umgezogen (load/loadAll), die
+ *   Integritäts-Siegelung (P24) bleibt unverändert über dem verschlüsselten
+ *   Inhalt; fällt die Chiffre aus, bleibt der Stand wie in 0.20.0 KLARTEXT
+ *   stehen (Log, Migration holt nach, sobald der Schlüsselspeicher wieder
+ *   kann) — das Tresor-Härten produziert NIE Datenverlust. Side-Car (Chip-
+ *   Ränge) bleibt bewusst außerhalb (kein Verlaufs-Text).
  */
 object ChatHistoryStore {
 
@@ -166,15 +175,21 @@ object ChatHistoryStore {
                 // append verweigert sich, der Load-Befund bleibt ehrlich).
                 guardSealedRead(file)
                 // J12: O(1)-Append (eine Zeile anhängen) statt Voll-Rewrite.
+                // SE4: Die Zeile liegt ab jetzt verschlüsselt ([ChatHistoryVault],
+                // AES/GCM/AndroidKeyStore). Fällt die Chiffre aus, bleibt sie
+                // Klartext (wie in 0.20.0) — sichtbarer Log statt Datenverlust.
                 FileOutputStream(file, true).use {
-                    it.write((gson.toJson(entry) + "\n").toByteArray(Charsets.UTF_8))
+                    it.write((vaultEncode(gson.toJson(entry)) + "\n").toByteArray(Charsets.UTF_8))
                 }
                 // Byte-Deckel bleibt harte Invariante: Überlauf zwischen zwei
                 // Läufen kürzt sofort (selten — FIFO-500-Dateien liegen im
                 // Alltag weit unter 512 KiB). FIFO/Byte-Kürzung sonst beim Load.
                 if (file.length() > MAX_FILE_BYTES) {
                     val cappedLines = capLines(readLines(file))
-                    writeAtomic(file, cappedLines)
+                    // SE4: Beim Kürzen gleich mit-migrieren (Klartext-Zeilen
+                    // verschlüsseln) — encodeLines lässt verschlüsselte Zeilen
+                    // unverändert durch.
+                    writeAtomic(file, encodeLines(cappedLines))
                     // PH-6: Kürzung in den Index zurückspiegeln (evictierte
                     // Zeilen fliegen aus dem Suchindex).
                     searchIndex.indexAgent(entry.agentId,
@@ -209,11 +224,17 @@ object ChatHistoryStore {
             val f = adoptLegacyFile(root, agentId, fileFor(root, agentId))
             guardSealedRead(f) // P24: fail-closed/fail-loud je Verlauf-Datei
             val lines = readLines(f).toMutableList()
+            // SE4: Disk-Repräsentation (verschlüsselte Zeilen) wird gelesen;
+            // die Obergrenzen ziehen DARÜBER (Disk-Byte-Invariante bleibt
+            // exakt), das Parsen entschlüsselt ([ChatHistoryVault]).
             val capped = capLines(lines)
-            if (capped.size < lines.size) {
+            // SE4: Kürzung ODER Erst-Lese-Migration (Alt-Klartext-Zeilen aus
+            // 0.20.0 → verschlüsselt) — verlustfrei, dann Neu-Siegel (P24-
+            // Parität). Ohne Chiffre bleibt die Datei UNVERÄNDERT stehen.
+            if (capped.size < lines.size || ChatHistoryVault.migrationPending(lines, vaultCipher)) {
                 runCatching {
-                    writeAtomic(f, capped)
-                    sealAfterWrite(f) // P24: Kürzung = Neu-Siegel
+                    writeAtomic(f, encodeLines(capped))
+                    sealAfterWrite(f)
                 }
             }
             f to capped
@@ -235,7 +256,17 @@ object ChatHistoryStore {
             val entries = (root.listFiles { f -> f.isFile && f.name.endsWith(".jsonl") } ?: emptyArray())
                 .flatMap { file ->
                     guardSealedRead(file) // P24 je Verlauf-Datei
-                    parse(readLines(file))
+                    // SE4: Alt-Klartext-Bestand beim ERSTEN LESEN umziehen
+                    // (atomar + Neu-Siegel — Parität zur load-Migration);
+                    // ohne Chiffre wird nichts umgeschrieben.
+                    val raw = readLines(file)
+                    if (ChatHistoryVault.migrationPending(raw, vaultCipher)) {
+                        runCatching {
+                            writeAtomic(file, encodeLines(raw))
+                            sealAfterWrite(file)
+                        }
+                    }
+                    parse(raw)
                 }
                 .sortedBy { it.seq }
             // PH-6: Voll-Rebuild über alle Agenten-Verläufe (Restore = Prima-
@@ -366,7 +397,9 @@ object ChatHistoryStore {
                 // writeAtomic sind JSON-Strings je Entry — normalizedForDisk
                 // normalisiert, gson.toJson macht die Zeile (Parität zum
                 // append-Format; List<Entry> direkt in capLines = Typbruch).
-                val cappedLines = capLines(merged.map { gson.toJson(normalizedForDisk(it)) })
+                // SE4: die Zeile landet verschlüsselt auf der Platte (Ober-
+                // grenzen ziehen über die Disk-Repräsentation).
+                val cappedLines = capLines(merged.map { vaultEncode(gson.toJson(normalizedForDisk(it))) })
                 writeAtomic(file, cappedLines)
                 // P24: Neu-Siegel nach dem atomaren Merge-Rewrite.
                 sealAfterWrite(file)
@@ -610,6 +643,56 @@ object ChatHistoryStore {
 
     private val sealKeyWarned = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    // ── SE4: Verlauf-Chiffre (AES/GCM, AndroidKeyStore — Vorbild
+    //    PairingCodeCipher, [ChatHistoryVault]) ─────────────────────────────
+
+    /** Test-Hook: JCE-Mock-Chiffre injizieren (null = Auto/AndroidKeyStore). */
+    @Volatile private var vaultCipherOverride: ChatHistoryVault.VaultCipher? = null
+
+    internal fun vaultCipherForTest(cipher: ChatHistoryVault.VaultCipher?) {
+        vaultCipherOverride = cipher
+    }
+
+    /** null = JVM-Testumgebung ohne AndroidKeyStore-Welt → Offenbetrieb
+     *  (Parität zum P24-Siegel-Schlüssel). */
+    private val androidVaultCipher: ChatHistoryVault.VaultCipher? by lazy {
+        runCatching { AndroidChatHistoryKey.create() }.getOrNull()
+    }
+
+    private val vaultCipher: ChatHistoryVault.VaultCipher?
+        get() = vaultCipherOverride ?: androidVaultCipher
+
+    private val vaultWriteWarned = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val vaultReadWarned = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Klartext → Disk-Zeile; ohne Chiffre Klartext (fällig laut protokolliert,
+     *  Parität PairingCodeCipher: Fallback statt Datenverlust). */
+    private fun vaultEncode(plain: String): String =
+        ChatHistoryVault.encodeLine(plain, vaultCipher).also { stored ->
+            if (!ChatHistoryVault.isEncryptedLine(stored) &&
+                vaultWriteWarned.compareAndSet(false, true)
+            ) {
+                println("FB-SE4: Verlauf-Chiffre nicht verfügbar — Verläufe bleiben " +
+                    "wie bisher KLARTEXT (Keystore-Welt nicht auflösbar)")
+            }
+        }
+
+    /** Disk-Zeile → Klartext; null (unlesbare verschlüsselte Zeile) wird im
+     *  Parse übersprungen, bleibt auf der Platte aber UNVERÄNDERT stehen
+     *  (kein destructives Lesen — kein Datenverlust bei Keystore-Ausfall). */
+    private fun vaultDecode(line: String): String? =
+        ChatHistoryVault.decodeLine(line, vaultCipher).also { plain ->
+            if (plain == null && vaultReadWarned.compareAndSet(false, true)) {
+                println("FB-SE4: verschlüsselte Verlauf-Zeile ohne Chiffre — " +
+                    "Zeile übersprungen, Platte unverändert (Daten bleiben erhalten)")
+            }
+        }
+
+    /** Disk-Zeilen für die Platte final bauen: verschlüsselte Zeilen bleiben,
+     *  Alt-Klartext-Zeilen werden verschlüsselt (Migration im selben Write). */
+    private fun encodeLines(diskLines: List<String>): List<String> =
+        diskLines.map { if (ChatHistoryVault.isEncryptedLine(it)) it else vaultEncode(it) }
+
     /** Store-Entry → Index-Anfrage (PH-6). Null-Härtung: gson kann ohne
      *  Adapter null in nicht-null Kotlin-Felder einschleusen (alte/korrupte
      *  Disk-Zeilen) — der Index darf daran NIE kippen (Load = Restore-Pfad). */
@@ -722,9 +805,17 @@ object ChatHistoryStore {
     private fun bytesOf(lines: List<String>): Long =
         lines.sumOf { it.toByteArray(Charsets.UTF_8).size + 1L }
 
+    /**
+     * SE4: Disk-Zeilen (verschlüsselt oder Alt-Klartext) → Entries; die
+     * Entschlüsselung läuft hier ([ChatHistoryVault.decodeLine]). Eine
+     * unlesbare Zeile (Chiffre-Ausfall/Korruption) kostet wie bisher EINEN
+     * Eintrag — die Disk-Zeile bleibt unangetastet stehen (kein Verlust,
+     * sobald die Chiffre wieder kann, ist sie zurück).
+     */
     private fun parse(lines: List<String>): List<Entry> =
         lines.mapNotNull { line ->
-            runCatching { gson.fromJson(line, Entry::class.java) }.getOrNull()
+            val plain = vaultDecode(line) ?: return@mapNotNull null
+            runCatching { gson.fromJson(plain, Entry::class.java) }.getOrNull()
         }
 
     private fun writeAtomic(file: File, lines: List<String>) {
