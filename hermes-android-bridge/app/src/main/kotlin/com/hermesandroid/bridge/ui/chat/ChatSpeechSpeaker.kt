@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import com.hermesandroid.bridge.R
 import com.hermesandroid.bridge.i18n.VoiceLanguage
 import java.io.File
