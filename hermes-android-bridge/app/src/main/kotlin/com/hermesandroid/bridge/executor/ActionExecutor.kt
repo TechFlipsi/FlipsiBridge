@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.telephony.SmsManager
 import android.util.Base64
+import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import com.hermesandroid.bridge.BridgeApplication
@@ -1002,6 +1003,22 @@ object ActionExecutor {
     suspend fun speak(text: String, queue: Int = android.speech.tts.TextToSpeech.QUEUE_ADD): ActionResult {
         if (!ensureTts()) {
             return ActionResult(false, "TTS not available")
+        }
+        // W33-L17 (Vorlesen sprach am Emulator Englisch statt Italienisch):
+        // die Sprache wird JEDES Mal unmittelbar vor dem Sprechen gesetzt —
+        // der Init-Listener oben darf (dokumentiertes Android-Verhalten)
+        // FEUERN, bevor „tts“ zugewiesen ist, und überspringt dann sein
+        // setLanguage; die Engine sprach danach in ihrer Voreinstellung.
+        // Fail-soft: misslingt das Setzen, wird es protokolliert und das
+        // Sprechen läuft mit der bisherigen Stimme weiter.
+        tts?.let { engine ->
+            runCatching {
+                engine.setLanguage(
+                    VoiceLanguage.sprechSprache(java.util.Locale.getDefault()),
+                )
+            }.onFailure {
+                Log.w("ActionExecutor", "TTS setLanguage fehlgeschlagen — spreche mit Voreinstellung weiter", it)
+            }
         }
         tts?.speak(text, queue, null, "bridge_speak_${System.currentTimeMillis()}")
         return ActionResult(true, "Speaking: ${text.take(50)}")

@@ -84,6 +84,9 @@ sealed interface ChatSpeechState {
  */
 object ChatSpeechSpeaker {
 
+    /** W33-L17: Protokoll-Tag für misslingende Sprach-Wechsel (nur Warn). */
+    private const val TAG = "ChatSpeechSpeaker"
+
     @Volatile
     private var tts: TextToSpeech? = null
 
@@ -254,8 +257,35 @@ object ChatSpeechSpeaker {
         // enqueue während Initializing verwirft der Engine intern sauber
         // (speak vor OnInit liefert ERROR an den Listener → Chip nie falsch).
         if (speakInCall) applyInCallUsage(engine)  // W25: fail-soft
+        // W33-L17 (Vorlesen sprach am Emulator Englisch statt Italienisch):
+        // die Sprache wird JEDES Mal unmittelbar vor dem Sprechen gesetzt —
+        // der Init-Listener in [ensure] darf (dokumentiertes Android-Ver-
+        // halten: onInit feuert mitunter noch IM Konstruktor) laufen, bevor
+        // sein Holder-Feld gefüllt ist, und überspringt dann sein setLanguage;
+        // der Zustand stand trotzdem auf „bereit“, gesprochen wurde in der
+        // Voreinstellung des Sprachmoduls. Fail-soft: misslingt das Setzen,
+        // wird es protokolliert und das Sprechen läuft weiter.
+        vorleseSpracheSetzen(engine)
         runCatching {
             engine.speak(text, TextToSpeech.QUEUE_ADD, null, messageId.toString())
+        }
+    }
+
+    /**
+     * W33-L17: die Zielsprache der App-/Systemsprache (AppLanguageGate
+     * richtet Locale.getDefault per App-Wahl) unmittelbar vor dem Sprechen
+     * an die Engine an — unabhängig davon, ob und wann der Init-Listener
+     * sein eigenes Setzen übersprungen hat.
+     */
+    private fun vorleseSpracheSetzen(engine: TextToSpeech) {
+        runCatching {
+            engine.setLanguage(VoiceLanguage.sprechSprache(Locale.getDefault()))
+        }.onFailure {
+            Log.w(
+                TAG,
+                "TTS setLanguage fehlgeschlagen — spreche mit Voreinstellung weiter",
+                it,
+            )
         }
     }
 
