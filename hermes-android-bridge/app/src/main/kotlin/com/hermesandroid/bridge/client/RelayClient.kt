@@ -4323,7 +4323,6 @@ object RelayClient {
         stopCallRingNotification()
         cancelCallTimers()
         scheduleCallDeck(session.callId)
-        sendCallSignal(CallRules.FRAME_ACCEPTED, session.agentId, session.chatId, session.callId)
         Log.i(TAG, "ANRUF: Angenommen (call ${session.callId.take(12)}) — Call-Modus aktiv")
     }
 
