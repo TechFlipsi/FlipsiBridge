@@ -208,13 +208,25 @@ class ErsterBausteinShadow : ShadowTextToSpeech() {
      */
     @Implementation
     protected fun __constructor__(context: Context?, listener: TextToSpeech.OnInitListener?) {
-        this.listener = listener
+        // Berichtigt (W33 L21 Kind 3): `this.listener` löste auf das private
+        // Java-Feld des Basis-Schattens (KT-56386-Konflikt mit der gleich-
+        // lautenden Eigenschaft im companion object) — Kompilierfehler.
+        // Bewusste Zielwahl: die Eigenschaft DIESES companion object.
+        ErsterBausteinShadow.listener = listener
     }
 
     @Implementation
     override fun setLanguage(loc: Locale): Int {
         aufrufe.add("setLanguage:" + loc.toLanguageTag())
-        return super.setLanguage(loc)
+        super.setLanguage(loc)
+        // Berichtigt (W33 L21 Kind 3): der Basis-Schatten meldet setLanguage
+        // ständig LANG_MISSING_DATA — der Init-Ruf lief dann in den
+        // Fehltext-Zweig (fehltextSprachdaten), der in diesem Projekt ohne
+        // includeAndroidResources nie auflösen kann
+        // (Resources$NotFoundException). Der Test will die Betroffene Ordnung
+        // „halten → genau 1× sprechen nach der Bereit" — der Schatten meldet
+        // deshalb verfügbare Sprachdaten (LANG_COUNTRY_AVAILABLE).
+        return TextToSpeech.LANG_COUNTRY_AVAILABLE
     }
 
     @Implementation
