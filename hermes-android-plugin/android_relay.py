@@ -116,7 +116,7 @@ class _PhoneSlot:
     überleben sie (Spool-Erhaltung, Migration ohne Verlust)."""
 
     __slots__ = ("ws", "device_id", "alias", "admin", "connected_at",
-                 "last_seen")
+                 "last_seen", "enc_ready", "enc_flush_task")
 
     def __init__(self, ws, device_id: str, alias: str = "", admin: bool = False):
         self.ws = ws
@@ -125,6 +125,11 @@ class _PhoneSlot:
         self.admin = bool(admin)
         self.connected_at = time.time()
         self.last_seen = time.time()
+        # W33-KL24: Gerätesignal für den enc-Spool-Flush. None = kein Flush
+        # wartet; sonst = asyncio.Event, das der zugestellte crypto.hello_ack
+        # dieser Verbindung setzt (Session-Bestätigung des Geräts).
+        self.enc_ready: Optional[asyncio.Event] = None
+        self.enc_flush_task: Optional[asyncio.Task] = None
 
 
 class _RelayState:
@@ -2727,6 +2732,16 @@ def _chat_retention_seconds() -> float:
     return max(0.0, hours) * 3600.0
 
 
+def _enc_spool_connect_grace_seconds() -> float:
+    """W33-KL24: Zeitfenster (Sekunden), das der enc-Spool-Flush nach dem
+    Geräte-Connect auf die Session-Bestätigung wartet (zugestellter
+    crypto.hello_ack). Läuft es ab, ohne dass ein Ack kam (Gerät mit intakter
+    lokaler Session — kein Neu-Handshake), läuft der Flush trotzdem als
+    Voll-Flush (Parität zum alten Verhalten, nur verzögert)."""
+    return _env_clamped_float("ANDROID_RELAY_ENC_SPOOL_CONNECT_GRACE_S",
+                              3.0, 0.5, 30.0)
+
+
 # ── PH-3-T2: Key-Registry + E2E-Session-Broker ─────────────────────────────────
 # Der Relay ist Zwischenliefer MIT eigener Transport-Isolation: er sieht nur
 # PUBLIZIERBARE Verzeichnis-Keys (identity/prekey/fingerprint) + Metadaten
@@ -4872,7 +4887,14 @@ async def _handle_ws(request: web.Request, state: _RelayState) -> web.WebSocketR
     await _replay_agent_status_to_device(state, ws, device_key)
 
     # PH2-T1: Agent→App-Nachrichten aus der je-Gerät-Spool-Outbox ausliefern.
-    await _flush_phone_outbox(state, device_key)
+    # W33-KL24: enc-Rahmen im Verbindungs-Fenster NICHT blind ausliefern —
+    # die App hat dort noch keine E2E-Session (Neustart: lokal geleert, der
+    # Neu-Handshake läuft erst nach dem Identity-Laden), und das Verbindungs-
+    # Rennen (App verbindet im Start-Fenster zweimal, der erste Socket wird
+    # sofort verworfen) frisst die bereits "ausgeliefert" geglaubten Frames
+    # still (Lauf-23-Befund: "3 gespoolte ausgeliefert" — App: keine Logzeile,
+    # Verlauf unverändert). Klartext-/Legacy-Frames bleiben beim Connect.
+    await _flush_phone_outbox(state, device_key, enc_requires_session=True)
 
     try:
         async for msg in ws:
@@ -6375,6 +6397,15 @@ async def _handle_agent_hello_ack(state: _RelayState, agent_id: str, data: dict)
         if session_id in state.crypto_sessions:
             state.crypto_sessions[session_id]["acked"] = True
     delivered = await _deliver_to_phone(state, frame)
+    # W33-KL24: Ist der Ack bei einem bekannten Gerät angekommen, öffnet er
+    # dem Gerät seinen wartenden enc-Spool-Flush (Session-Bestätigung = die
+    # App kann enc ab dem Moment wirklich verarbeiten).
+    if delivered and session_device_id:
+        async with state.broker_lock:
+            ack_slot = state.devices.get(str(session_device_id))
+            if ack_slot is not None and ack_slot.enc_ready is not None \
+                    and not ack_slot.enc_ready.is_set():
+                ack_slot.enc_ready.set()
     logger.info(
         "PH-3: E2E-Session %s bestätigt (Agent %s, %s)",
         _log_id(session_id[:8]), agent_id, "zugestellt" if delivered else "gespoolt")
@@ -8929,10 +8960,18 @@ async def _deliver_locked(state: _RelayState, message: dict,
 
 
 async def _flush_phone_outbox(state: _RelayState,
-                              device_id: Optional[str] = None) -> None:
+                              device_id: Optional[str] = None,
+                              enc_requires_session: bool = False) -> None:
     """Agent→App-Spool JE GERÄT ausliefern (FIFO) — ohne device_id wird der
     Fallback-Bucket (B1-Migration: bestehender Spool vor erstem Bekanntsein)
     abgearbeitet (Parität zum alten Einheits-Flush).
+
+    W33-KL24: mit enc_requires_session=True (nur je-Gerät-Aufruf) stellt der
+    Flush *.enc-Frames NICHT sofort zu, sondern reserviert sie und plant den
+    eigentlichen enc-Flush bis zur Session-Bestätigung des Geräts (zugestellter
+    crypto.hello_ack) bzw. bis zum Ablauf des Verbindungs-Grace-Fensters
+    (_enc_spool_connect_grace_seconds) — beide Wege rufen den Voll-Flush.
+    Fallback-Welt (kein device_id) verhält sich unverändert.
 
     SEC-W1 W1C-1: Flush läuft komplett unter broker_lock — Deliver und Flush
     können dasselbe Frame nicht mehr doppelt senden.
@@ -8955,6 +8994,26 @@ async def _flush_phone_outbox(state: _RelayState,
         pending = list(queue)
         queue.clear()
         if not pending:
+            return
+        held_enc: list = []
+        if enc_requires_session and device_id is not None:
+            remaining: list = []
+            for entry in pending:
+                message = entry[1]
+                if (isinstance(message, dict)
+                        and str(message.get("type") or "").endswith(".enc")):
+                    held_enc.append(entry)
+                else:
+                    remaining.append(entry)
+            pending = remaining
+            if held_enc:
+                # Ältere enc-Frames VORNE wieder einreihen (die ausgelieferten
+                # Klartext-Frames liefen schon vor ihnen); neue Zustellungen
+                # landen dahinter (FIFO-Reihenfolge erhalten).
+                queue.extendleft(reversed(held_enc))
+        if not pending:
+            if held_enc:
+                _schedule_enc_spool_flush(state, device_id)
             return
         if device_id is not None:
             slot = state.devices.get(device_id)
@@ -9001,7 +9060,43 @@ async def _flush_phone_outbox(state: _RelayState,
                 queue.extendleft(reversed(rest))
                 logger.warning("Phone-Spool-Auslieferung abgebrochen (%s)", exc)
                 return
+        if held_enc:
+            _schedule_enc_spool_flush(state, device_id)
     logger.info("Phone: %d gespoolte Chat-Nachricht(en) ausgeliefert", len(pending))
+
+
+def _schedule_enc_spool_flush(state: _RelayState, device_id: Optional[str]) -> None:
+    """W33-KL24: den wartenden enc-Spool-Flush des Geräts planen — läuft,
+    sobald die Session des Geräts bestätigt wird (Event, gesetzt vom
+    zugestellten crypto.hello_ack) oder das Verbindungs-Grace-Fenster abläuft
+    (Gerät mit intakter lokaler Session — kein Neu-Handshake, kein Ack)."""
+    slot = state.devices.get(device_id) if device_id is not None else None
+    if slot is None:
+        return
+    if slot.enc_ready is None:
+        slot.enc_ready = asyncio.Event()
+    if slot.enc_flush_task is None or slot.enc_flush_task.done():
+        slot.enc_flush_task = asyncio.get_running_loop().create_task(
+            _enc_spool_confirmed_flush(state, device_id, slot))
+
+
+async def _enc_spool_confirmed_flush(state: _RelayState, device_id: str,
+                                     slot: "_PhoneSlot") -> None:
+    """W33-KL24: enc-Spool je Gerät erst ausliefern, wenn das Gerät seine
+    E2E-Session bestätigt hat (zugestellter crypto.hello_ack) ODER das
+    Verbindungs-Grace-Fenster abgelaufen ist. Beide Wege = Voll-Flush; der
+    Flush liest Slot/WS JE Aufruf frisch (Replace-Rennen: der Zusteller
+    sucht beim Send die LIVE-Verbindung, nicht die tote des Connect-Fensters)."""
+    try:
+        try:
+            await asyncio.wait_for(slot.enc_ready.wait(),
+                                   timeout=_enc_spool_connect_grace_seconds())
+        except asyncio.TimeoutError:
+            pass
+    finally:
+        if slot.enc_flush_task is asyncio.current_task():
+            slot.enc_flush_task = None
+    await _flush_phone_outbox(state, device_id)
 
 
 async def _handle_key_publish(request: web.Request, state: _RelayState) -> web.StreamResponse:
