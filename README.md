@@ -61,7 +61,7 @@ The interactive installer downloads all backend files, **verifies every file aga
 
 ### 2. Install the app on your phone
 
-Download the current signed APK from [**Releases**](https://github.com/TechFlipsi/FlipsiBridge/releases), or the auto-published debug build from [**Latest Build**](https://github.com/TechFlipsi/FlipsiBridge/releases/tag/latest-build), or build from source:
+Download the current signed APK from [**Releases**](https://github.com/TechFlipsi/FlipsiBridge/releases), or the debug build uploaded automatically to [**Latest Build**](https://github.com/TechFlipsi/FlipsiBridge/releases/tag/latest-build) — the build workflow runs only when files under `hermes-android-bridge/` change — or build from source:
 
 ```bash
 cd hermes-android-bridge
@@ -195,13 +195,13 @@ No OpenClaw adapter ships yet. If you're building one, open an issue — protoco
 The vision: **give Hermes its own phone** — a fully autonomous mobile presence. Shipped milestones live in the [CHANGELOG](CHANGELOG.md) — file/media transfer, multi-device live status, notifications, clipboard, SMS/calls, location, microphone recording, text-to-speech, voice calls in both directions, mTLS enrollment and the hardened signed installer are all in.
 
 ### Upcoming
+Shipped since this list was first written: scheduled automations, macro
+recording, and agent calls with a spoken answer — see the changelog.
+
 - Certificate pinning in the app (with backup pins for CA rotation)
 - Server-side call counter to prevent tool call loops
 - Better error reporting (screenshot + annotated explanation on failure)
-- Scheduled automations — "every morning, check my commute price on Bolt"
 - Event triggers — "when a notification arrives from this app, do X"
-- Macro recording — watch a workflow once, replay it on demand
-- Phone call handling — answer, take a message, relay a callback (dialing is in)
 - Voice assistant mode — always-listening on the phone, responds via speaker
 - Local model execution — run small models on-device; offline fallback for basic commands
 - On-device app adapters — fast structured parsing without server round-trips
