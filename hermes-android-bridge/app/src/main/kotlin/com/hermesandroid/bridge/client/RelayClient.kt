@@ -1173,6 +1173,19 @@ object RelayClient {
         _chatIdsBySeq.update { it + extra }
     }
 
+    // W33-S5 (S3): Heilungs-Quittungen bestätigter Neu-Sendungen — der
+    // ChatScreen hängt den '✕ Fehlgeschlagen'-Chip ab, wenn Agent+Draht-Text+
+    // Anzeige-Minute zur Bubble des ersten Versuchs passen (Regel: ChatSend-
+    // QueueRules.heals). Liste statt Einzel-Flow: idempotent je Rotation.
+    private val _chatRetryHealed =
+        MutableStateFlow<List<ChatSendQueueRules.HealedSend>>(emptyList())
+    val chatRetryHealed: StateFlow<List<ChatSendQueueRules.HealedSend>> =
+        _chatRetryHealed.asStateFlow()
+
+    private fun emitChatRetryHealed(healed: ChatSendQueueRules.HealedSend) {
+        _chatRetryHealed.update { it + healed }
+    }
+
     private val _historyPrependCounts = MutableStateFlow<Map<Int, Int>>(emptyMap())
     val historyPrependCounts: StateFlow<Map<Int, Int>> = _historyPrependCounts.asStateFlow()
 
@@ -5910,7 +5923,14 @@ object RelayClient {
                 if (code in 200..299) {
                     // W33-SE6 (S3): Neu-Versand gelungen — Warteschlang-Eintrag
                     // ehrlich raus (deliveredTotal++).
-                    queueId?.let { chatSendQueueOutcome(it, ok = true, agentId = agentId) }
+                    queueId?.let {
+                        chatSendQueueOutcome(it, ok = true, agentId = agentId)
+                        // W33-S5 (S3): bestätigte Neu-Zustellung — LIVE-Quittung
+                        // an den ChatScreen (Chip '✕ Fehlgeschlagen' → gesendet)
+                        // und Platte ('failed'-Zeile der ersten Zustellung geht
+                        // auf Gesendet + trägt die msg_id der Neu-Sendung).
+                        healFailedSend(agentId, text, sentAtMs, msgId)
+                    }
                     deliverChatResult(onResult, true, null, msgId)
                 } else {
                     // W33-SE6 (S3): 5xx = vorübergehend → begrenzt neu senden;
@@ -6009,6 +6029,26 @@ object RelayClient {
                 )
             }
             chatSendQueueState = next
+        }
+    }
+
+    /**
+     * W33-S5 (S3): Heilung nach bestätigter Neu-Zustellung — EIN Punkt, zwei
+     * Wirkungen: (1) LIVE-Quittung über [chatRetryHealed] an den ChatScreen
+     * (er nimmt '✕ Fehlgeschlagen' für die passende Bubble zurück); (2) die
+     * Platte: ChatHistoryStore.recoverFailedSend hebt die 'failed'-Zeile der
+     * ERSTEN Zustellung auf Gesendet und bindet die msg_id der Neu-Sendung —
+     * der Restore lügt nicht weiter und spätere delivered/read-Frames können
+     * an DIESE msg_id andocken. persist=false des Neu-Versands schafft KEINE
+     * Doppel-Zeile (b4f4179). Fail-soft: ohne App-Kontext nur die Quittung.
+     */
+    private fun healFailedSend(agentId: String, text: String, sentAtMs: Long, msgId: String?) {
+        emitChatRetryHealed(ChatSendQueueRules.HealedSend(agentId, text, sentAtMs, msgId))
+        val ctx = appContext ?: return
+        runCatching {
+            ChatHistoryStore.recoverFailedSend(
+                ChatHistoryStore.root(ctx), agentId, text, sentAtMs, msgId,
+            )
         }
     }
 

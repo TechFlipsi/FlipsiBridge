@@ -425,6 +425,57 @@ object ChatHistoryStore {
         }
     }
 
+    /**
+     * W33-S5 (S3): Bestätigte Neu-Zustellung heilt die Platte. Die
+     * 'failed'-Zeile der ERSTEN Zustellung (Schreibpfad des Sende-Fehlers)
+     * wird — genau EIN Treffer: fromAgent=false, seq = Sendezeit, Text,
+     * Status 'failed' — zu null-Status (Gesendet-Snapshot) und trägt die
+     * msg_id der Neu-Sendung: der Restore faltet fortan wie bei einer 2xx-
+     * Erstsendung und spätere delivered/read-Frames binden an DIESE msg_id
+     * (Side-Car-Kette). Kein Treffer / kein Bestand = 0 (fail-soft, nie ein
+     * fremder Eintrag); Parität zu mergeBackfill (Lock, Siegel-Schutz,
+     * capLines/writeAtomic/sealAfterWrite, Index).
+     */
+    fun recoverFailedSend(
+        root: File,
+        agentId: String,
+        text: String,
+        seqMs: Long,
+        msgId: String?,
+    ): Int {
+        if (agentId.isBlank() || text.isBlank() || seqMs <= 0L) return 0
+        return runCatching {
+            synchronized(fileLock) {
+                val file = adoptLegacyFile(root, agentId, fileFor(root, agentId))
+                guardSealedRead(file)
+                var healed = false
+                val recovered = parse(readLines(file)).map(::normalizedForDisk).map { entry ->
+                    val hit = !healed &&
+                        !entry.fromAgent &&
+                        entry.seq == seqMs &&
+                        entry.text == text &&
+                        entry.status == "failed"
+                    if (!hit) entry
+                    else {
+                        healed = true
+                        entry.copy(
+                            status = null,
+                            msgId = msgId?.takeIf(String::isNotBlank) ?: entry.msgId,
+                        )
+                    }
+                }
+                if (!healed) return@synchronized 0
+                val cappedLines =
+                    capLines(recovered.map { vaultEncode(gson.toJson(normalizedForDisk(it))) })
+                writeAtomic(file, cappedLines)
+                sealAfterWrite(file)
+                // PH-6: Agent-Scheibe = Merge-Wahrheit (geheilte Zeile sofort suchbar).
+                searchIndex.indexAgent(agentId, parse(cappedLines).map(::toIndexable))
+                1
+            }
+        }.getOrDefault(0)
+    }
+
     /** Disk-Zeile für den Merge final bauen: msgId-bindbare Zeit „HH:mm“. */
     private fun normalizedForDisk(entry: Entry): Entry = entry.copy(
         time = SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(entry.seq)),

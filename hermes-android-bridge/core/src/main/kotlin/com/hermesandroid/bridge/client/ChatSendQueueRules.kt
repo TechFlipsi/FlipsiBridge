@@ -130,4 +130,46 @@ object ChatSendQueueRules {
         val rest = state.items.filterNot { it.id == id }
         return State(rest, state.deliveredTotal, state.droppedTotal + 1)
     }
+
+    // ── W33-S5 (S3): Chip-Heilung nach bestätigter Neu-Zustellung ────────────
+    //
+    // b4f4179 ließ die gescheiterte Bubble stehen: die ERSTE Zustellung
+    // markierte '✕ Fehlgeschlagen' (Chip + Platte-Zeile), der spätere Erfolg
+    // der Neu-Sendung buchte nur die Warteschlange — der Chip blieb rot, ob-
+    // schon die Nachricht längst draht war. Diese Regeln beschreiben die
+    // Heilung rein (RelayClient sendet die Quittung, ChatScreen wendet an).
+
+    /** Quittung einer bestätigt zugestellten Neu-Sendung (RelayClient → UI). */
+    data class HealedSend(
+        val agentId: String,
+        val text: String,
+        val sentAtMs: Long,
+        val msgId: String? = null,
+    )
+
+    /**
+     * Minuten-Schlüssel „HH:mm“ (Germany-Locale, Parität zur Bubble-Zeit:
+     * ChatScreen.formatTimestamp und der Persist-Formatter des Verlaufs).
+     */
+    fun minuteKey(sentAtMs: Long): String =
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY)
+            .format(java.util.Date(sentAtMs))
+
+    /**
+     * Heilungs-Regel: passt die Quittung der Neu-Sendung zur gescheiterten
+     * Bubble? Identität = Agent + Draht-Text + SELBE Anzeige-Minute (die
+     * Bubble trägt nur „HH:mm“; der Neu-Versand läuft persist=false —
+     * keine Doppel-Zeile, der erste Eintrag bleibt der einzige). Leerer
+     * Agent (Demo-Eintrag ohne Relay-Ziel) heilt nie.
+     */
+    fun heals(
+        failedAgentId: String,
+        failedText: String,
+        failedTime: String,
+        healed: HealedSend,
+    ): Boolean =
+        failedAgentId.isNotBlank() &&
+            failedAgentId == healed.agentId &&
+            failedText == healed.text &&
+            failedTime == minuteKey(healed.sentAtMs)
 }

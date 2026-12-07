@@ -90,6 +90,7 @@ import com.hermesandroid.bridge.BuildConfig
 import com.hermesandroid.bridge.client.CallRules
 import com.hermesandroid.bridge.client.ChatBackfillRules
 import com.hermesandroid.bridge.client.ChatStatusRank
+import com.hermesandroid.bridge.client.ChatSendQueueRules
 import com.hermesandroid.bridge.client.RelayClient
 import com.hermesandroid.bridge.executor.ActionExecutor
 import com.hermesandroid.bridge.media.MediaProtocol
@@ -828,6 +829,39 @@ fun ChatScreen(
     // versprach also eine Conversation und lief ins Leere. Ohne Match bleibt
     // der Merker bewusst stehen (der nächste Tab-Besuch startet dann MIT
     // der Öffnung statt auf der Liste — bewusst, kein Verlust des Taps).
+
+    // ── W33-S5 (S3): Neu-Sendung bestätigt → Heilung des 'Fehlgeschlagen'-
+    // Eintrags ────────────────────────────────────────────────────────────────
+    // b4f4179: die Warteschlange sendete den Rahmen neu (persist=false, keine
+    // Doppel-Zeile), aber die Bubble des ERSTEN Versuchs blieb '✕ Fehlge-
+    // schlagen' (failedLocalIds + Platte-Zeile). Die Quittung (Agent + Draht-
+    // Text + Anzeige-Minute, Regel ChatSendQueueRules.heals) identifiziert
+    // genau diese Bubble: Chip auf den normalen Stand zurück (Gesendet ⊔
+    // delivered/read-Verband der msg_id), Fehl-Banner weg, msg_id-Bindung
+    // nachgezogen (spätere Zustell-Frames der Neu-Sendung greifen). Idempotent
+    // (Liste stirbt je Prozess; Savers überleben das Drehen).
+    val retryHealed by RelayClient.chatRetryHealed.collectAsState()
+    LaunchedEffect(retryHealed) {
+        for (healed in retryHealed) {
+            val ids = messages.filter { msg ->
+                msg.id in failedLocalIds &&
+                    !msg.fromAgent &&
+                    ChatSendQueueRules.heals(
+                        agents.firstOrNull { a -> a.id == msg.agentId }?.agentId.orEmpty(),
+                        ChatQuoteRules.wireText(msg.text, msg.quoted),
+                        msg.time,
+                        healed,
+                    )
+            }
+            if (ids.isEmpty()) continue
+            failedLocalIds = failedLocalIds - ids.map { it.id }.toSet()
+            healed.msgId?.takeIf(String::isNotBlank)?.let { mid ->
+                msgIdByLocalId = msgIdByLocalId + ids.associate { it.id to mid }
+            }
+            sendErrors = sendErrors - healed.agentId
+        }
+    }
+
     LaunchedEffect(openAgentId) {
         if (openAgentId != null) {
             agents.firstOrNull { it.agentId == openAgentId }?.let { match ->

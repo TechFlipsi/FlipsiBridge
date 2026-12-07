@@ -91,4 +91,67 @@ class ChatSendQueueRulesTest {
         assertTrue(s.items.isEmpty())
         assertEquals(1, s.droppedTotal)
     }
+
+    // ── W33-S5 (S3): Heilung des 'Fehlgeschlagen'-Eintrags nach bestätigter
+    // Neu-Zustellung. Ohne die Regel (b4f4179) blieb der Chip rot, obwohl die
+    // Neu-Sendung längst draht war — es gab keinen Pfad, der Quittung ↔ Bubble
+    // zusammenführt; die Tests fordern genau diese Zuordnung.
+
+    /** Minuten-Anfang (Sekunde 0, ms 0) — TZ-unabhängig driftfest. */
+    private val minuteStart = 1_764_999_960_000L
+
+    @Test
+    fun heilungPasstNurZurGleichenNachricht() {
+        val healed = ChatSendQueueRules.HealedSend(
+            "agent1", "Hallo Welt", sentAtMs = minuteStart, msgId = "msg-9",
+        )
+        val bubbleTime = ChatSendQueueRules.minuteKey(minuteStart)
+        // Agent + Draht-Text + SELBE Minuten-Anzeige → heilt.
+        assertTrue(ChatSendQueueRules.heals("agent1", "Hallo Welt", bubbleTime, healed))
+        // Sekunden-Drift innerhalb derselben Anzeige-Minute → heilt (die Bubble
+        // trägt nur „HH:mm“; persist=false schafft keine Doppel-Zeile).
+        assertTrue(
+            ChatSendQueueRules.heals(
+                "agent1", "Hallo Welt", ChatSendQueueRules.minuteKey(minuteStart + 59_999L),
+                healed.copy(sentAtMs = minuteStart + 42_000L),
+            ),
+        )
+        // Nächste Minute → NICHT heilen (andere Bubble-Zeit).
+        assertFalse(
+            ChatSendQueueRules.heals(
+                "agent1", "Hallo Welt", ChatSendQueueRules.minuteKey(minuteStart),
+                healed.copy(sentAtMs = minuteStart + 60_000L),
+            ),
+        )
+        // Fremder Agent / fremder Text → nie heilen.
+        assertFalse(ChatSendQueueRules.heals("agent2", "Hallo Welt", bubbleTime, healed))
+        assertFalse(ChatSendQueueRules.heals("agent1", "Anders", bubbleTime, healed))
+        // Leerer Agent (Demo-Eintrag ohne Relay-Ziel) → nie heilen.
+        assertFalse(ChatSendQueueRules.heals("", "Hallo Welt", bubbleTime, healed))
+        // ohne msg_id heilt ebenfalls (Chip = Gesendet, keine Live-Bindung möglich).
+        assertTrue(
+            ChatSendQueueRules.heals(
+                "agent1", "Hallo Welt", bubbleTime, healed.copy(msgId = null),
+            ),
+        )
+    }
+
+    @Test
+    fun minuteKeyIstMinutengenauMitGermanyFormat() {
+        // Selbe Minute: Sekunden-Drift ändert den Anzeige-Schlüssel NICHT.
+        assertEquals(
+            ChatSendQueueRules.minuteKey(minuteStart),
+            ChatSendQueueRules.minuteKey(minuteStart + 59_999L),
+        )
+        // Nächste Minute → neuer Schlüssel.
+        assertFalse(
+            ChatSendQueueRules.minuteKey(minuteStart) ==
+                ChatSendQueueRules.minuteKey(minuteStart + 60_000L),
+        )
+        // Format „HH:mm“ (5 Zeichen, Trenner Mitte — Parität ChatScreen.
+        // formatTimestamp und dem Persist-Formatter HH:mm/Germany).
+        val key = ChatSendQueueRules.minuteKey(minuteStart)
+        assertEquals(5, key.length)
+        assertEquals(':', key[2])
+    }
 }
