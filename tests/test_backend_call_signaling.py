@@ -512,11 +512,58 @@ class TestAdapterCallUser:
 
     @pytest.mark.asyncio
     async def test_call_map_cap_fifo(self, tmp_path):
+        """W33-S6: laufende Anrufe (ringing/accepted) werden NICHT ersatzlos
+        verdrängt — nur beendete (Terminal-)Einträge weichen am FIFO-Cap und
+        altern im TTL-Sweep."""
         a, ws = _crypto_adapter(tmp_path)
+        # Soft-Cap: Ringing-Anrufe überleben Register-Druck (Map > Cap erlaubt).
         for i in range(20):
             a._call_register(f"call-cap{i:04d}", "gw", "wire")
-        assert len(a._calls) == 16, "FIFO-Cap hält die Call-Map hart ≤ 16"
-        assert "call-cap0000" not in a._calls and "call-cap0019" in a._calls
+        assert all(f"call-cap{i:04d}" in a._calls for i in range(20))
+        # Beendete weichen zuerst: ältester Terminal-Eintrag rückt.
+        a._calls["call-cap0000"]["state"] = "ended"
+        a._call_register("call-alt-neu-1", "gw", "wire")
+        assert "call-cap0000" not in a._calls
+        assert all(f"call-cap{i:04d}" in a._calls for i in range(1, 20))
+        # TTL-Sweep: abgelaufener Terminal-Eintrag wird geräumt, frischer bleibt.
+        a._calls["call-cap0001"]["state"] = "missed"
+        a._calls["call-cap0001"]["started"] = (
+            time.time() - _ph3_adapter._CALL_STATE_TTL_S - 5.0)
+        a._call_register("call-alt-neu-2", "gw", "wire")
+        assert "call-cap0001" not in a._calls
+        assert a._calls["call-alt-neu-2"]["state"] == "ringing"
+        assert "call-cap0002" in a._calls
+        await a.disconnect()
+
+    @pytest.mark.asyncio
+    async def test_accepted_call_survives_cap_and_sweep(self, tmp_path):
+        """W33-S6: angenommener Anruf behält seinen Zustand — weder TTL-Sweep
+        noch FIFO-Cap verdrängen ihn; 'started' wird bei Annahme erneuert."""
+        a, ws = _crypto_adapter(tmp_path)
+        await a.connect()
+        peer = await _establish_session(a, ws, session_id="call-sess-cap")
+        await _bind_chat(a, ws, peer)
+        task = asyncio.create_task(a.call_user("Kapazität durchsagen"))
+        await asyncio.sleep(0.05)
+        invite = [f for f in ws.sent if f["type"] == "call_invite.enc"][0]
+        cid = invite["call_id"]
+        entry = a._calls[cid]
+        assert entry["state"] == "ringing"
+        entry["started"] = time.time() - _ph3_adapter._CALL_STATE_TTL_S - 5.0
+        # Annahme erneuert 'started' (Gesprächsbeginn = neue Alters-Basis).
+        ws.inbox.append(_Msg("TEXT", json.dumps(_phone_frame(
+            peer, "call_accepted.enc", "device-1", {}, clear={"call_id": cid}))))
+        await asyncio.sleep(0.05)
+        await a.drain_bg_tasks()
+        assert entry["state"] == "accepted"
+        assert time.time() - entry["started"] < 5.0, \
+            "Annahme setzt 'started' auf Gesprächsbeginn"
+        # 20 weitere Ringing-Anrufe: Cap-Druck und Sweep fassen 'accepted' nicht.
+        for i in range(20):
+            a._call_register(f"call-cap{i:04d}", "gw", "wire")
+        assert cid in a._calls and a._calls[cid]["state"] == "accepted"
+        result = await await_task(task)
+        assert result["ok"] is True
         await a.disconnect()
 
     @pytest.mark.asyncio

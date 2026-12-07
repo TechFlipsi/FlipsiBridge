@@ -483,6 +483,8 @@ _CALL_CHUNK_MAX_CHARS = 600               # TTS-Chunks satzweise (§3.3: früh r
 _CALL_CHUNKS_MAX = 32                     # harter Chunk-Deckel je Durchsage
 _CALLS_CAP = 16                           # FIFO-RAM-Schutz der Call-Map
 _CALL_STATE_TTL_S = 600                   # Terminal-Einträge altern (Spätsignale)
+# W33-S6: nur beendete Anrufe altern/verdrängen — ringing/accepted bleiben.
+_CALLS_TERMINAL = frozenset({"declined", "ended", "missed", "failed"})
 _CALL_RING_TIMEOUT_MIN_S = 5.0
 _CALL_RING_TIMEOUT_MAX_S = 120.0
 _CALL_RING_TIMEOUT_S_DEFAULT = 45.0       # env FLIPSI_CALL_RING_TIMEOUT
@@ -5785,12 +5787,24 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                  "bound_session": None, "started": now, "tts_seq": 0,
                  "was_accepted": False, "answer_fut": None}
         with self._calls_lock:
+            # W33-S6: nur Terminal-Einträge altern (TTL) UND weichen am FIFO-
+            # Cap — laufende Anrufe (ringing/accepted) behalten ihren Zustand.
             stale = [cid for cid, entry in self._calls.items()
-                     if now - float(entry.get("started") or now) > _CALL_STATE_TTL_S]
+                     if str(entry.get("state") or "") in _CALLS_TERMINAL
+                     and now - float(entry.get("started") or now)
+                     > _CALL_STATE_TTL_S]
             for cid in stale:
                 self._calls.pop(cid, None)
             while len(self._calls) >= _CALLS_CAP:
-                self._calls.pop(next(iter(self._calls)))
+                victim = next((cid for cid, entry in self._calls.items()
+                               if str(entry.get("state") or "")
+                               in _CALLS_TERMINAL), None)
+                if victim is None:
+                    # Kein beendeter Anruf vorhanden: ältesten NICHT ersatzlos
+                    # verdrängen (laufende Anrufe laufen nicht weg) — Map darf
+                    # das Cap für Laufende kurzfristig überschreiten.
+                    break
+                self._calls.pop(victim, None)
             self._calls[call_id] = state
         return state
 
@@ -6055,6 +6069,7 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
             if signal == "call_accepted":
                 call["state"] = "accepted"
                 call["was_accepted"] = True
+                call["started"] = time.time()  # W33-S6: Gesprächsstart gilt neu
             elif signal == "call_declined":
                 call["state"] = "declined"
             elif signal == "call_missed":
