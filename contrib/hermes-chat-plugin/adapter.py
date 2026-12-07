@@ -502,6 +502,7 @@ _CALL_SAY_MAX_CHARS = 8000                # Durchsage-Cap (Parität Chat-Text-Sc
 _CALL_CHUNK_MAX_CHARS = 600               # TTS-Chunks satzweise (§3.3: früh raus)
 _CALL_CHUNKS_MAX = 32                     # harter Chunk-Deckel je Durchsage
 _CALLS_CAP = 16                           # FIFO-RAM-Schutz der Call-Map
+_CALLS_HARD_CAP = 4 * _CALLS_CAP          # W33-E1: harte Obergrenze inkl. Laufender
 _CALL_STATE_TTL_S = 600                   # Terminal-Einträge altern (Spätsignale)
 # nur beendete Anrufe altern/verdrängen — ringing/accepted bleiben.
 _CALLS_TERMINAL = frozenset({"declined", "ended", "missed", "failed"})
@@ -5880,6 +5881,28 @@ class FlipsiBridgeChatAdapter(BasePlatformAdapter):
                     # das Cap für Laufende kurzfristig überschreiten.
                     break
                 self._calls.pop(victim, None)
+            # W33-E1: harte Obergrenze — bleiben bei einem Hänger der App
+            # (call_ended fehlt dauerhaft, Zustand „accepted") ALLE Einträge
+            # laufend, verdrängt ab dem Vierfachen des FIFO-Caps der älteste
+            # laufende Eintrag, damit _calls nicht ohne Obergrenze wächst.
+            while len(self._calls) >= _CALLS_HARD_CAP:
+                running = []
+                for cid, entry in self._calls.items():
+                    if str(entry.get("state") or "") in _CALLS_TERMINAL:
+                        continue
+                    started = entry.get("started")
+                    # started=0.0 ist falsy — None-Fall statt „or now",
+                    # sonst wären frühe Zeitstempel (0.0) nicht der Älteste.
+                    running.append(
+                        (float(started) if started is not None else now, cid))
+                if not running:
+                    break
+                oldest_cid = min(running)[1]
+                self._calls.pop(oldest_cid, None)
+                logger.warning(
+                    "FlipsiBridge: Call-Map hart am Cap (%d) — ältester "
+                    "laufender Anruf %s verdrängt (call_ended fehlt "
+                    "vermutlich)", _CALLS_HARD_CAP, _log_id(oldest_cid, 24))
             self._calls[call_id] = state
         return state
 
