@@ -125,7 +125,13 @@ class ChatHistoryVaultTest {
         assertFalse(ChatHistoryVault.migrationPending(sealedFile, JceCipher(key)))
         // Ohne Chiffre wird NIEMALS umgeschrieben (Offenbetrieb wie 0.20.0).
         assertFalse(ChatHistoryVault.migrationPending(plainFile, null))
-        assertFalse(ChatHistoryVault.migrationPending(plainFile, BrokenCipher()))
+        // Kaputte Chiffre ≠ OHNE Chiffre: der Mischstand bleibt AUSSTÄNDIG.
+        // Der Leselauf versucht den Umzug verlustfrei (encodeLine fällt bei
+        // Chiffre-Ausfall bewusst auf Klartext zurück — SE4-AUSFALL-FALLE,
+        // ChatHistoryVault.kt:28-33, ChatHistoryStore.load/loadAll schreiben
+        // das Bestand 1:1 zurück), sobald der Keystore wieder antwortet,
+        // migriert der nächste Leselauf den Mischstand komplett über.
+        assertTrue(ChatHistoryVault.migrationPending(plainFile, BrokenCipher()))
         // Leere Datei = nichts zu tun.
         assertFalse(ChatHistoryVault.migrationPending(emptyList(), JceCipher(key)))
     }
