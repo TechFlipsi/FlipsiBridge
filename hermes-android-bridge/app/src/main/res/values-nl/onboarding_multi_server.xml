@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung nl: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <!-- Welle 4 / App-Lane D — English mirror of onboarding/multi-server strings.
+         Keys must stay in sync with res/values/onboarding_multi_server.xml.
+         Welle 13 (P3/P4/P7): complete EN set incl. language step, legal gate,
+         permissions step and the previously missing skip/resume keys. -->
+
+    <!-- Step 0: language (Welle 13, P3 — language = first step) -->
+    <!-- Deliberate double title: before the choice we cannot know what the user reads. -->
+    <string name="onb_lang_title">Taal</string>
+    <string name="onb_lang_text">Kies je taal — ze geldt meteen voor de hele app.</string>
+    <string name="onb_lang_system">Systeemtaal gebruiken</string>
+
+    <!-- Step 1: legal gate (Welle 13, P7) -->
+    <string name="onb_step_header_legal">Stap 1 van 5 — juridisch</string>
+    <string name="onb_step_text_legal">Vouw de documenten uit en lees ze kort door. De instelling gaat pas verder als je aanvaardt — daarvoor worden geen gegevens verzonden.</string>
+    <string name="onb_title">FlipsiBridge koppelen</string>
+    <string name="onb_step_header_url">Stap 1 van 3 — relayadres</string>
+    <string name="onb_step_text_url">Voer het adres in van de relay die op je server draait. De app vraagt daarna om de koppelcode.</string>
+    <string name="onb_url_label">Relay-URL</string>
+    <string name="onb_url_hint">https://your-relay.example</string>
+    <string name="onb_url_blank_error">Adres ontbreekt — formaat: https://your-relay.example</string>
+    <string name="onb_next">Volgende</string>
+    <string name="onb_step_header_code">Stap 2 van 3 — bridgecode</string>
+    <string name="onb_step_text_code">Typ de koppelcode die je relay vereist — de relayinstelling toont de code (token op de server).</string>
+    <string name="onb_code_label">Bridgecode</string>
+    <string name="onb_code_blank_error">Code ontbreekt — de relayinstelling toont de code</string>
+    <string name="onb_connect">Verbinden</string>
+    <string name="onb_connecting">Verbinding maken met de relay …</string>
+    <string name="onb_back">Terug</string>
+    <string name="onb_reveal">Code tonen</string>
+    <string name="onb_hide">Code verbergen</string>
+    <string name="onb_help_code_title">Code is fout (401)</string>
+    <string name="onb_help_code_text">De relay weigerde de code. Typ de code opnieuw — ze wordt in de relayinstelling op de server getoond.</string>
+    <string name="onb_help_unreachable_title">Relay niet bereikbaar</string>
+    <string name="onb_help_unreachable_text">Time-out of geen netwerk. Controleer het adres en het netwerk en of de relay draait — de poging komt automatisch terug.</string>
+    <string name="onb_help_blocked_title">Relay tijdelijk op slot</string>
+    <string name="onb_help_blocked_text">Te veel mislukte pogingen: de relay blokkeert het adres enkele minuten. Wacht kort en verbind daarna opnieuw met de juiste code.</string>
+    <string name="onb_step_header_fp">Stap 3 van 3 — vingerafdruk bevestigen</string>
+    <string name="onb_step_text_fp">Vergelijk de sessievingerafdruk van je telefoon met de agentvingerafdruk. Gelijk = end-to-end beveiligd.</string>
+    <string name="onb_fp_phone_label">Telefoonvingerafdruk (sessie)</string>
+    <string name="onb_fp_agent_label">Agent-identiteitsvingerafdruk</string>
+    <string name="onb_fp_waiting">Wachten op de E2E-handshake — de vingerafdruk verschijnt bij het eerste agentcontact.</string>
+    <string name="onb_help_prekey_title">Agent-prekey ontbreekt bij de relay</string>
+    <string name="onb_fp_hint">Bij bevestigen gaat de app naar de stap Machtigingen — de vergelijking blijft in de chat beschikbaar.</string>
+    <string name="onb_confirm">Bevestigen</string>
+    <string name="ms_title">Relayservers</string>
+    <string name="ms_hint">Opgeslagen relays. Eén ingang is actief — het bewuste wisselen verbreekt de oude verbinding.</string>
+    <string name="ms_add">+ Server toevoegen</string>
+    <string name="ms_active_chip">Actief</string>
+    <string name="ms_inactive_chip">Verbroken</string>
+    <string name="ms_last_connected">Laatste verbinding</string>
+    <string name="ms_last_never">Nooit verbonden</string>
+    <string name="ms_last_now">Net nu</string>
+    <string name="ms_last_minutes">%1$d min. geleden</string>
+    <string name="ms_last_hours">%1$d uur geleden</string>
+    <string name="ms_switch">Wisselen</string>
+    <!-- W16 P21: icon buttons of the compact row (TalkBack) -->
+    <string name="ms_row_edit_a11y">Server bewerken</string>
+    <string name="ms_row_remove_a11y">Server verwijderen</string>
+    <string name="ms_edit">Bewerken</string>
+    <string name="ms_remove">Verwijderen</string>
+    <string name="ms_switch_title">Verbinding wisselen?</string>
+    <string name="ms_switch_text">De verbinding met “%1$s” wordt verbroken; daarna verbindt “%2$s”. Chat is onbereikbaar tot de herbouw.</string>
+    <string name="ms_switch_confirm">Verbreken en wisselen</string>
+    <string name="ms_cancel">Annuleren</string>
+    <string name="ms_remove_title">Serverprofiel verwijderen?</string>
+    <string name="ms_remove_text">“%1$s” inclusief de opgeslagen code verwijderen?</string>
+    <string name="ms_remove_confirm">Verwijderen</string>
+    <string name="ms_add_title">Server toevoegen</string>
+    <string name="ms_edit_title">Server bewerken</string>
+    <string name="ms_label_label">Naam (optioneel)</string>
+    <string name="ms_url_label">Relay-URL</string>
+    <string name="ms_code_label">Bridgecode</string>
+    <string name="ms_code_note">Elk profiel bewaart zijn code in de app-kluis — hier bewust verborgen.</string>
+    <string name="ms_save">Opslaan</string>
+    <string name="ms_url_blank_error">URL-formaat: https://your-relay.example</string>
+    <string name="ms_resume_title">Instelling overgeslagen</string>
+    <string name="ms_resume_hint">De instellingsassistent was overgeslagen. Je kunt hem op elk moment opnieuw openen.</string>
+    <string name="ms_resume_cta">Assistent later hervatten</string>
+    <string name="onb_perm_purpose_camera">Voor foto\'s/video\'s in de chat: opnamen worden als media verzonden.</string>
+    <string name="onb_perm_purpose_contacts">Contacten: de agent kan contacten lezen als je het hem opdraagt.</string>
+    <string name="onb_perm_purpose_location">Locatie: de agent kan posities doorgeven als je erom vraagt.</string>
+    <string name="onb_perm_purpose_mic">Voor spraakberichten: je stem wordt opgenomen en naar je agent verzonden.</string>
+    <string name="onb_perm_purpose_notifications">Meldingen: agentantwoorden bereiken je ook als de app gesloten is.</string>
+    <string name="onb_perm_settings">Systeeminstellingen openen</string>
+    <string name="onb_perm_status_denied">Geweigerd</string>
+    <string name="onb_perm_status_granted">Verleend</string>
+    <string name="onb_perm_title_camera">Camera</string>
+    <string name="onb_perm_title_contacts">Contacten</string>
+    <string name="onb_perm_title_location">Locatie</string>
+    <string name="onb_perm_title_mic">Microfoon</string>
+    <string name="onb_perm_title_notifications">Meldingen</string>
+    <string name="onb_step_header_perm">Machtigingen</string>
+    <string name="onb_step_text_perm">Ga de appmachtigingen na — bij elke staat waarvoor ze dienen.</string>
+    <string name="onb_finish">Voltooien</string>
+    <string name="onb_skip">Instelling overslaan</string>
+</resources>

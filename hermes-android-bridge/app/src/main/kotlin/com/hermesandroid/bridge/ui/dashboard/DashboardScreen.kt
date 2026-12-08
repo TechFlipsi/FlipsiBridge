@@ -93,7 +93,8 @@ import com.hermesandroid.bridge.core.CronJobState
  * Meta-Daten = die Zeile entfällt (kein Platzhalter-Geraffel).
  *
  * STRINGS (MERGE-LANE 18.11.): alle 11 dash_cron_*-Texte leben je Locale in
- * strings.xml (DE = values/ + values-de/, EN = values-en/) — aufgelöst in
+ * strings.xml (Standard values/ = Englisch, DE = values-de/, weitere Sprachen
+ * values-<Kürzel>) — aufgelöst in
  * [cronStatusWord]/[cronNextRunText] per stringResource; die TAGE als
  * Plural-Ressourcen (dash_cron_in_days/dash_cron_ago_days — Singular-Rettung
  * „1 Tag“, dash_days_ago-Muster). EN: Scheduled tasks / running / planned /

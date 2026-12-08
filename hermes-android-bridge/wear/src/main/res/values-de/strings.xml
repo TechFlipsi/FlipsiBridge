@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  W30 M1 (Lane W): values-de — Deutsch als EXPLIZITE Quelle je Key (Konvention
-  aus dem App-Modul): Inhalte identisch mit wear/src/main/res/values/strings.xml;
-  Parität 10/10 Keys mit values/ und values-en (M1-Report). Lane G: + wear_send
-  (Send-Knopf-A11y-Label) — Parität jetzt 11/11/11.
+  Deutsche Fassung. Grundlage ist values/ (Englisch); Namen, Reihenfolge und
+  Platzhalter (%1$s …) folgen ihr. Geprüft durch tests/test_w34_app_languages.py.
 -->
 <resources>
     <string name="app_name">FlipsiBridge</string>

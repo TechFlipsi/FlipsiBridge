@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung it: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <!-- Welle 4 / App-Lane D — English mirror of onboarding/multi-server strings.
+         Keys must stay in sync with res/values/onboarding_multi_server.xml.
+         Welle 13 (P3/P4/P7): complete EN set incl. language step, legal gate,
+         permissions step and the previously missing skip/resume keys. -->
+
+    <!-- Step 0: language (Welle 13, P3 — language = first step) -->
+    <!-- Deliberate double title: before the choice we cannot know what the user reads. -->
+    <string name="onb_lang_title">Lingua</string>
+    <string name="onb_lang_text">Scegli la tua lingua — si applica subito a tutta l\'app.</string>
+    <string name="onb_lang_system">Usa la lingua di sistema</string>
+
+    <!-- Step 1: legal gate (Welle 13, P7) -->
+    <string name="onb_step_header_legal">Passo 1 di 5 — note legali</string>
+    <string name="onb_step_text_legal">Espandi i documenti e leggili brevemente. La configurazione continua solo se accetti — prima non viene trasmesso alcun dato.</string>
+    <string name="onb_title">Accoppia FlipsiBridge</string>
+    <string name="onb_step_header_url">Passo 1 di 3 — indirizzo relay</string>
+    <string name="onb_step_text_url">Inserisci l\'indirizzo del relay che gira sul tuo server. L\'app chiede poi il codice di accoppiamento.</string>
+    <string name="onb_url_label">URL relay</string>
+    <string name="onb_url_hint">https://your-relay.example</string>
+    <string name="onb_url_blank_error">Indirizzo mancante — formato: https://your-relay.example</string>
+    <string name="onb_next">Avanti</string>
+    <string name="onb_step_header_code">Passo 2 di 3 — codice bridge</string>
+    <string name="onb_step_text_code">Digita il codice di accoppiamento che il tuo relay esige — la configurazione del relay lo mostra (token sul server).</string>
+    <string name="onb_code_label">Codice bridge</string>
+    <string name="onb_code_blank_error">Codice mancante — la configurazione del relay lo mostra</string>
+    <string name="onb_connect">Connetti</string>
+    <string name="onb_connecting">Connessione al relay in corso …</string>
+    <string name="onb_back">Indietro</string>
+    <string name="onb_reveal">Mostra codice</string>
+    <string name="onb_hide">Nascondi codice</string>
+    <string name="onb_help_code_title">Codice errato (401)</string>
+    <string name="onb_help_code_text">Il relay ha rifiutato il codice. Digita di nuovo — il codice è mostrato nella configurazione del relay sul server.</string>
+    <string name="onb_help_unreachable_title">Relay non raggiungibile</string>
+    <string name="onb_help_unreachable_text">Timeout o nessuna rete. Controlla indirizzo e rete e se il relay gira — il tentativo ritorna automaticamente.</string>
+    <string name="onb_help_blocked_title">Relay temporaneamente bloccato</string>
+    <string name="onb_help_blocked_text">Troppi tentativi falliti: il relay blocca l\'indirizzo per qualche minuto. Aspetta brevemente, poi riconnetti con il codice corretto.</string>
+    <string name="onb_step_header_fp">Passo 3 di 3 — conferma impronta</string>
+    <string name="onb_step_text_fp">Confronta l\'impronta della sessione del tuo telefono con l\'impronta dell\'agente. Uguale = protetto end-to-end.</string>
+    <string name="onb_fp_phone_label">Impronta del telefono (sessione)</string>
+    <string name="onb_fp_agent_label">Impronta dell\'identità dell\'agente</string>
+    <string name="onb_fp_waiting">In attesa dell\'handshake E2E — l\'impronta appare al primo contatto con l\'agente.</string>
+    <string name="onb_help_prekey_title">Prekey dell\'agente mancante al relay</string>
+    <string name="onb_fp_hint">La conferma porta al passo Autorizzazioni — il confronto resta disponibile in chat.</string>
+    <string name="onb_confirm">Conferma</string>
+    <string name="ms_title">Server relay</string>
+    <string name="ms_hint">Relay salvati. Una voce è attiva — il cambio di proposito disconnette la vecchia connessione.</string>
+    <string name="ms_add">+ Aggiungi server</string>
+    <string name="ms_active_chip">Attivo</string>
+    <string name="ms_inactive_chip">Disconnesso</string>
+    <string name="ms_last_connected">Ultima connessione</string>
+    <string name="ms_last_never">Mai connesso</string>
+    <string name="ms_last_now">Proprio ora</string>
+    <string name="ms_last_minutes">%1$d min. fa</string>
+    <string name="ms_last_hours">%1$d ore fa</string>
+    <string name="ms_switch">Cambia</string>
+    <!-- W16 P21: icon buttons of the compact row (TalkBack) -->
+    <string name="ms_row_edit_a11y">Modifica server</string>
+    <string name="ms_row_remove_a11y">Rimuovi server</string>
+    <string name="ms_edit">Modifica</string>
+    <string name="ms_remove">Elimina</string>
+    <string name="ms_switch_title">Cambiare connessione?</string>
+    <string name="ms_switch_text">La connessione a “%1$s” verrà disconnessa; poi “%2$s” si connette. La chat è irraggiungibile finché non viene ricostruita.</string>
+    <string name="ms_switch_confirm">Disconnetti e cambia</string>
+    <string name="ms_cancel">Annulla</string>
+    <string name="ms_remove_title">Eliminare il profilo server?</string>
+    <string name="ms_remove_text">Rimuovere “%1$s” incluso il suo codice salvato?</string>
+    <string name="ms_remove_confirm">Rimuovi</string>
+    <string name="ms_add_title">Aggiungi server</string>
+    <string name="ms_edit_title">Modifica server</string>
+    <string name="ms_label_label">Nome (opzionale)</string>
+    <string name="ms_url_label">URL relay</string>
+    <string name="ms_code_label">Codice bridge</string>
+    <string name="ms_code_note">Ogni profilo salva il suo codice nell\'archivio sicuro dell\'app — qui nascosto di proposito.</string>
+    <string name="ms_save">Salva</string>
+    <string name="ms_url_blank_error">Formato URL: https://your-relay.example</string>
+    <string name="ms_resume_title">Configurazione saltata</string>
+    <string name="ms_resume_hint">L\'assistente di configurazione è stato saltato. Puoi riaprirlo in ogni momento.</string>
+    <string name="ms_resume_cta">Riprendi l\'assistente più tardi</string>
+    <string name="onb_perm_purpose_camera">Per foto/video in chat: le registrazioni vengono inviate come media.</string>
+    <string name="onb_perm_purpose_contacts">Contatti: l\'agente può leggere i contatti quando gli dai l\'incarico.</string>
+    <string name="onb_perm_purpose_location">Posizione: l\'agente può fornire posizioni quando lo chiedi.</string>
+    <string name="onb_perm_purpose_mic">Per i messaggi vocali: la tua voce viene registrata e inviata al tuo agente.</string>
+    <string name="onb_perm_purpose_notifications">Notifiche: le risposte dell\'agente ti raggiungono anche con l\'app chiusa.</string>
+    <string name="onb_perm_settings">Apri impostazioni di sistema</string>
+    <string name="onb_perm_status_denied">Negata</string>
+    <string name="onb_perm_status_granted">Concessa</string>
+    <string name="onb_perm_title_camera">Fotocamera</string>
+    <string name="onb_perm_title_contacts">Contatti</string>
+    <string name="onb_perm_title_location">Posizione</string>
+    <string name="onb_perm_title_mic">Microfono</string>
+    <string name="onb_perm_title_notifications">Notifiche</string>
+    <string name="onb_step_header_perm">Autorizzazioni</string>
+    <string name="onb_step_text_perm">Rivedi le autorizzazioni dell\'app — ognuna elenca a cosa serve.</string>
+    <string name="onb_finish">Concludi</string>
+    <string name="onb_skip">Salta configurazione</string>
+</resources>

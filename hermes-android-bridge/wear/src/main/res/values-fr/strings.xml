@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung fr: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <string name="wear_status_connected">Connecté au téléphone FlipsiBridge</string>
+    <string name="wear_status_waiting">Ouvrez d\'abord FlipsiBridge sur votre téléphone.</string>
+    <string name="wear_agent_working">%1$s …</string>
+    <string name="wear_phone_not_connected">Téléphone non connecté — agent injoignable. Connectez le téléphone OU configurez la montre standalone (application téléphone → montre).</string>
+    <string name="wear_drill_hint">Connexion Drill (TCP)</string>
+    <string name="wear_pin_title">PIN</string>
+    <string name="wear_pin_wrong">PIN erroné</string>
+    <string name="wear_composer_hint">Message</string>
+    <string name="wear_send">Envoyer</string>
+    <string name="wear_recording">Enregistrement …</string>
+    <string name="wear_own_status_active">Indépendante (réseau propre)</string>
+    <string name="wear_own_status_offline">Pas de réseau — agent injoignable.</string>
+
+</resources>

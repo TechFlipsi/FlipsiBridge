@@ -46,7 +46,8 @@ import javax.net.ssl.SSLPeerUnverifiedException
  *
  * FAILED-Text (Mapper-Ertrag im RelayClient.onFailure): [PIN_FAILED_DE] /
  * [PIN_FAILED_EN] — Strings-Verband W4-APP-04/05 übernimmt den Text als
- * Ressourcen-Key `pin_failed_status` (default = DE, values-en = EN). Bis zur
+ * Ressourcen-Key `pin_failed_status` (Standard values/ = Englisch, DE =
+ * values-de/). Bis zur
  * Ressourcen-Adoption gilt der Bestand-Muster-Standard der App-Statuszeile
  * (deutsches Literal, wie alle RelayClient-Statusmeldungen).
  */

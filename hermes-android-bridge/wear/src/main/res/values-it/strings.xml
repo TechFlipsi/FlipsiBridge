@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung it: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <string name="wear_status_connected">Connesso al telefono FlipsiBridge</string>
+    <string name="wear_status_waiting">Avvia prima FlipsiBridge sul tuo telefono.</string>
+    <string name="wear_agent_working">%1$s …</string>
+    <string name="wear_phone_not_connected">Telefono non connesso — agente irraggiungibile. Connetti il telefono OPPURE configura l\'orologio standalone (app telefono → orologio).</string>
+    <string name="wear_drill_hint">Collegamento drill (TCP)</string>
+    <string name="wear_pin_title">PIN</string>
+    <string name="wear_pin_wrong">PIN errato</string>
+    <string name="wear_composer_hint">Messaggio</string>
+    <string name="wear_send">Invia</string>
+    <string name="wear_recording">Registrazione …</string>
+    <string name="wear_own_status_active">Indipendente (rete propria)</string>
+    <string name="wear_own_status_offline">Nessuna rete — agente irraggiungibile.</string>
+
+</resources>

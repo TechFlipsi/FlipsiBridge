@@ -1,0 +1,968 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung it: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <string name="tagline">Il tuo agente sul telefono — mani, occhi e voce.</string>
+
+    <string name="accessibility_description">Servizio di accessibilità FlipsiBridge — permette all\'agente di leggere lo schermo e di usare il dispositivo.</string>
+
+    <string name="section_status">Stato</string>
+    <string name="status_a11y">Accessibilità</string>
+    <string name="status_server">Server locale</string>
+    <string name="status_relay">Connessione relay</string>
+    <string name="status_auth">Codice di accoppiamento</string>
+
+    <string name="section_permissions">Autorizzazioni</string>
+    <string name="perm_a11y_title">Servizio di accessibilità</string>
+    <string name="perm_a11y_desc">Permette all\'agente di leggere e usare lo schermo (toccare, scorrere, aprire app).</string>
+    <string name="perm_overlay_title">Visualizzazione dello stato</string>
+    <string name="perm_overlay_desc">Piccolo display di stato sopra tutte le app mentre il bridge è attivo.</string>
+    <string name="perm_screenrec_title">Registrazione dello schermo</string>
+    <string name="perm_screenrec_desc">Per le schermate. Android conferma per ogni sessione — pop-up Android standard.</string>
+    <string name="perm_revival_title">Riavvio automatico Termux (opzionale)</string>
+    <string name="perm_revival_desc">Riavvia lo stack locale quando la connessione è sparita per sempre. Disattivo per impostazione predefinita.</string>
+
+    <string name="section_connection">Connessione</string>
+    <string name="conn_hint">Indirizzo del relay sul tuo server. Con wss:// la connessione è cifrata.</string>
+    <string name="conn_url_hint">my-relay.example.com:8766</string>
+    <string name="conn_connect">Connetti</string>
+    <string name="conn_disconnect">Disconnetti</string>
+    <string name="conn_connecting">Connessione in corso …</string>
+    <string name="snack_connecting">Connessione al server in corso …</string>
+    <string name="server_no_active_snack">Nessun profilo server — aggiungi un server.</string>
+    <string name="caps_section_hint">Cosa l\'agente può fare sul telefono — tutto disattivo per impostazione predefinita.</string>
+
+    <string name="section_pairing">Accoppiamento</string>
+    <string name="pairing_hint">Tocca per copiare il codice. L\'agente lo chiede durante la configurazione del telefono.</string>
+    <string name="pairing_regen">Genera nuovo codice</string>
+
+    <!-- W16 Fixliste 32: Media gallery opens via the chat ⋮-menu overlay (tab row removed);
+         chat_tab_chat/chat_tab_mediathek dropped -->
+    <string name="mediathek_title">Media</string>
+    <string name="mediathek_back_a11y">Torna alla chat</string>
+    <string name="mediathek_empty_title">Nessun media</string>
+    <string name="mediathek_empty_hint">Immagini, messaggi vocali e file di questa chat appaiono qui.</string>
+    <string name="mediathek_section_media">Immagini e video</string>
+    <string name="mediathek_section_voices">Messaggi vocali</string>
+    <string name="mediathek_section_files">File</string>
+    <string name="mediathek_stale_hint">Questo file non è più sul dispositivo.</string>
+    <string name="mediathek_ref_hint">Solo riferimento — il file non è salvato sul dispositivo.</string>
+    <string name="mediathek_view_fullscreen">Mostra l\'immagine a grandezza piena</string>
+    <string name="mediathek_play_voice">Riproduci messaggio vocale</string>
+    <string name="mediathek_stop_voice">Ferma la riproduzione</string>
+    <string name="mediathek_save_file">Salva in Download</string>
+    <string name="mediathek_saved_file">✓ Salvato (Download)</string>
+
+    <!-- W4 App-Lane C: in-app language selection (Settings → Language) -->
+    <string name="settings_language_title">Lingua</string>
+    <string name="settings_language_desc">Lingua dell\'app — indipendente dal sistema.</string>
+    <string name="language_option_system">Predefinita di sistema</string>
+    <string name="language_option_de">Deutsch</string>
+    <string name="language_option_en">Inglese</string>
+    <!-- Sprachnamen in eigener Schreibweise: sie wechseln nicht mit der Oberflächensprache. -->
+    
+    
+    
+    
+    
+    
+
+    <!-- W4 App-Lane B: quoting (long-press → reply-with-quote) -->
+    <string name="chat_quote_a11y">Cita messaggio</string>
+    <string name="chat_quote_block_a11y">Messaggio citato da %1$s</string>
+    <string name="chat_reply_strip_label">Rispondi a %1$s</string>
+    <string name="chat_reply_cancel_a11y">Rimuovi riferimento di risposta</string>
+
+    <!-- W4 App-Lane B: chat search (magnifier wiring: bar + hits + jump) -->
+    <string name="chat_search_open_a11y">Cerca nella cronologia della chat</string>
+    <string name="chat_search_close_a11y">Chiudi la ricerca</string>
+    <string name="chat_search_hint">Cerca nella cronologia della chat</string>
+    <string name="chat_search_clear_a11y">Cancella l\'input di ricerca</string>
+    <string name="chat_search_empty">Nessuna corrispondenza</string>
+    <string name="chat_search_hit_a11y">Risultato della ricerca</string>
+
+    <!-- W4-FIX-JAG2 (S7): pin warning on profile switch to an unpinned host -->
+    <string name="ms_switch_nopin_warn">Nota: questo host relay non ha un certificato pin — le connessioni si affidano solo alla fiducia di sistema. Il pinning copre solo il proprio relay.</string>
+
+    <!-- ── Wave 13 / Settings lane: settings redesign (P2) — EN ─────────────── -->
+    <string name="settings_home_title">Impostazioni</string>
+    <string name="settings_info_a11y">Apri informazioni su FlipsiBridge</string>
+    <string name="about_sheet_title">Informazioni su FlipsiBridge</string>
+    <string name="about_version_label">Versione</string>
+    <!-- W16 P20+27: Tiefe aus dem About-Sheet (Route 3, Vollansicht) -->
+
+    <!-- Wave 13 / P4: permissions with purpose + status + system jump -->
+    <string name="settings_permissions_title">Autorizzazioni</string>
+    <string name="settings_permissions_desc">Ogni autorizzazione con scopo e stato — le modifiche avvengono nelle impostazioni di sistema Android.</string>
+    <string name="perm_status_granted">Concessa</string>
+    <string name="perm_status_missing">Non concessa</string>
+    <string name="perm_open_system_settings">Impostazioni di sistema</string>
+    <string name="perm_notifications_title">Notifiche</string>
+    <string name="perm_notifications_desc">Mostra stato e messaggi come notifica Android mentre il bridge è in esecuzione.</string>
+    <string name="perm_mic_title">Microfono</string>
+    <string name="perm_mic_desc">Per i messaggi vocali — registrazione solo mentre registri.</string>
+    <string name="perm_camera_title">Fotocamera</string>
+    <string name="perm_camera_desc">Per le foto che invii in chat o lasci scattare all\'agente.</string>
+    <string name="perm_location_title">Posizione</string>
+    <string name="perm_location_desc">Quando chiedi all\'agente dove ti trovi.</string>
+    <string name="perm_allfiles_title">Tutti i file</string>
+    <string name="perm_allfiles_desc">Accesso ai file per le attività che dai tu stesso all\'agente (es. cercare nei Download).</string>
+    <string name="perm_sms_title">SMS</string>
+    <string name="perm_sms_desc">Solo per attività SMS che dai esplicitamente all\'agente (solo edizione GitHub).</string>
+    <string name="perm_calls_title">Chiamate</string>
+    <string name="perm_calls_desc">Effettua le chiamate che ordini all\'agente di fare.</string>
+    <string name="perm_contacts_title">Contatti</string>
+    <string name="perm_contacts_desc">Leggi i contatti quando lo chiedi all\'agente.</string>
+    <string name="perm_battery_title">Ottimizzazione della batteria</string>
+    <string name="perm_battery_desc">Esenzione dall\'ottimizzazione della batteria perché il bridge resti raggiungibile.</string>
+
+    <!-- Wave 13 / P10: default assistant (RoleManager) -->
+    <string name="settings_assistant_title">Assistente predefinito</string>
+    <string name="settings_assistant_desc">Apri FlipsiBridge invece di un altro assistente tramite il pulsante assistente.</string>
+    <string name="assistant_action">Imposta come assistente predefinito</string>
+    <string name="assistant_status_held">FlipsiBridge è impostato come assistente predefinito.</string>
+    <string name="assistant_status_other">Attualmente è impostato un altro assistente — Android ti mostra la scelta.</string>
+    <string name="assistant_unavailable">Su questo Android (inferiore a 10) non si può impostare un assistente predefinito.</string>
+    <!-- W16 P12/P20: roleAvailable gate + result handler + fallback -->
+    <string name="assistant_role_unavailable_hint">Il ruolo di assistente non è attualmente offerto su questo dispositivo. Puoi impostarlo invece tramite le impostazioni di sistema.</string>
+    <string name="assistant_dialog_failed">Finestra assistente non compresa</string>
+    <string name="assistant_dialog_failed_text">Android non ha restituito un risultato. Puoi impostare il ruolo manualmente: Impostazioni di sistema → App → App predefinite → App assistente digitale.</string>
+    <string name="assistant_open_default_apps">Apri app assistente digitale</string>
+    <!-- Wave 13 / P7b: legal (short texts, collapsible) -->
+    <string name="settings_legal_title">Note legali</string>
+    <string name="settings_legal_desc">Impressum, privacy e condizioni d\'uso.</string>
+    <string name="legal_imprint_title">Impressum</string>
+    <string name="legal_imprint_body">Fornitore: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Austria.\n\nAmbito: sviluppo e fornitura dell\'app FlipsiBridge — uno strumento per controllare a distanza il proprio dispositivo Android tramite un server relay gestito da te.\n\nRappresentante autorizzato: Fabian Kirchweger.</string>
+    <string name="legal_privacy_title">Privacy</string>
+    <string name="legal_privacy_body">Titolare: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Austria.\n\nDati trattati: l\'app gestisce solo i dati di cui il bridge ha bisogno — indirizzo del server, codice di accoppiamento, stato di connessione e del dispositivo, oltre ai messaggi che scrivi e alle azioni che ordini. Contenuto della chat e cronologia restano sul dispositivo.\n\nOperatore del server: FlipsiBridge si connette solo al server relay che configuri tu stesso. Chi gestisce quel server è responsabile del trattamento su di esso; l\'app non invia dati ad alcun server TechFlipsi.\n\nCifratura: la cifratura end-to-end è integrata nell\'app (Impostazioni → Cifratura); se è attiva dipende dalla configurazione del tuo server e client.\n\nI tuoi diritti (artt. 15–21 GDPR): accesso, rettifica, cancellazione, limitazione, portabilità dei dati e opposizione — per iscritto all\'indirizzo sopra. Puoi inoltre presentare reclamo all\'Autorità Garante per la protezione dei dati personali.\n\nBase giuridica: esecuzione del contratto o tuo consenso esplicito (artt. 6 (1) (b) e (a) GDPR). Nessuna profilazione né decisione automatizzata.</string>
+    <string name="legal_terms_title">Condizioni d\'uso</string>
+    <string name="legal_terms_body">Uso: FlipsiBridge è fornito gratuitamente per uso privato.\n\nGaranzia: l\'app è fornita così com\'è; la garanzia legale è esclusa nei limiti consentiti dalla legge.\n\nResponsabilità: TechFlipsi risponde solo per dolo e colpa grave e per danni alle persone. Nessuna responsabilità per danni causati da uso improprio, sistemi terzi o perdita di dati.\n\nI tuoi doveri: usare l\'app solo su dispositivi di tua proprietà o di cui sei autorizzato all\'uso, e nel rispetto delle leggi applicabili.\n\nModifiche: queste condizioni possono cambiare; la versione attuale vive nell\'app sotto Impostazioni → Informazioni.</string>
+    <string name="legal_accept">Accetto</string>
+    <string name="support_a11y">Pulsante supporto: sostieni l\'app con una donazione una tantum</string>
+    <string name="support_sheet_title">Supporto</string>
+    <string name="support_sheet_info">Un ringraziamento volontario per lo sviluppo continuo — nulla è bloccato, un acquisto non è mai richiesto.</string>
+
+    <!-- W15 (I18n-Fix): App-weite UI-Strings — English je Key -->
+    <string name="common_cancel">Annulla</string>
+    <string name="common_open">Apri</string>
+    <string name="common_later">Più tardi</string>
+    <string name="common_close">Chiudi</string>
+    <string name="common_settings">Impostazioni</string>
+    <string name="common_chat">Chat</string>
+    <string name="common_e2e_title">Cifratura E2E</string>
+    <string name="common_sprache">Lingua</string>
+    <string name="nav_tab_dashboard">Dashboard</string>
+    <string name="nav_tab_e2e">E2E</string>
+    <string name="badge_active">Attivo</string>
+    <string name="badge_missing">mancante</string>
+    <string name="badge_needed">necessario</string>
+    <string name="badge_check">verifica</string>
+    <string name="badge_possible">disponibile</string>
+    <string name="badge_not_active">Inattivo</string>
+    <string name="badge_on">ON</string>
+    <string name="badge_off">OFF</string>
+    <string name="a11y_open_setting">Apri impostazione</string>
+    <string name="home_step_connect">Configura la connessione</string>
+    <string name="home_state_connected">Connesso</string>
+    <string name="home_state_pairing_needed">Accoppiamento necessario</string>
+    <string name="home_state_connecting">Connessione in corso…</string>
+    <string name="home_state_disconnected">Disconnesso</string>
+    <string name="home_state_fallback">Stato del bridge</string>
+    <string name="conn_url_label">Indirizzo del server (URL relay)</string>
+    <string name="conn_url_label_short">Indirizzo del server</string>
+    <string name="conn_url_placeholder">https://your-relay.example</string>
+    <string name="toast_record_granted">Registrazione dello schermo approvata</string>
+    <string name="toast_record_denied">Registrazione dello schermo non approvata</string>
+    <string name="toast_notifications_granted">Notifiche consentite</string>
+    <string name="toast_notifications_denied">Notifiche negate</string>
+    <string name="toast_health_granted">Autorizzazioni Health concesse (%1$d)</string>
+    <string name="toast_health_partial">Concesse solo in parte — mancanti: %1$s</string>
+    <string name="toast_health_dialog_error">Finestra Health non aperta (%1$s) — installa/apri Health Connect</string>
+    <string name="snack_url_missing">Inserisci l\'indirizzo del server</string>
+    <string name="snack_disconnected">Connessione chiusa</string>
+    <string name="snack_code_copied">Codice di accoppiamento copiato</string>
+    <string name="snack_code_regen">Nuovo codice generato — inseriscilo sul server</string>
+    <string name="snack_caps_all_on">Tutte le %1$d capacità attive</string>
+    <string name="snack_caps_all_off">Tutte le capacità disattivate</string>
+    <string name="snack_caps_partial">%1$d di %2$d capacità attive — quelle invasive restano disattive</string>
+    <string name="snack_a11y_first">Attiva prima l\'accessibilità (controllo e lettura)</string>
+    <string name="action_undo">Annulla</string>
+    <string name="settings_group_server">Server</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_agents">Agenti</string>
+    <string name="settings_group_lock">Blocco app</string>
+    <string name="settings_group_crypto">Cifratura</string>
+    <string name="caps_section_title">Capacità dell\'agente</string>
+    <string name="caps_section_sub">Cosa l\'agente può fare sul dispositivo — ogni gruppo si può espandere.</string>
+    <string name="caps_master_title">Tutte le capacità</string>
+    <string name="caps_master_on">L\'agente può fare tutto ciò che è elencato sotto.</string>
+    <string name="caps_master_off">Un interruttore per tutte le %1$d capacità — conferma prima quelle invasive.</string>
+    <string name="caps_master_a11y_all">Tutti attivati</string>
+    <string name="caps_master_a11y_count">%1$d di %2$d attivati</string>
+    <string name="caps_row_a11y_on">Attivata</string>
+    <string name="caps_row_a11y_off">Disattivata</string>
+    <string name="caps_dialog_title">Attivare tutte le capacità?</string>
+    <string name="caps_dialog_text">Ciò attiva anche queste capacità invasive:</string>
+    <string name="caps_dialog_sensitive_play">Posizione, chiamate, contatti e microfono danno all\'agente accesso a dati sensibili. Le concessioni Android (es. consenso Health) restano invariate e vanno concesse separatamente. La bozza SMS apre solo l\'app SMS — nessun invio diretto.</string>
+    <string name="caps_dialog_sensitive_github">Posizione, SMS, chiamate, contatti e microfono danno all\'agente accesso a dati sensibili. Le concessioni Android (es. consenso Health) restano invariate e vanno concesse separatamente.</string>
+    <string name="caps_dialog_without_invasive">Attiva senza invasive</string>
+    <string name="caps_dialog_enable_all">Attiva tutte</string>
+    <string name="caps_compact_desc">%1$d di %2$d capacità attive — regolale nella scheda Agenti.</string>
+    <string name="countbadge_a11y">%1$d di %2$d capacità attivate</string>
+    <string name="caps_group_view">Visualizzazione e stato</string>
+    <string name="caps_group_control">Usa il dispositivo</string>
+    <string name="caps_group_write">Scrittura e autonoma cura</string>
+    <string name="caps_group_invasive">Invasive — attiva esplicitamente</string>
+    <string name="cap_label_screen">Leggi schermo</string>
+    <string name="cap_desc_screen">Leggi titoli di app e testo dal display</string>
+    <string name="cap_label_screen_capture">Schermate e registrazione</string>
+    <string name="cap_desc_screen_capture">Immagine o video dello schermo (Android chiede ogni volta)</string>
+    <string name="cap_label_notifications">Leggi notifiche</string>
+    <string name="cap_desc_notifications">Titolo/contenuto delle notifiche in arrivo</string>
+    <string name="cap_label_clipboard">Appunti</string>
+    <string name="cap_desc_clipboard">Leggi e imposta il contenuto</string>
+    <string name="cap_label_files">Leggi file</string>
+    <string name="cap_desc_files">Sfoglia e preleva download, documenti, foto, musica</string>
+    <string name="cap_label_health">Dati salute</string>
+    <string name="cap_desc_health">Health Connect: passi, battito, sonno e altro — solo lettura</string>
+    <string name="cap_label_interaction">Usa il dispositivo</string>
+    <string name="cap_desc_interaction">Tocca, scorri, apri app, premi tasti</string>
+    <string name="cap_label_device">Hardware del dispositivo</string>
+    <string name="cap_desc_device">Foto, torcia, volume, stato di rete, sveglia/timer</string>
+    <string name="cap_label_notify_reply">Invia risposte</string>
+    <string name="cap_desc_notify_reply">Rispondi direttamente nelle notifiche (es. WhatsApp)</string>
+    <string name="cap_label_files_write">Scrivi/elimina file</string>
+    <string name="cap_desc_files_write">Crea o elimina file (distruttivo!)</string>
+    <string name="cap_label_location">Posizione</string>
+    <string name="cap_desc_location">Interroga la posizione GPS</string>
+    <string name="cap_label_sms">Invia SMS</string>
+    <string name="cap_desc_sms">Invia messaggi per tuo conto</string>
+    <string name="cap_label_calls">Avvia chiamata</string>
+    <string name="cap_desc_calls">Effettua chiamate</string>
+    <string name="cap_label_contacts">Leggi contatti</string>
+    <string name="cap_desc_contacts">Leggi la rubrica</string>
+    <string name="cap_label_microphone">Microfono</string>
+    <string name="cap_desc_microphone">Registra l\'ambiente (salvato come file di registrazione)</string>
+    <string name="cap_label_sms_draft">Apri bozza SMS</string>
+    <string name="cap_desc_sms_draft">Apre l\'app SMS con una bozza precompilata (edizione GitHub: invio diretto)</string>
+    <string name="pairing_card_title">Codice di accoppiamento</string>
+    <string name="pairing_card_desc">Autenticazione: bridge e app sul server.</string>
+    <string name="pairing_copy_a11y">Copia codice di accoppiamento</string>
+    <string name="pairing_change_hint">Cambialo solo insieme alla parte server (nuovo codice lì).</string>
+    <string name="pairing_event_restored">Archiviazione azzerata — codice ripristinato automaticamente (nessuna azione necessaria)</string>
+    <string name="pairing_event_regenerated">Codice nuovo — inseriscilo sul server (il banner sopra mostra il passo)</string>
+    <string name="pairing_regen_title">Generare un nuovo codice di accoppiamento?</string>
+    <string name="pairing_regen_text">Il server conosce solo il codice configurato. Inserisci prima il nuovo codice sul server, poi la connessione funzionerà di nuovo.</string>
+    <string name="pairing_regen_confirm">Genera</string>
+    <string name="banner_regen_title">Codice di accoppiamento rigenerato</string>
+    <string name="banner_regen_text">Passo: copia il codice nelle Impostazioni → inseriscilo sul server → poi connetti.</string>
+    <string name="banner_regen_badge">NUOVO CODICE</string>
+    <string name="banner_broken_title">Codice di accoppiamento rifiutato</string>
+    <string name="banner_broken_text">Accoppiamento rifiutato — rigenera il codice nelle Impostazioni o inseriscilo sul server, poi connetti di nuovo.</string>
+    <string name="banner_broken_badge">ACCOPPIAMENTO</string>
+    <string name="banner_connected_title">Connesso — bridge attivo</string>
+    <string name="banner_connected_text">L\'agente può usare il dispositivo — regola le capacità nella scheda Agenti.</string>
+    <string name="banner_connected_badge">Attivo</string>
+    <string name="banner_connecting_title">Connessione in corso…</string>
+    <string name="banner_connecting_text">Il ciclo di riconnessione gira (intervalli 1–30 s, poi ogni 5 min).</string>
+    <string name="banner_connecting_badge">CONNESSIONE</string>
+    <string name="banner_failed_title">Non connesso</string>
+    <string name="banner_failed_badge">OFFLINE</string>
+    <string name="banner_idle_url">Inserisci l\'indirizzo sotto e connetti. La riconnessione gira in modalità 5 minuti.</string>
+    <string name="banner_idle_no_url">Configura il codice di accoppiamento sul server nelle Impostazioni, poi connetti sotto.</string>
+    <string name="hint_stack_unreachable">Server irraggiungibile — lo stack di aiuto si avvia, altri tentativi girano automaticamente.</string>
+    <string name="hint_retry_generic">Server irraggiungibile — nuovi tentativi girano automaticamente. Se continua a fallire, controlla l\'URL nelle Impostazioni.</string>
+    <string name="reconnect_retry_in">Prossimo tentativo tra %1$s</string>
+    <string name="retry_unit_seconds">s</string>
+    <string name="retry_unit_minutes">min</string>
+    <string name="reconnect_retry_hint">Chiudi completamente l\'app e riaprila per un tentativo immediato.</string>
+    <string name="banner_detail_dismiss">Nascondi suggerimento</string>
+    <string name="hint_url_invalid">Indirizzo del server non valido — controlla l\'URL nelle Impostazioni e connetti di nuovo.</string>
+    <string name="hint_connect_error">Server irraggiungibile — controlla l\'URL nelle Impostazioni e ripristina la connessione.</string>
+    <string name="hint_revival_failed">Lo stack di aiuto Termux non si è avviato — apri Termux e controlla la sua autorizzazione.</string>
+    <string name="hint_connect_failed">Connessione non riuscita — controlla l\'indirizzo del server e connetti di nuovo.</string>
+    <string name="perm_basis_title">Fondamenta del controllo remoto</string>
+    <string name="perm_a11y_row_title">Accessibilità (controllo e lettura)</string>
+    <string name="perm_a11y_row_desc">Controllo remoto, interrogazione dello schermo, riconoscimento del testo</string>
+    <string name="perm_battery_row_title">Batteria: nessuna limitazione</string>
+    <string name="perm_battery_row_desc">Motivo PRINCIPALE per una connessione stabile — HyperOS/Doze non deve mandare il bridge in pausa</string>
+    <string name="perm_notifications_row_title">Mostra notifiche</string>
+    <string name="perm_notifications_row_desc">Affinché gli avvisi di connessione appaiano (Android 13+)</string>
+    <string name="perm_autostart_row_title">Avvio automatico</string>
+    <string name="perm_autostart_row_desc">Permette al bridge di ripartire da solo dopo il riavvio del telefono — apre il tuo interruttore di avvio automatico dell\'OEM (%1$s).</string>
+    <string name="perm_data_title">Dati e display</string>
+    <string name="perm_files_row_title">Accedi a tutti i file</string>
+    <string name="perm_files_row_desc">Accesso completo in lettura/scrittura a download e cartelle</string>
+    <string name="perm_files_fallback">Impostazione irraggiungibile — fallo manualmente: Impostazioni → App → FlipsiBridge → Autorizzazioni</string>
+    <string name="perm_a11y_fallback">Impostazioni di accessibilità irraggiungibili</string>
+    <string name="perm_record_row_title">Registrazione dello schermo (MediaProjection)</string>
+    <string name="perm_record_row_desc">La richiesta di Android appare di nuovo per ogni sessione</string>
+    <string name="perm_health_row_title">Consenti dati salute</string>
+    <string name="perm_health_row_desc">Autorizzazioni Health Connect (passi/battito/sonno …) — la capacità viene attivata anch\'essa</string>
+    <string name="badge_health_default_off">OFF per impostazione predefinita</string>
+    <string name="badge_health_missing">Health Connect mancante</string>
+    <string name="badge_health_rights">%1$d / %2$d concesse</string>
+    <string name="perm_overlay_row_title">Overlay HUD</string>
+    <string name="perm_overlay_row_desc">Piccolo cartello di stato sopra tutto (opzionale)</string>
+    <string name="health_missing_title">Health Connect mancante</string>
+    <string name="health_missing_text">Health Connect non è installato o non è attivo su questo dispositivo. Dopo l\'installazione dal Play Store, tocca di nuovo la riga \"Consenti dati salute\".</string>
+    <!-- W15c (MIT, hunter finding): Health rationale texts moved from the
+         activity into resources — resolved live under the AppLanguageGate. -->
+    <string name="health_rationale_title">Perché FlipsiBridge legge dati salute</string>
+    <string name="health_rationale_intro">FlipsiBridge è il bridge per il mio assistente vocale — l\'agente con il proprio server. Da Health Connect può — SOLO con il mio consenso qui in Health Connect — LEGGERE questi valori: passi, distanza, calorie bruciate, battito cardiaco, sonno e peso.</string>
+    <string name="health_rationale_usage">I dati alimentano la panoramica giornaliera (es. riportare il battito, i passi della giornata, la finestra di sonno). NIENTE viene SCRITTO in Health Connect, nulla viene eliminato senza autorizzazione, nessuna condivisione di dati con terzi — il server gira nella rete domestica.</string>
+    <string name="health_rationale_change">Modifica in ogni momento: Health Connect → Dati e accesso → FlipsiBridge → attiva/disattiva ogni autorizzazione.</string>
+    <string name="health_rationale_ok">Capito</string>
+    <!-- W18 rest i18n: disclosure dialog (PH-7/PS-G-2) — literals → resources -->
+    <string name="disclosure_consent_note">Il tuo consenso viene registrato con una data — revocabile in qualsiasi momento nelle impostazioni di sistema.</string>
+    <string name="disclosure_confirm">Capito — attiva</string>
+    <string name="disclosure_dismiss">Non ora</string>
+    <string name="health_update_title">Health Connect non aggiornato</string>
+    <string name="health_update_text">Il componente Health Connect ha bisogno di un aggiornamento (Play Store). Poi riprova.</string>
+    <string name="health_denied_title">Nessuna autorizzazione salute concessa</string>
+    <string name="health_denied_text_v34">La finestra di sistema è stata annullata, negata o bloccata in silenzio. Apri le impostazioni di Health Connect e concedi lì i diritti per FlipsiBridge.</string>
+    <string name="health_denied_text_old">La finestra di autorizzazione è stata annullata o negata. Riprova o imposta i diritti manualmente in Health Connect.</string>
+    <string name="health_open">Apri Health Connect</string>
+    <string name="termux_title">Riavvio Termux (caso speciale)</string>
+    <string name="termux_desc">Solo con uno stack di aiuto Termux sul dispositivo — DISATTIVO per impostazione predefinita</string>
+    <string name="termux_hint">Ciclo di riconnessione: intervalli 1–30 s, poi infinite volte ogni 5 min con una sveglia. Il ciclo si ferma su problemi di accoppiamento — nessun avviso inutile.</string>
+    <string name="footer_title">Controllo locale (USB/LAN)</string>
+    <string name="footer_url">http://%1$s:8765 — solo Wi-Fi domestico</string>
+    <string name="footer_desc">Il funzionamento normale passa dal server relay (sopra) — così l\'agente ha accesso anche fuori casa.</string>
+    <!-- W16 (Punkt 26): update check/info push — NO in-app install anymore -->
+    <string name="update_channel_name">Aggiornamenti</string>
+    <string name="update_channel_desc">Avviso quando è disponibile una versione più recente di FlipsiBridge</string>
+    <string name="update_notify_title">Aggiornamento disponibile</string>
+    <string name="update_notify_text">FlipsiBridge %1$s è disponibile</string>
+    <string name="crypto_title">Cifratura end-to-end</string>
+    <string name="crypto_no_session">Nessuna sessione E2E attiva — l\'handshake parte automaticamente quando l\'agente si connette.</string>
+    <string name="crypto_active_session">Sessione attiva per agente: confronta le impronte (Chat → pulsante verifica impronte).</string>
+    <string name="crypto_session_fp">Impronta della sessione (%1$s)</string>
+    <string name="crypto_agent_fp">Impronta dell\'identità dell\'agente</string>
+    <string name="crypto_compare_hint">Verifica: tocca il pulsante verifica impronte nella chat — l\'agente conferma automaticamente (✓ corrispondenza / ✗ difformità = rosso).</string>
+    <string name="crypto_banner_close_a11y">Chiudi avviso</string>
+    <string name="chat_list_title">Agenti</string>
+    <string name="chat_list_title_sub">Chat diretta con gli agenti abbinati — in tempo reale via relay.</string>
+    <string name="dash_agents_sub">Stato in tempo reale degli agenti abbinati.</string>
+    <!-- W26 (agents central, App-Brief paragraph 2): cron counter +
+         manages-cron per agent tile (sources: cron.status per agent_id +
+         agent.info caps per version-fail-soft) + the jump into the cron tab
+         per agent context (clock icon, 48 dp touch target). -->
+    <string name="dash_cron_managed_suffix">gestisce: cron</string>
+    <!-- W26 (add agent, admin device per gate): invitation world —
+         create/list/revoke per relay contract (the code lives only in the
+         create ack; lists carry only the masked look per PII rule). -->
+    <string name="invite_card_title">Aggiungi agente</string>
+    <string name="invite_card_hint">Un nuovo agente si connette al relay con un codice di invito anziché con il suo token — codice una tantum, che scade dopo il TTL.</string>
+    <string name="invite_create_action">Crea codice di invito</string>
+    <string name="invite_created_snack">Codice di invito creato — valido per %1$d min.</string>
+    <string name="invite_created_snack_open">Codice di invito creato.</string>
+    <string name="invite_error_snack">Azione non riuscita (%1$s).</string>
+    <string name="invite_revoked_snack">Invito revocato.</string>
+    <string name="invite_timeout_snack">Nessuna risposta dal relay — il pulsante è di nuovo libero, riprova.</string>
+    <string name="invite_send_failed_snack">Non inviato — nessuna connessione relay.</string>
+    <string name="invite_copy_snack">Codice di invito copiato</string>
+    <!-- W26d (F1): plain words per error family (ErrorWordsRules) — snacks
+         carry understandable reasons instead of machine codes. -->
+    <string name="error_word_too_many">troppi inviti aperti — revoca prima i vecchi</string>
+    <string name="error_word_not_found">destinazione non trovata — probabilmente già rimossa</string>
+    <string name="error_word_denied">negato — solo un dispositivo admin può farlo</string>
+    <string name="error_word_invalid">dettagli inutilizzabili — controlla e riprova</string>
+    <string name="error_word_error">errore nello scambio — riprova</string>
+    <string name="error_word_agent_unknown">agente sconosciuto — aggiorna l\'elenco degli agenti</string>
+    <string name="invite_pending_hint">In attesa del relay …</string>
+    <string name="invite_list_title">Inviti attivi</string>
+    <string name="invite_list_empty">Nessun invito attivo.</string>
+    <string name="invite_hint_unlabeled">Invito</string>
+    <string name="invite_meta_ttl">%1$d min</string>
+    <string name="invite_meta_uses">%1$d usi</string>
+    <!-- W26d (F4): remaining time instead of entry TTL (the expires_at data is there). -->
+    <string name="invite_meta_remaining">scade tra %1$d min</string>
+    <string name="invite_meta_remaining_soon">scade tra %1$d min — quasi finito</string>
+    <string name="invite_meta_expired">scaduto</string>
+    <!-- W26d (F3): end status of the last shown code. -->
+    <string name="invite_code_lapsed">Il codice è scaduto.</string>
+    <string name="invite_code_revoked">Il codice è stato revocato.</string>
+    <string name="invite_copy_a11y">Copia codice</string>
+    <string name="invite_ttl_hint">Valido %1$d min · uso unico</string>
+    <string name="invite_code_display_hint">Copia il codice e consegnalo al servizio agente — si connette con questo anziché con il suo token.</string>
+    <string name="invite_revoke_a11y">Revoca invito</string>
+    <string name="invite_revoke_title">Revocare l\'invito?</string>
+    <string name="invite_revoke_text">Il codice %1$s diventa non valido — gli agenti che non lo hanno ancora usato non si connetteranno più con esso.</string>
+    <string name="invite_revoke_confirm">Revoca</string>
+
+    <string name="dash_open_cron_a11y">Apri le attività pianificate di %1$s</string>
+    <plurals name="dash_agent_cron_count">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+
+    <string name="dash_no_agents">Ancora nessun agente</string>
+    <string name="dash_no_agents_desc">Dopo la connessione al relay, tutti gli agenti abbinati appaiono qui con stato in tempo reale — chi è online, chi sta lavorando e a cosa.</string>
+    <string name="dash_no_messages">Ancora nessun messaggio</string>
+    <string name="dash_last_active">Ultima attività %1$s</string>
+    <string name="dash_no_activity">Ancora nessuna attività</string>
+    <string name="dash_working">lavoro in corso … (%1$s)</string>
+    <!-- W18 chain: Sub-agent slots (agent.status) — title.
+         Slot labels come from the server (machine word), no client special cases. -->
+    <string name="dashboard_sub_agents_title">Sub-agenti</string>
+    <string name="dash_model_label">Modello %1$s</string>
+    <!-- W15c (hunter B5/A): dashboard labels as resources — DashboardRules
+         returns LabelRes (R constant + args), the UI resolves them live.
+         Days/agent counts are plural resources (“1 day ago”/“1 agent”
+         stays correct in singular, DE and EN alike). -->
+    <string name="dash_busy">Occupato</string>
+    <string name="dash_just_now">Proprio ora</string>
+    <string name="dash_minutes_ago">%1$d min fa</string>
+    <string name="dash_hours_ago">%1$d h fa</string>
+    <string name="dash_online_count">%1$d online</string>
+    <string name="dash_busy_count">%1$d occupati</string>
+    <plurals name="dash_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <plurals name="dash_agent_count">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <string name="a11y_open_agent_chat">Apri chat con %1$s</string>
+    <string name="chat_list_search_hint">Cerca agenti</string>
+    <string name="chat_filter_all">Tutti</string>
+    <string name="chat_filter_online">Online</string>
+    <string name="chat_filter_offline">Offline</string>
+    <string name="chat_list_empty_result">Nessun agente corrisponde alla ricerca.</string>
+    <string name="chat_list_no_messages">Ancora nessun messaggio</string>
+    <string name="chat_list_back_a11y">Torna all\'elenco degli agenti</string>
+    <string name="chat_error_close_a11y">Chiudi messaggio di errore</string>
+    <string name="chat_send_failed">Chat: invio non riuscito — %1$s. Controlla la connessione e invia di nuovo.</string>
+    <string name="chat_send_failed_unknown">errore sconosciuto</string>
+    <string name="chat_backfill_progress">Sincronizzazione della cronologia della chat …</string>
+    <!-- HIG-W19 (english): honest empty states without demo data + media
+         errors per locale — no "Media:" prefix, WHAT + ACTION over literals -->
+    <string name="chat_empty_no_agents">Nessun agente collegato</string>
+    <string name="chat_empty_no_agents_hint">Apri Impostazioni › Server e collega un agente.</string>
+    <string name="chat_empty_first_message">Ancora nessun messaggio — scrivi il primo messaggio a %1$s.</string>
+    <string name="chat_media_permission_missing">Autorizzazione microfono mancante — concedila in Impostazioni › Autorizzazioni.</string>
+    <string name="chat_media_too_short">Messaggio vocale troppo corto — registralo di nuovo un po\' più a lungo.</string>
+    <string name="chat_media_record_failed">Registrazione non riuscita — riprova.</string>
+    <string name="chat_media_generic_error">Messaggio vocale illeggibile — riprova.</string>
+    <string name="chat_media_unreadable">Media: file non leggibile — preleva di nuovo nella vista galleria.</string>
+    <string name="chat_media_too_large">Media: troppo grande (max %1$s)</string>
+    <string name="chat_e2e_missing">Chat: nessuna sessione E2E attiva — la verifica delle impronte è possibile solo a connessione attiva</string>
+    <!-- W18-1a: hidden chat.fp_check control frame — result line (ChatScreen
+         FpCheckNotice), NEVER a chat bubble -->
+    <string name="chat_fp_check_ok">Verifica impronte superata — le impronte corrispondono.</string>
+    <string name="chat_fp_check_failed">Verifica impronte FALLITA — le impronte divergono (banner sopra).</string>
+    <string name="chat_status_queued">⏱ In coda</string>
+    <string name="chat_status_queued_desc">Messaggio in attesa nella spool del relay</string>
+    <string name="chat_status_delivered">✓✓ Consegnato</string>
+    <string name="chat_status_delivered_desc">Consegnato all\'agente</string>
+    <string name="chat_status_read">✓✓ Letto</string>
+    <string name="chat_status_read_desc">Letto dall\'agente</string>
+    <string name="chat_status_failed">✕ Non riuscito</string>
+    <string name="chat_status_failed_desc">Invio non riuscito</string>
+    <string name="chat_status_sent">✓ Inviato</string>
+    <string name="chat_status_sent_desc">Inviato al relay</string>
+    <string name="chat_upload_failed">✕ %1$s</string>
+    <string name="chat_upload_done">✓ Trasferito (%1$d blocchi)</string>
+    <string name="chat_upload_progress">⏳ Invio %1$d/%2$d blocchi</string>
+    <string name="chat_upload_failed_desc">Invio non riuscito: %1$s</string>
+    <string name="chat_upload_progress_desc">Invio in corso: %1$d di %2$d blocchi</string>
+    <string name="chat_reply_after_s">Risposta dopo %1$s s</string>
+    <string name="chat_reply_after_long_s">Risposta dopo %1$s secondi</string>
+    <string name="chat_tts_chip">🔊 Lettura ad alta voce · Ferma</string>
+    <string name="chat_tts_stop_a11y">Ferma la lettura ad alta voce</string>
+    <string name="chat_input_hint">Scrivi un messaggio</string>
+    <string name="chat_input_hint_recording">Registrazione messaggio vocale…</string>
+    <string name="chat_attach_a11y">Aggiungi allegato (foto, file, messaggio vocale)</string>
+    <string name="chat_model_picker_a11y">Scegli modello: %1$s</string>
+    <string name="media_photo_tap_a11y">Foto %1$s — tocca per ingrandire</string>
+    <string name="media_photo_full_a11y">Foto %1$s (a schermo intero)</string>
+    <string name="media_voice_title">Messaggio vocale</string>
+    <string name="media_voice_fetching_a11y">Il messaggio vocale viene prelevato</string>
+    <string name="media_voice_fetch_a11y">Preleva il messaggio vocale sul dispositivo</string>
+    <string name="media_voice_failed">Non recuperabile — preleva di nuovo</string>
+    <string name="media_voice_pending">Non ancora salvato sul dispositivo</string>
+    <string name="media_voice_missing_file">Messaggio vocale — file mancante</string>
+    <string name="media_voice_no_service">Messaggio vocale — servizio di prelievo non disponibile</string>
+    <!-- W16 B2 (Fixliste 31/30b): WhatsApp-style voice bubble + hold-to-record. -->
+    <string name="media_voice_pause_a11y">Pausa messaggio vocale</string>
+    <string name="chat_tts_voice_prepare">Generazione audio …</string>
+    <string name="chat_tts_voice_prepare_a11y">L\'audio del messaggio vocale viene generato — un momento</string>
+    <!-- W33 P7 a: TTS error texts follow the app/system language; the speech
+         language is derived from the device (incl. Italian) instead of fixed
+         German. chat_tts_missing_data carries the language name as %1$s. -->
+    <string name="chat_tts_missing_data">Nessun dato voce %1$s installato — lettura ad alta voce impossibile</string>
+    <string name="chat_tts_no_engine">Nessun motore di sintesi vocale trovato — lettura ad alta voce non disponibile</string>
+    <string name="chat_tts_lang_german">Tedesco</string>
+    <string name="chat_tts_lang_english">Inglese</string>
+    <string name="chat_tts_lang_italian">Italiano</string>
+    <string name="chat_voice_too_short">Registrazione troppo corta — scartata</string>
+    <string name="chat_voice_recording_swipe_hint">‹ Scorri per annullare</string>
+    <string name="chat_voice_recording_cancel_active">Rilascio = annulla</string>
+    <string name="chat_voice_recording_cancel_a11y">Annulla registrazione</string>
+    <string name="chat_voice_recording_holding_a11y">Registrazione, %1$s — rilascia per inviare il messaggio vocale</string>
+    <string name="media_image_load_failed">Impossibile caricare l\'immagine — file non disponibile (preleva di nuovo nella vista galleria).</string>
+    <string name="composer_title">Modello</string>
+    <string name="composer_auto">Auto</string>
+    <string name="composer_auto_sub">Predefinito dell\'agente</string>
+    <string name="composer_chip_auto_a11y">A = Auto: è in uso il modello predefinito dell\'agente dalla configurazione — tocca per aprire modello e riflessione</string>
+    <string name="composer_chip_manual_a11y">M = Manuale: per questa chat è stato scelto un altro modello — tocca per aprire modello e riflessione</string>
+    <string name="composer_chip_auto">A</string>
+    <string name="composer_chip_manual">M</string>
+    <string name="composer_chip_a11y">Apri modello e riflessione — mostra il modello attivo</string>
+    <string name="composer_active_line">Attivo: %1$s · Riflessione: %2$s</string>
+    <string name="composer_active_line_model">Attivo: %1$s</string>
+    <string name="composer_no_list">Nessun elenco di modelli arrivato dal server — Auto resta attivo.</string>
+    <string name="composer_read_aloud">Leggi ad alta voce le risposte dell\'agente sul dispositivo</string>
+    <string name="lock_title">FlipsiBridge è bloccato</string>
+    <string name="app_lock_ok">OK</string>
+    <string name="lock_subtitle">Inserisci il PIN per aprire chat e impostazioni</string>
+    <string name="lock_locked">Bloccato — %1$d s rimanenti</string>
+    <string name="lock_error_locked">Troppi tentativi — bloccato per %1$d s</string>
+    <string name="lock_error_attempts">PIN errato — %1$d tentativi rimanenti</string>
+    <string name="lock_error_final">PIN errato — il prossimo tentativo sbagliato blocca brevemente</string>
+    <string name="lock_device_unlock">Sblocca con il blocco del dispositivo</string>
+    <string name="lock_device_confirm">Conferma blocco del dispositivo</string>
+    <string name="lock_settings_title">Blocco PIN</string>
+    <string name="lock_active_desc">Attivo — il contenuto della chat è visibile solo dopo l\'inserimento di PIN/blocco del dispositivo.</string>
+    <string name="lock_inactive_desc">Disattivo — l\'app si apre senza blocco. Con un PIN proteggi chat e impostazioni.</string>
+    <string name="lock_set">Imposta PIN</string>
+    <string name="lock_change">Cambia PIN</string>
+    <string name="lock_remove">Rimuovi PIN</string>
+    <string name="lock_biometric_title">Apri con il blocco del dispositivo</string>
+    <string name="lock_biometric_need_pin">Imposta prima un PIN.</string>
+    <string name="lock_biometric_no_credential">Nessun blocco dispositivo configurato — crea prima un blocco schermo nel sistema.</string>
+    <string name="lock_biometric_hint">Impronta/viso/PIN del dispositivo anziché il PIN dell\'app.</string>
+    <string name="lock_auto_title">Blocco automatico</string>
+    <string name="lock_auto_desc">Blocca l\'app dopo che è rimasta in background per così tanto tempo.</string>
+    <string name="lock_auto_30s">Dopo 30 secondi</string>
+    <string name="lock_auto_3m">Dopo 3 minuti</string>
+    <string name="lock_auto_never">Mai</string>
+    <string name="lock_privacy_note">PIN e salt restano in locale sul dispositivo (sigillati nel keystore Android) — nessuna sincronizzazione di rete.</string>
+    <string name="lock_field_current">Inserisci PIN attuale</string>
+    <string name="lock_field_new">Nuovo PIN (4–6 cifre)</string>
+    <string name="lock_field_repeat">Ripeti nuovo PIN</string>
+    <string name="lock_msg_changed">PIN cambiato.</string>
+    <string name="lock_msg_set">PIN impostato — d\'ora in poi l\'app si blocca.</string>
+    <string name="lock_msg_format">Richieste 4–6 cifre.</string>
+    <string name="lock_msg_keystore">Keystore indisponibile — il PIN non ha potuto essere salvato.</string>
+    <string name="lock_msg_generic">Errore (%1$s) — riprova.</string>
+    <string name="lock_msg_removed">Blocco app rimosso — l\'app si apre di nuovo senza PIN.</string>
+    <string name="lock_msg_remove_failed">Rimozione non riuscita — riprova.</string>
+    <string name="lock_msg_locked_retry">Troppi tentativi — riprova più tardi.</string>
+    <string name="lock_msg_wrong">PIN errato.</string>
+    <string name="lock_msg_mismatch">I PIN non corrispondono — inserisci di nuovo.</string>
+    <string name="lock_confirm">Conferma</string>
+    <string name="lock_next">Avanti</string>
+
+    <!-- W15 (Lücken-Schluss): EN je Key -->
+    <string name="chat_send_a11y">Invia</string>
+    <string name="media_kind_image">Foto</string>
+    <string name="media_kind_video">Video</string>
+    <string name="media_kind_file">File</string>
+    <string name="media_attach_title">Invia allegato</string>
+    <string name="media_attach_photo">Foto o video</string>
+    <string name="media_attach_voice_record">Registra messaggio vocale</string>
+    <string name="media_voice_fetch_btn">⬇ Preleva</string>
+    <string name="media_voice_fetching_btn">⏳ Prelievo in corso…</string>
+    <string name="media_voice_play_a11y">Riproduci messaggio vocale</string>
+    <string name="media_voice_stop_a11y">Ferma la riproduzione</string>
+    <string name="media_saved_downloads">✓ Salvato (Download)</string>
+    <string name="media_save_downloads">⬇ Salva in Download</string>
+    <string name="media_saved_app_folder">File nella cartella dell\'app: %1$s</string>
+    <string name="media_saved_a11y">Salvato in Download</string>
+    <string name="media_save_a11y">Salva file in Download</string>
+    <string name="composer_thinking_title">Riflessione</string>
+    <string name="composer_read_aloud_title">Leggi ad alta voce</string>
+    <string name="composer_effort_a11y">Livello di riflessione</string>
+    <string name="composer_effort_off">Disattivo</string>
+    <string name="composer_effort_light">Leggero</string>
+    <string name="composer_effort_high">Alto</string>
+    <string name="composer_effort_max">Massimo</string>
+    <string name="e2e_xdh_unavailable">Cifratura non disponibile su questo dispositivo</string>
+
+    <!-- W16 Fixliste 30a: composer = WA pill + inline round send/mic button -->
+    <string name="chat_mic_a11y_start">Registra un messaggio vocale</string>
+    <string name="chat_mic_a11y_stop">Concludi messaggio vocale e invia</string>
+
+    <!-- W16 Fixliste 16: compact AI-Act marking inside the bubble meta row -->
+    <string name="chat_ki_badge">IA</string>
+    <string name="chat_ki_badge_a11y">Generato dall\'IA</string>
+
+    <!-- W16 Fixliste 32: ⋮-menu in the chat header + agent profile/chat design/delete -->
+    <string name="chat_menu_a11y">Altre opzioni</string>
+    <string name="chat_menu_view_agent">Vedi agente</string>
+    <string name="chat_menu_design">Design della chat</string>
+    <string name="chat_menu_model">Modello e riflessione</string>
+    <string name="chat_menu_mediathek">Apri galleria media</string>
+    <string name="chat_menu_fp">Verifica FP</string>
+    <string name="chat_menu_delete">Elimina chat</string>
+    <string name="agent_avatar_a11y">Immagine del profilo dell\'agente</string>
+    <string name="agent_avatar_change">Cambia immagine del profilo</string>
+    <string name="agent_avatar_remove">Rimuovi immagine del profilo</string>
+    <string name="agent_avatar_failed">Foto non aggiungibile — seleziona di nuovo la foto.</string>
+    <string name="agent_sheet_name_label">Nome</string>
+    <string name="agent_sheet_hint">Il nome viene dal bridge (sessione salvata) — qui in sola lettura.</string>
+    <string name="design_sheet_title">Design della chat</string>
+    <string name="design_sheet_state_default">Sfondo: motivo integrato</string>
+    <string name="design_sheet_state_photo">Sfondo: foto della galleria</string>
+    <string name="design_wallpaper_standard">Motivo integrato (predefinito)</string>
+    <string name="design_wallpaper_photo">Scegli foto della galleria</string>
+    <string name="chat_delete_title">Eliminare la chat?</string>
+    <string name="chat_delete_text">Tutti i messaggi di questa chat verranno eliminati — impossibile annullare. La sessione cifrata (chiavi E2E) viene conservata.</string>
+    <string name="chat_delete_confirm">Elimina</string>
+    <string name="snack_code_in_use">Questo codice è già connesso a un altro dispositivo — disconnettilo su quel dispositivo per effettuare l\'accoppiamento qui.</string>
+    <string name="snack_handshake_bad_token">Codice di accoppiamento rifiutato — il codice non corrisponde al relay; accoppia di nuovo nell\'app.</string>
+    <string name="snack_handshake_device_revoked">Il dispositivo è stato rimosso — accoppia di nuovo sul server per connetterti di nuovo qui.</string>
+    <string name="snack_handshake_device_cap">Limite di dispositivi raggiunto — rimuovi un dispositivo sul server per effettuare l\'accoppiamento qui.</string>
+    <string name="pw_card_title">Password di accoppiamento</string>
+    <string name="pw_card_hint">Password extra per nuovi accoppiamenti su questo server. Salvata solo come hash (PBKDF2 con salt) — mai in chiaro.</string>
+    <string name="pw_status_on">Protezione con password attiva</string>
+    <string name="pw_status_off">Protezione con password inattiva</string>
+    <string name="pw_input_label">Nuova password (min. 8 caratteri)</string>
+    <string name="pw_button_set">Imposta password</string>
+    <string name="pw_button_clear">Rimuovi protezione</string>
+    <string name="pw_min_error">Password troppo corta — almeno 8 caratteri.</string>
+    <string name="pw_saved">Password di accoppiamento impostata — è stato salvato solo l\'hash.</string>
+    <string name="pw_cleared">Password di accoppiamento rimossa.</string>
+    <string name="pw_error">Il server ha rifiutato o è irraggiungibile — controlla connessione e codice.</string>
+    <string name="pw_prompt_title">Password di accoppiamento richiesta</string>
+    <string name="pw_prompt_text">Questo server richiede codice E password. Inserisci la password di accoppiamento (min. 8 caratteri).</string>
+    <string name="pw_prompt_confirm">Salva e connetti</string>
+    <string name="pw_prompt_dismiss">Annulla</string>
+    <string name="onb_pw_label">Password di accoppiamento</string>
+    <string name="onb_pw_needed_note">Il server richiede codice E password — inserisci la password e connetti di nuovo.</string>
+    <string name="onb_pw_needed_title">Password di accoppiamento richiesta</string>
+    <string name="onb_pw_needed_text">Il server richiede codice E password — il codice in sé era corretto. Inserisci la password e connetti di nuovo.</string>
+    <string name="mtls_title">Certificato mTLS</string>
+    <string name="mtls_choose">Scegli certificato</string>
+    <string name="mtls_unavailable">Selezione del certificato non disponibile qui</string>
+    <string name="mtls_device_ok">Certificato del dispositivo attivo: %1$s</string>
+    <string name="mtls_device_none">Nessun certificato del dispositivo — il server ne emette uno (pulsante).</string>
+    <string name="mtls_request">Richiedi certificato</string>
+    <string name="mtls_enrolling">Richiesta in corso …</string>
+    <string name="mtls_enroll_ok">Certificato installato (%1$s) — presentato al relay durante l\'handshake mTLS.</string>
+    <string name="mtls_no_profile">Nessun profilo server — connetti prima un server.</string>
+    <string name="mtls_no_code">Nessun codice di accoppiamento nel profilo — creane uno sul server e aggiorna il profilo.</string>
+    <string name="mtls_code_used">Codice già usato — genera un nuovo codice di accoppiamento sul server.</string>
+    <string name="mtls_enroll_error">Richiesta del certificato non riuscita (%1$s) — controlla il codice di accoppiamento e riprova.</string>
+    <!-- W20 Multi-Gerät: Geräte-Verwaltung (B7) -->
+    <string name="dev_card_title">Dispositivi</string>
+    <string name="dev_card_hint">I dispositivi sono abbinati al relay. La rimozione disconnette un dispositivo — serve poi una nuova approvazione.</string>
+    <string name="dev_empty">Nessun dispositivo segnalato — né un dispositivo noto (registro) né uno attualmente connesso.</string>
+    <string name="dev_idle_removal_hint">Rimosso automaticamente dopo 14 giorni senza connessione.</string>
+    <!-- W26d (R5): the hint per REAL env value (device_idle_days, relay.state
+         frame) — 0 = sweep off ⇒ the hint stays away entirely. -->
+    <string name="dev_idle_removal_hint_days">Rimosso automaticamente dopo %1$d giorni senza connessione.</string>
+    <!-- W26d (F6): the honest notice instead of a silently hidden card (two
+         devices with the same id length make the own admin mask ambiguous). -->
+    <string name="invite_mask_ambiguous_hint">Diversi dispositivi condividono la stessa lunghezza di device-id — per questo il dispositivo non può essere identificato come dispositivo admin. Dai ai dispositivi nomi distinti (Impostazioni › Dispositivi) e la gestione degli inviti riapparirà.</string>
+    <string name="dev_this_device">Questo dispositivo</string>
+    <string name="dev_admin_badge">Admin</string>
+    <string name="dev_remove_action">Rimuovi</string>
+    <string name="dev_revoke_title">Rimuovere il dispositivo?</string>
+    <string name="dev_revoke_text">%1$s verrà disconnesso e non potrà riconnettersi finché non sarà approvato di nuovo. La sessione cifrata (E2E) per questo dispositivo termina.</string>
+    <string name="dev_revoke_confirm">Rimuovi</string>
+    <string name="dev_pairing_title">Richiesta di accoppiamento</string>
+    <string name="dev_pairing_alias_suggest">Suggerito: %1$s</string>
+    <string name="dev_pairing_meta">ID: %1$s · IP: %2$s</string>
+    <string name="dev_pairing_meta_noip">ID: %1$s</string>
+    <string name="dev_pairing_ttl">%1$s rimanenti</string>
+    <string name="dev_pairing_accept">Accetta</string>
+    <string name="dev_pairing_deny">Rifiuta</string>
+    <!-- W23-9 (Lane U9): device rename + wizard name prompt (W23-9) -->
+    <string name="device_rename">Rinomina</string>
+    <string name="device_alias_label">Nome dispositivo</string>
+    <string name="device_alias_save">Salva</string>
+    <string name="device_alias_saved">Nome salvato</string>
+    <string name="device_alias_prompt">Il relay non ha risposto — riprova la rinomina più tardi.</string>
+    <string name="device_alias_error">Il relay ha declinato la rinomina.</string>
+    <string name="onb_step_header_name">Il tuo dispositivo</string>
+    <string name="onb_step_text_name">Dai a questo dispositivo un nome per riconoscerlo nell\'elenco dei dispositivi — es. \"Tablet cucina\" o \"Telefono garage\". Opzionale: puoi continuare anche senza.</string>
+    <string name="onb_device_name_skip">Salta</string>
+
+    <!-- W21 CALL (P4-P6): call UI — ringing card, active strip, grants, ring channel -->
+    <string name="call_ring_kind_voice">Chiamata vocale in arrivo</string>
+    <string name="call_ring_kind_generic">Chiamata in arrivo</string>
+    <string name="call_ringing_a11y">Chiamata in arrivo da %1$s — carta con accetta e rifiuta</string>
+    <string name="call_ring_icon_a11y">Icona chiamata</string>
+    <string name="call_action_decline">Rifiuta</string>
+    <string name="call_action_decline_a11y">Rifiuta chiamata</string>
+    <string name="call_action_accept">Accetta</string>
+    <string name="call_action_accept_a11y">Accetta chiamata</string>
+    <string name="call_active_a11y">Chiamata con %1$s in corso, %2$s</string>
+    <string name="call_active_status">Chiamata attiva · %1$s</string>
+    <string name="call_action_hangup">Riaggancia</string>
+    <string name="call_action_hangup_a11y">Termina chiamata</string>
+    <string name="call_action_talk">Parla</string>
+    <string name="call_action_talk_recording">Registrazione — rilascia</string>
+    <string name="call_action_talk_a11y">Avvia turno vocale (tieni premuto)</string>
+    <string name="call_action_talk_recording_a11y">Registrazione in corso — rilascia per inviare</string>
+    <string name="call_action_screengrab">Schermata</string>
+    <string name="call_action_screengrab_confirm">Conferma (3 s)</string>
+    <string name="call_action_screengrab_a11y">Invia schermata all\'agente (serve conferma)</string>
+    <string name="call_action_screengrab_confirm_a11y">Conferma l\'invio della schermata — tre secondi</string>
+    <string name="call_steer_on">Pilotaggio dello schermo attivo</string>
+    <string name="call_steer_off">Pilotaggio dello schermo inattivo</string>
+    <string name="call_steer_cap_missing">Pilotaggio inattivo</string>
+    <string name="call_steer_on_a11y">L\'agente può pilotare lo schermo — tocca per disattivarlo</string>
+    <string name="call_steer_off_a11y">L\'agente non può pilotare lo schermo — tocca per consentirlo</string>
+    <string name="call_channel_name">Chiamate</string>
+    <string name="call_channel_description">Chiamate in arrivo dai tuoi agenti</string>
+    <!-- W23-10 (outbound lane): outgoing call — Besitzer calls the agent from the app -->
+    <string name="call_button_a11y">Chiama l\'agente %1$s</string>
+    <string name="call_outgoing_klingeln">Suona…</string>
+    <string name="call_outgoing_a11y">Chiamata in uscita a %1$s — carta con annulla</string>
+    <string name="call_action_cancel">Annulla</string>
+    <string name="call_action_cancel_a11y">Annulla la chiamata</string>
+    <string name="call_history_outgoing_label">Chiamata in uscita (%1$s)</string>
+    <string name="call_history_outgoing_a11y">Chiamata in uscita terminata, durata %1$s</string>
+    <string name="call_history_outgoing_missed">Chiamata in uscita · Nessuna risposta</string>
+    <string name="call_history_outgoing_missed_a11y">Chiamata in uscita — nessuna risposta</string>
+    <!-- W21 ASSISTANT PACKAGE (G2/G5 card) -->
+    <string name="assistant_pkg_bubble_title">Bolla overlay sopra tutte le app</string>
+    <string name="assistant_pkg_bubble_ready_desc">Un tocco apre l\'input vocale</string>
+    <string name="assistant_pkg_bubble_need_perm_desc">Autorizzazione mancante — consenti gli overlay per la bolla</string>
+    <string name="assistant_pkg_bubble_grant_action">Concedi autorizzazione overlay</string>
+    <string name="assistant_pkg_bubble_grant_a11y">Concedi autorizzazione overlay per la bolla dell\'assistente</string>
+    <string name="assistant_pkg_bubble_grant_unavailable">Percorso OEM non disponibile — cerca l\'autorizzazione overlay nelle impostazioni di sistema</string>
+    <string name="assistant_pkg_screen_context_title">Contesto dello schermo</string>
+    <string name="assistant_pkg_screen_context_desc">Consenso per sessione — l\'agente può leggere lo schermo solo con permesso esplicito</string>
+    <string name="assistant_pkg_screen_context_no_session">Nessuna sessione — il consenso verrà richiesto di nuovo dopo il prossimo avvio dell\'agente</string>
+    <string name="assistant_pkg_screen_context_grant_a11y">Contesto dello schermo consentito per questa sessione — tocca per revocarlo</string>
+    <string name="assistant_pkg_screen_context_ask_a11y">Chiedi il contesto dello schermo in questa sessione — tocca per consentirlo</string>
+    <!-- PH-6/P24: history seal + full-text search index -->
+    <string name="history_seal_breach_title">Impossibile caricare la cronologia</string>
+    <string name="history_seal_breach_body">Il file della cronologia non ha un sigillo valido (protezione a riposo) — il caricamento è rifiutato. Dopo l\'eliminazione incomincia una nuova cronologia sigillata.</string>
+    <string name="history_seal_breach_action_clear">Elimina cronologia</string>
+    <string name="search_index_building">Creazione dell\'indice di ricerca …</string>
+    <!-- F1 (18.11.2026): dashboard card "Scheduled tasks" (cron.status) -->
+    <string name="dash_cron_title">Attività pianificate</string>
+    <string name="dash_cron_running">in esecuzione</string>
+    <string name="dash_cron_planned">pianificata</string>
+    <string name="dash_cron_paused">in pausa</string>
+    <string name="dash_cron_overdue">scaduta</string>
+    <string name="dash_cron_in_minutes">tra %1$d min</string>
+    <string name="dash_cron_in_hours">tra %1$d h</string>
+    <string name="dash_cron_ago_minutes">%1$d min fa</string>
+    <string name="dash_cron_ago_hours">%1$d h fa</string>
+    <!-- Singular rescue per count ("1 day" not "1 days", like the dash_days_ago plural) -->
+    <plurals name="dash_cron_in_days">
+        <item quantity="one">in %1$d day</item>
+        <item quantity="other">in %1$d days</item>
+    </plurals>
+    <plurals name="dash_cron_ago_days">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <!-- W23-11-App (Part 1): 5th tab "Scheduled tasks" — empty state +
+         generic fallback group (agent names come from presence, never
+         hardcoded). Tab label + title share dash_cron_title. -->
+    <string name="cron_screen_empty">Ancora nessuna attività pianificata</string>
+    <string name="cron_screen_empty_sub">Appaiono qui per agente non appena un gateway dell\'agente segnala attività pianificate.</string>
+    <string name="cron_group_unknown">Senza assegnazione di agente</string>
+    <!-- W26d (F5): the empty state per (empty) focus group (0 jobs). -->
+    <string name="cron_group_empty">Nessuna attività pianificata — questo agente gestisce cron ma non ne ha.</string>
+    <string name="cron_screen_no_lists">Ancora nessun elenco di attività ricevuto dagli agenti</string>
+    <string name="cron_screen_no_lists_sub">L\'elenco di attività di un agente appare qui non appena arriva.</string>
+    <string name="cron_group_not_loaded">Elenco non ancora caricato da questo agente.</string>
+    <!-- W23-11-App (Part 2): per-row task deletion — confirmation dialog +
+         cron.remove reply channel (fail-soft snack on not-supported/error). -->
+    <string name="cron_delete_a11y">Elimina attività</string>
+    <string name="cron_delete_dialog_title">Eliminare l\'attività?</string>
+    <string name="cron_delete_dialog_text">“%1$s” verrà rimossa permanentemente dal gateway — la sua prossima esecuzione viene annullata.</string>
+    <string name="cron_delete_confirm">Elimina</string>
+    <string name="cron_removed_snack">Attività eliminata — l\'elenco si aggiornerà.</string>
+    <string name="cron_remove_not_supported_snack">L\'eliminazione non è supportata da questo gateway.</string>
+    <string name="cron_remove_error_snack">Eliminazione non riuscita (%1$s).</string>
+    <string name="cron_remove_send_failed_snack">Eliminazione non inviata — nessuna connessione relay.</string>
+    <!-- W23-11-App (Part 3): completion notices — notification texts built
+         from the frames (agent.subagent_done / agent.idle_transition) +
+         toggles (Settings › App). Sub-stage status words ×3, unknown = raw. -->
+    <!-- W26-App: full cron management — pause/resume toggle + create dialog
+         (FAB per cap-gated: management elements only per reported agent.info caps,
+         version-fail-soft without fake offers).
+ -->
+    <string name="cron_pause_a11y">Metti in pausa l\'attività</string>
+    <string name="cron_resume_a11y">Riprendi attività</string>
+    <string name="cron_paused_snack">Attività in pausa — l\'elenco si aggiornerà.</string>
+    <string name="cron_resumed_snack">Attività ripresa — l\'elenco si aggiornerà.</string>
+    <string name="cron_toggle_not_supported_snack">Pausa/ripresa non è supportata da questo gateway.</string>
+    <string name="cron_toggle_error_snack">Pausa/ripresa non riuscita (%1$s).</string>
+    <string name="cron_toggle_send_failed_snack">Azione richiesta non inviata — nessuna connessione relay.</string>
+    <string name="cron_no_answer_snack">Nessuna risposta dal gateway — nessun nuovo tentativo.</string>
+    <!-- W29-App (SUB-F): Kappen-Hinweis am Cron-Gruppen-Kopf — jobs_truncated
+         sagt nur DASS gekappt wurde (Backend-Cap je Frame), nie wie viele:
+         KEIN erfundenes „+N“. -->
+    <string name="cron_truncated_hint">Altri lavori disponibili</string>
+    <string name="cron_add_a11y">Crea attività</string>
+    <string name="cron_add_dialog_title">Crea attività</string>
+    <string name="cron_add_agent_label">Agente destinatario</string>
+    <string name="cron_add_name_label">Nome</string>
+    <string name="cron_add_name_error">Il nome è richiesto (max. %1$d caratteri).</string>
+    <string name="cron_add_schedule_label">Pianificazione</string>
+    <string name="cron_add_mode_repeat">Ripetizione</string>
+    <string name="cron_add_mode_once">Una volta</string>
+    <string name="cron_add_cronexpr_label">Espressione cron</string>
+    <string name="cron_add_cronexpr_hint">es. 0 9 * * 1-5 (5–7 campi)</string>
+    <string name="cron_add_expr_error">Espressione cron non valida — es. 0 9 * * 1-5.</string>
+    <string name="cron_add_date_label">Data (YYYY-MM-DD)</string>
+    <string name="cron_add_time_label">Ora (HH:MM)</string>
+    <string name="cron_add_date_error">Data non valida (YYYY-MM-DD).</string>
+    <string name="cron_add_time_error">Ora non valida (HH:MM).</string>
+    <string name="cron_add_once_hint">Pianificata il: %1$s</string>
+    <string name="cron_add_prompt_label">Prompt</string>
+    <string name="cron_add_prompt_required">Il prompt è richiesto — contiene l\'attività del lavoro per il gateway (max. %1$d caratteri).</string>
+    <string name="cron_add_create">Crea</string>
+    <string name="cron_add_created_snack">Attività creata — l\'elenco si aggiornerà.</string>
+    <string name="cron_add_not_supported_snack">La creazione di attività non è supportata da questo gateway.</string>
+    <string name="cron_add_error_snack">Creazione dell\'attività non riuscita (%1$s).</string>
+    <string name="cron_add_send_failed_snack">Creazione non inviata — nessuna connessione relay.</string>
+    <!-- W29-App (SUB-F, F6): EHRliche Verweigerungs-Snacks je sendCron*-Grund
+         (§AKTIONEN-MIT-ERGEBNIS) — der Stand-Fall snackt EHR OHNE Verbriefung/
+         Träger; der Verbindungs-Fall bleibt den bestehenden cron_*_send_failed-Snacks. -->
+    <string name="cron_remove_refused_snack">Eliminazione non disponibile — il lavoro non ha un ID di gestione.</string>
+    <string name="cron_toggle_refused_snack">Azione non disponibile — il lavoro non ha un ID di gestione.</string>
+    <string name="cron_add_refused_snack">Non disponibile — la creazione non è attiva sull\'agente destinatario.</string>
+
+    <string name="notify_subagent_title">Sub-agente pronto</string>
+    <string name="notify_subagent_body">%1$s (%2$s)</string>
+    <string name="notify_agent_body">%1$s ha finito</string>
+    <string name="cron_sub_status_completed">completato</string>
+    <string name="cron_sub_status_interrupted">interrotto</string>
+    <string name="cron_sub_status_failed">non riuscito</string>
+    <string name="settings_notify_group">Avvisi di completamento dagli agenti</string>
+    <string name="settings_notify_subagent_title">Sub-agente finito</string>
+    <string name="settings_notify_subagent_sub">Notifica quando un sub-agente conclude il suo lavoro.</string>
+    <string name="settings_notify_agent_title">Agente finito</string>
+    <string name="settings_notify_agent_sub">Notifica quando un agente principale non ha più lavoro.</string>
+    <string name="call_screengrab_failed">Schermata illeggibile — copia RAM scartata.</string>
+    <string name="call_screengrab_failed_reason">Schermata non riuscita: %1$s</string>
+    <string name="call_screengrab_sent">Schermata inviata all\'agente — non è stata conservata una copia.</string>
+    <string name="call_screengrab_confirm_hint">Schermata all\'agente — tocca di nuovo entro 3 s per confermare.</string>
+    <string name="call_screengrab_talk_failed">Turno vocale non riuscito: </string>
+    <string name="call_screengrab_cap_missing">Capacità schermata disattiva — attivala in Impostazioni › Capacità.</string>
+    <!-- W22 MERGE (i18n): Assistant lane B — bubble service (G2) -->
+    <string name="assistant_bubble_a11y">Avvia input vocale dell\'assistente</string>
+    <string name="assistant_bubble_channel_name">Bolla dell\'assistente</string>
+    <string name="assistant_bubble_channel_desc">Mantiene la bolla overlay sopra tutte le app — un tocco avvia l\'input vocale</string>
+    <string name="assistant_bubble_notif_title">Bolla dell\'assistente attiva</string>
+    <string name="assistant_bubble_notif_text">Tocca la bolla per avviare l\'input vocale</string>
+    <string name="assistant_pkg_bubble_toggle_a11y">Attiva o disattiva la bolla overlay sopra tutte le app</string>
+    <string name="assistant_pkg_bubble_start_failed">La bolla non si è potuta avviare — autorizzazione o sistema l\'hanno bloccata; riprova.</string>
+    <string name="assistant_pkg_bubble_perm_pending">La schermata di autorizzazione overlay è aperta — la bolla si attiva quando torni qui.</string>
+    <string name="assistant_pkg_bubble_perm_unreachable">Schermata di autorizzazione overlay irraggiungibile — impostazioni di sistema → app → FlipsiBridge → mostra sopra altre app.</string>
+    <!-- W22 MERGE (i18n): Assistant lane B — mini panel + share dialog (G11) -->
+    <string name="assistant_panel_input_hint">Domanda o messaggio …</string>
+    <string name="assistant_panel_default_name">Assistente</string>
+    <string name="assistant_panel_close_a11y">Chiudi mini pannello</string>
+    <string name="assistant_panel_chip_remove_a11y">Rimuovi contesto della pagina</string>
+    <string name="assistant_panel_mic">Mic</string>
+    <string name="assistant_panel_mic_a11y">Registra un messaggio vocale</string>
+    <string name="assistant_panel_send">Invia</string>
+    <string name="assistant_panel_send_a11y">Invia alla chat attiva</string>
+    <string name="assistant_share_dialog_title">Invia a FlipsiBridge</string>
+    <string name="assistant_share_chip_prefix">Pagina: %1$s</string>
+    <string name="assistant_share_no_url">Nessun link nel contenuto condiviso — le azioni di pagina servono un indirizzo.</string>
+    <string name="assistant_share_action_send">Invia all\'agente</string>
+    <string name="assistant_share_action_send_a11y">Invia il contenuto condiviso alla chat attiva</string>
+    <string name="assistant_share_action_ask">Chiedi sulla pagina</string>
+    <string name="assistant_share_action_ask_a11y">Fai una domanda sulla pagina condivisa</string>
+    <string name="assistant_share_action_summarize">Riassumi</string>
+    <string name="assistant_share_action_summarize_a11y">Fai riassumere la pagina condivisa</string>
+    <!-- W22 MERGE (i18n): lane E — OSS licenses screen (PH8-T7) -->
+    <string name="about_oss_title">Licenze open source</string>
+    <string name="about_oss_entry_note">Dipendenze dell\'app con licenza e copyright</string>
+    <string name="oss_intro">Dipendenze essenziali dell\'app (nome — versione — licenza, copyright sotto). I testi completi delle licenze sono nel repository sorgente di ogni progetto.</string>
+    <string name="oss_empty">Nessuna voce.</string>
+    <string name="oss_base_attribution">FlipsiBridge è basato su hermes-android (licenza MIT). Copyright (c) 2026 Raul (hermes-android, originale); Copyright (c) 2026 Fabian Kirchweger / TechFlipsi (modifiche FlipsiBridge).</string>
+    <string name="oss_license_ref">Versione progetto %1$s. La licenza completa (file LICENSE, MIT) è nel repository sorgente dell\'app.</string>
+    <!-- W22 MERGE (i18n): lane E — AGB gate, decline dialog (PH8-T6) -->
+    <string name="agb_accept_btn">Accetta</string>
+    <string name="agb_decline_btn">Declina</string>
+    <string name="agb_decline_title">Uscire dall\'app?</string>
+    <string name="agb_decline_text">FlipsiBridge si può usare solo con condizioni d\'uso e informativa privacy accettate. Declinare chiude l\'app — nulla sul tuo dispositivo viene cambiato.</string>
+    <string name="agb_decline_exit">Esci</string>
+    <string name="agb_decline_stay">Continua a leggere</string>
+    <!-- W22 MERGE (i18n): lane C — global chat history search (PH-6) -->
+    <string name="chat_global_search_title">Altre corrispondenze nelle cronologie</string>
+    <string name="chat_global_search_searching">Ricerca nelle cronologie…</string>
+    <string name="chat_global_search_index_building">L\'indice di ricerca viene creato…</string>
+    <string name="chat_global_search_no_index">Nessuna cronologia indicizzata</string>
+    <string name="chat_global_search_empty">Nessun\'altra corrispondenza</string>
+    <string name="chat_global_search_capped">Tagliato — prima le corrispondenze migliori</string>
+    <string name="chat_global_search_building_partial">L\'indice è ancora in costruzione — i risultati possono essere incompleti</string>
+    <string name="chat_global_search_unknown_agent">Agente sconosciuto</string>
+    <string name="chat_global_search_jump_label">Vai a questa corrispondenza</string>
+
+    <!-- W22 MERGE-2: call history + call settings + assistant share leftovers -->
+    <string name="call_stt_failed">Riconoscimento vocale non riuscito — usa il pulsante parla</string>
+    <string name="call_stt_unavailable">Voce a mani libere non disponibile su questo dispositivo — usa il pulsante parla</string>
+    <string name="call_stt_handsfree">A mani libere</string>
+    <string name="call_stt_handsfree_listening">A mani libere — in ascolto</string>
+    <string name="call_stt_handsfree_a11y">Modalità a mani libere — tocca per il pulsante parla</string>
+    <string name="call_stt_handsfree_listening_a11y">Riconoscimento a mani libere attivo — tocca per il pulsante parla</string>
+    <string name="call_stt_long_a11y">Pressione lunga per la voce a mani libere sul dispositivo</string>
+    <string name="call_history_bubble">Chiamata (%1$s)</string>
+    <string name="call_history_bubble_a11y">Chiamata terminata, durata %1$s</string>
+    <string name="call_history_missed">Chiamata senza risposta · Tocca per rispondere</string>
+    <string name="call_history_missed_a11y">Chiamata senza risposta — tocca per rispondere in chat</string>
+    <string name="call_missed_callback_draft">Chiamami di nuovo, per favore.</string>
+    <!-- W33-M9: chat trace for a missed call (even without notification permission). -->
+    <string name="call_missed_trace">Chiamata senza risposta</string>
+    <string name="settings_call_title">Chiamate</string>
+    <string name="settings_call_record_title">Registra cronologia chiamate</string>
+    <string name="settings_call_record_desc">Chiamate concluse e senza risposta appaiono nella cronologia della chat. Disattivo: le chiamate non lasciano traccia.</string>
+    <string name="settings_call_record_a11y">Attiva/disattiva registrazione della cronologia chiamate</string>
+    <string name="assistant_assist_content_desc">Bridge assistente cifrato</string>
+    <string name="assistant_share_delivered_toast">Preparato nella chat — rileggilo e invialo lì</string>
+    <string name="assistant_share_ask_template">\"Domanda su questa pagina (%1$s): \"</string>
+    <string name="assistant_share_summarize_template">\"Riassumi brevemente il contenuto di questa pagina: %1$s\"</string>
+
+    <!-- W24 (Tablet-Unterstützung): a11y-Label der Navigationsschiene (Lane-A-Grundlage; Rail-Bau folgt in Lane B). -->
+    <string name="rail_a11y">Navigazione principale</string>
+    <!-- W26 (Audit: hardcoded DE notification texts — i18n) -->
+    <string name="chat_channel_name">Messaggi della chat</string>
+    <string name="chat_channel_description">Risposte in arrivo dai tuoi agenti</string>
+    <string name="notify_chat_public_text">Nuovo messaggio</string>
+    <string name="bridge_fg_channel_description">Mantiene vivo il bridge verso il server</string>
+    <string name="bridge_fg_notification_text">Bridge attivo</string>
+    <string name="notify_boot_title">FlipsiBridge non attivo</string>
+    <string name="notify_boot_text">Apri brevemente l\'app dopo il riavvio per connettere il bridge.</string>
+
+
+<!-- W30 M2-L: Uhr-Pairing „Eigenständig“ (Design-SSOT §3/§8) -->
+    <string name="wear_card_title">Orologio</string>
+    <string name="wear_status_none">Nessun orologio abbinato</string>
+    <string name="wear_status_active">Standalone (rete propria)</string>
+    <string name="wear_start_button">Configura orologio standalone</string>
+    <string name="wear_reprovision_button">Accoppia di nuovo l\'orologio</string>
+    <string name="wear_reprovision_hint">Codice ruotato al relay? L\'orologio riceve la nuova configurazione tramite il collegamento orologio — nessuna nuova configurazione al polso.</string>
+    <string name="wear_back_mirror_button">Torna alla modalità mirror</string>
+    <string name="wear_step_config">Configurazione trasferita</string>
+    <string name="wear_step_keys">Chiavi generate / impronta</string>
+    <string name="wear_step_release">Rilascio sotto Dispositivi</string>
+    <string name="wear_step_slot">Slot proprio</string>
+    <string name="wear_step_e2e">End-to-end attivo</string>
+    <string name="wear_fingerprint_label">Impronta dell\'orologio</string>
+    <string name="wear_abort_no_link">Collegamento orologio non attivo — apri FlipsiBridge sull\'orologio e riprova.</string>
+    <string name="wear_abort_cfg">L\'orologio non ha potuto accettare la configurazione (%1$s). Riprova.</string>
+    <string name="wear_abort_link_later">Flusso orologio interrotto (%1$s). Riprova.</string>
+    <string name="wear_denied_password">Orologio rifiutato: al relay è impostata una password di accoppiamento. Rimuovi la password (Dispositivi → Password), poi accoppia di nuovo.</string>
+    <string name="wear_denied_generic">Orologio rifiutato al relay (%1$s). Riprova.</string>
+    <string name="wear_release_hint">Concedi il rilascio nel gate di accoppiamento sotto (Dispositivi), TTL 10 minuti.</string>
+    <string name="crash_hint_title">Crash rilevato</string>
+    <string name="crash_hint_message">L\'app è stata terminata inaspettatamente il %1$s.</string>
+    <string name="crash_hint_show">Mostra e invia rapporto</string>
+    <string name="crash_hint_later">Più tardi</string>
+    <string name="crash_dialog_title">Rapporto di crash</string>
+    <string name="crash_dialog_send">Invia rapporto</string>
+    <string name="crash_dialog_close">Chiudi</string>
+    <string name="crash_dialog_none">Nessun rapporto di crash disponibile.</string>
+    <string name="crash_dialog_privacy">Il rapporto contiene: ora, versione dell\'app, versione Android, dispositivo, tipo di errore, messaggio di errore e stack trace. Nessun messaggio, nessun indirizzo server, nessuna chiave — percorsi e indirizzi nel testo dell\'errore sono oscurati.</string>
+    <string name="crash_report_subject">Rapporto di crash FlipsiBridge</string>
+    <string name="crash_report_about_entry">Rapporto di crash</string>
+</resources>

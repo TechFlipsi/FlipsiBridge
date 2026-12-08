@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung nl: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <string name="wear_status_connected">Verbonden met de FlipsiBridge-telefoon</string>
+    <string name="wear_status_waiting">Start eerst FlipsiBridge op je telefoon.</string>
+    <string name="wear_agent_working">%1$s …</string>
+    <string name="wear_phone_not_connected">Telefoon niet verbonden — agent onbereikbaar. Verbind de telefoon OF stel het horloge standalone in (telefoon-app → horloge).</string>
+    <string name="wear_drill_hint">Boorverbinding (TCP)</string>
+    <string name="wear_pin_title">PIN</string>
+    <string name="wear_pin_wrong">Verkeerde PIN</string>
+    <string name="wear_composer_hint">Bericht</string>
+    <string name="wear_send">Verzenden</string>
+    <string name="wear_recording">Opname …</string>
+    <string name="wear_own_status_active">Zelfstandig (eigen netwerk)</string>
+    <string name="wear_own_status_offline">Geen netwerk — agent onbereikbaar.</string>
+
+</resources>

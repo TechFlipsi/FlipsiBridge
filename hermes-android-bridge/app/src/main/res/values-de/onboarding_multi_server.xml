@@ -5,7 +5,7 @@
 --> Welle 4 / App-Lane D — Onboarding (Erststart) + Multi-Server-Liste.
          Keys sauber getrennt: onb_* = Erststart-Wizard, ms_* = Multi-Server,
          legal_* = Rechtliches (Welle 13, P7).
-         EN-Spiegel: res/values-en/onboarding_multi_server.xml (werte-de/en).
+         Englische Grundlage: values/onboarding_multi_server.xml.
 
          Welle 13 (P3/P4/P7) — Schrittreihenfolge des Assistenten (UX-Begründung):
            0 SPRACHE       — zuerst, damit JEDE Folgetext verständlich ist
@@ -21,10 +21,8 @@
 
     <!-- ── Schritt 0: Sprache (Welle 13, P3 — Sprache = erster Schritt) ──────── -->
     <!-- Doppeltitel bewusst: vor der Wahl ist unklar, was der Nutzer liest. -->
-    <string name="onb_lang_title">Sprache / Language</string>
-    <string name="onb_lang_text">Wähle deine Sprache — sie gilt sofort für die gesamte App. / Choose your language — it applies to the whole app immediately.</string>
-    <string name="onb_lang_de">Deutsch</string>
-    <string name="onb_lang_en">English</string>
+    <string name="onb_lang_title">Sprache</string>
+    <string name="onb_lang_text">Wähle deine Sprache — sie gilt sofort für die gesamte App.</string>
     <string name="onb_lang_system">Systemsprache verwenden</string>
 
     <!-- ── Schritt 1: Rechtliches (Welle 13, P7 — Accept-Gate) ───────────────── -->

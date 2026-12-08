@@ -27,8 +27,9 @@ import com.hermesandroid.bridge.i18n.AppLanguage
 import com.hermesandroid.bridge.ui.FlipsiColors
 
 /**
- * W4 (App-Lane C) — Einstellungen-Zeile „Sprache“: App-Sprache DE/EN (plus
- * Systemstandard), unabhängig vom System. Die Wahl schreibt AppLanguage (Prefs
+ * W4 (App-Lane C) — Einstellungen-Zeile „Sprache“: App-Sprache (plus
+ * Systemstandard), unabhängig vom System; seit W34 acht Sprachen in zwei
+ * Spalten. Die Wahl schreibt AppLanguage (Prefs
  * „app_language“) — der AppLanguageGate-Verband am Activity-Kompositions-Punkt
  * re-wrapped die App SOFORT (kein Activity-Recreate); alle stringResource-
  * Auflösungen unterhalb des Gates wechseln live. Diese Karte beweist das
@@ -59,16 +60,19 @@ fun LanguageSettingsCard(modifier: Modifier = Modifier) {
                 color = FlipsiColors.TextSecondary,
             )
             Spacer(Modifier.height(8.dp))
-            AppLanguage.OPTIONS.forEach { tag ->
-                LanguageOptionRow(
-                    label = when (tag) {
-                        AppLanguage.SYSTEM -> stringResource(R.string.language_option_system)
-                        AppLanguage.DE -> stringResource(R.string.language_option_de)
-                        else -> stringResource(R.string.language_option_en)
-                    },
-                    selected = tag == selected,
-                    onSelect = { AppLanguage.set(context, tag) },
-                )
+            // W34: zwei Optionen je Zeile (Systemstandard und acht Sprachen);
+            // die Namen kommen aus AppLanguage.labelRes.
+            AppLanguage.OPTIONS.chunked(2).forEach { zeile ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    zeile.forEach { tag ->
+                        LanguageOptionRow(
+                            label = stringResource(AppLanguage.labelRes(tag)),
+                            selected = tag == selected,
+                            onSelect = { AppLanguage.set(context, tag) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -79,9 +83,10 @@ private fun LanguageOptionRow(
     label: String,
     selected: Boolean,
     onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .selectable(

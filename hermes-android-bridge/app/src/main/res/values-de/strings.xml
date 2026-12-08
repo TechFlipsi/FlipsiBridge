@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  W4 (App-Lane C): values-de — Deutsch als EXPLIZITE Quelle je Key (zusätzlich
-  zum values/-Default). Die Welle-Konvention values-de/values-en verlangt je
-  Key eine DE-Quelle in values-de — Inhalte identisch mit values/strings.xml
-  (das Default-Archiv bleibt Deutsch und fängt alle System-Locales ohne
-  Übersetzung).
+  Deutsche Fassung. Grundlage ist values/ (Englisch); Namen, Reihenfolge und
+  Platzhalter (%1$s …) folgen ihr. Geprüft durch tests/test_w34_app_languages.py.
 -->
 <resources>
     <string name="app_name">FlipsiBridge</string>

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung pl: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <!-- Welle 4 / App-Lane D — English mirror of onboarding/multi-server strings.
+         Keys must stay in sync with res/values/onboarding_multi_server.xml.
+         Welle 13 (P3/P4/P7): complete EN set incl. language step, legal gate,
+         permissions step and the previously missing skip/resume keys. -->
+
+    <!-- Step 0: language (Welle 13, P3 — language = first step) -->
+    <!-- Deliberate double title: before the choice we cannot know what the user reads. -->
+    <string name="onb_lang_title">Język</string>
+    <string name="onb_lang_text">Wybierz język — zaczyna obowiązywać w całej aplikacji od razu.</string>
+    <string name="onb_lang_system">Użyj języka systemu</string>
+
+    <!-- Step 1: legal gate (Welle 13, P7) -->
+    <string name="onb_step_header_legal">Krok 1 z 5 — informacje prawne</string>
+    <string name="onb_step_text_legal">Rozwiń dokumenty i przeczytaj je krótko. Konfiguracja rusza dalej dopiero po zaakceptowaniu — przed tym żadne dane nie są wysyłane.</string>
+    <string name="onb_title">Sparuj FlipsiBridge</string>
+    <string name="onb_step_header_url">Krok 1 z 3 — adres pośrednika</string>
+    <string name="onb_step_text_url">Wpisz adres pośrednika działającego na twoim serwerze. Potem aplikacja poprosi o kod parowania.</string>
+    <string name="onb_url_label">URL pośrednika</string>
+    <string name="onb_url_hint">https://your-relay.example</string>
+    <string name="onb_url_blank_error">Brak adresu — format: https://your-relay.example</string>
+    <string name="onb_next">Dalej</string>
+    <string name="onb_step_header_code">Krok 2 z 3 — kod mostka</string>
+    <string name="onb_step_text_code">Wpisz kod parowania, którego wymaga twój pośrednik — wyświetla go konfiguracja pośrednika (token na serwerze).</string>
+    <string name="onb_code_label">Kod mostka</string>
+    <string name="onb_code_blank_error">Brak kodu — wyświetla go konfiguracja pośrednika</string>
+    <string name="onb_connect">Połącz</string>
+    <string name="onb_connecting">Łączenie z pośrednikiem …</string>
+    <string name="onb_back">Wstecz</string>
+    <string name="onb_reveal">Pokaż kod</string>
+    <string name="onb_hide">Ukryj kod</string>
+    <string name="onb_help_code_title">Kod jest błędny (401)</string>
+    <string name="onb_help_code_text">Pośrednik odrzucił kod. Wpisz go ponownie — kod jest pokazany w konfiguracji pośrednika na serwerze.</string>
+    <string name="onb_help_unreachable_title">Pośrednik nieosiągalny</string>
+    <string name="onb_help_unreachable_text">Upłynął czas albo brak sieci. Sprawdź adres i sieć oraz czy pośrednik działa — próba wraca automatycznie.</string>
+    <string name="onb_help_blocked_title">Pośrednik tymczasowo zablokowany</string>
+    <string name="onb_help_blocked_text">Za dużo nieudanych prób: pośrednik blokuje adres na kilka minut. Poczekaj chwilę, potem połącz się z poprawnym kodem.</string>
+    <string name="onb_step_header_fp">Krok 3 z 3 — potwierdź odcisk</string>
+    <string name="onb_step_text_fp">Porównaj odcisk sesji twojego telefonu z odciskiem agenta. Zgodność = zabezpieczenie end-to-end.</string>
+    <string name="onb_fp_phone_label">Odcisk telefonu (sesja)</string>
+    <string name="onb_fp_agent_label">Odcisk tożsamości agenta</string>
+    <string name="onb_fp_waiting">Oczekiwanie na uzgadnianie E2E — odcisk pojawia się przy pierwszym kontakcie z agentem.</string>
+    <string name="onb_help_prekey_title">Prekey agenta brakuje na pośredniku</string>
+    <string name="onb_fp_hint">Potwierdzenie prowadzi dalej do kroku Uprawnienia — porównanie pozostaje dostępne na czacie.</string>
+    <string name="onb_confirm">Potwierdź</string>
+    <string name="ms_title">Serwery pośredniczące</string>
+    <string name="ms_hint">Zapisane pośrednicy. Jeden wpis jest aktywny — świadoma zmiana rozłącza stare połączenie.</string>
+    <string name="ms_add">+ Dodaj serwer</string>
+    <string name="ms_active_chip">Aktywny</string>
+    <string name="ms_inactive_chip">Rozłączony</string>
+    <string name="ms_last_connected">Ostatnie połączenie</string>
+    <string name="ms_last_never">Nigdy nie połączono</string>
+    <string name="ms_last_now">Właśnie teraz</string>
+    <string name="ms_last_minutes">%1$d min temu</string>
+    <string name="ms_last_hours">%1$d godz. temu</string>
+    <string name="ms_switch">Przełącz</string>
+    <!-- W16 P21: icon buttons of the compact row (TalkBack) -->
+    <string name="ms_row_edit_a11y">Edytuj serwer</string>
+    <string name="ms_row_remove_a11y">Usuń serwer</string>
+    <string name="ms_edit">Edytuj</string>
+    <string name="ms_remove">Usuń</string>
+    <string name="ms_switch_title">Przełączyć połączenie?</string>
+    <string name="ms_switch_text">Połączenie z „%1$s” zostanie rozłączone; potem łączy się „%2$s”. Czat nieosiągalny do czasu odbudowania.</string>
+    <string name="ms_switch_confirm">Rozłącz i przełącz</string>
+    <string name="ms_cancel">Anuluj</string>
+    <string name="ms_remove_title">Usunąć profil serwera?</string>
+    <string name="ms_remove_text">Usunąć „%1$s” razem z zapisanym kodem?</string>
+    <string name="ms_remove_confirm">Usuń</string>
+    <string name="ms_add_title">Dodaj serwer</string>
+    <string name="ms_edit_title">Edytuj serwer</string>
+    <string name="ms_label_label">Nazwa (opcjonalnie)</string>
+    <string name="ms_url_label">URL pośrednika</string>
+    <string name="ms_code_label">Kod mostka</string>
+    <string name="ms_code_note">Każdy profil przechowuje swój kod w sejfie aplikacji — celowo ukryty tutaj.</string>
+    <string name="ms_save">Zapisz</string>
+    <string name="ms_url_blank_error">Format URL: https://your-relay.example</string>
+    <string name="ms_resume_title">Konfiguracja pominięta</string>
+    <string name="ms_resume_hint">Asystent konfiguracji został pominięty. Możesz otworzyć go ponownie w każdej chwili.</string>
+    <string name="ms_resume_cta">Wznów asystenta później</string>
+    <string name="onb_perm_purpose_camera">Do zdjęć/filmów na czacie: nagrania są wysyłane jako media.</string>
+    <string name="onb_perm_purpose_contacts">Kontakty: agent może czytać kontakty, gdy mu to powierzysz.</string>
+    <string name="onb_perm_purpose_location">Lokalizacja: agent może podać pozycje, gdy o to poprosisz.</string>
+    <string name="onb_perm_purpose_mic">Do wiadomości głosowych: twój głos jest nagrywany i wysyłany do twojego agenta.</string>
+    <string name="onb_perm_purpose_notifications">Powiadomienia: odpowiedzi agenta docierają do ciebie nawet przy zamkniętej aplikacji.</string>
+    <string name="onb_perm_settings">Otwórz ustawienia systemowe</string>
+    <string name="onb_perm_status_denied">Odrzucone</string>
+    <string name="onb_perm_status_granted">Przyznane</string>
+    <string name="onb_perm_title_camera">Aparat</string>
+    <string name="onb_perm_title_contacts">Kontakty</string>
+    <string name="onb_perm_title_location">Lokalizacja</string>
+    <string name="onb_perm_title_mic">Mikrofon</string>
+    <string name="onb_perm_title_notifications">Powiadomienia</string>
+    <string name="onb_step_header_perm">Uprawnienia</string>
+    <string name="onb_step_text_perm">Przejrzyj uprawnienia aplikacji — każde wymienia, do czego jest używane.</string>
+    <string name="onb_finish">Zakończ</string>
+    <string name="onb_skip">Pomiń konfigurację</string>
+</resources>

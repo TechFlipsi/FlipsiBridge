@@ -410,23 +410,24 @@ fun OnboardingScreens(
                     // Compose-State — set() re-wrappt den Baum sofort (kein
                     // Recreate), die Zeilen darunter lesen NEU, inkl. dieser.
                     val lang = AppLanguage.current.value
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        OnbLanguageTile(
-                            label = stringResource(R.string.onb_lang_de),
-                            selected = lang == AppLanguage.DE,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            AppLanguage.set(context, AppLanguage.DE)
-                        }
-                        OnbLanguageTile(
-                            label = stringResource(R.string.onb_lang_en),
-                            selected = lang == AppLanguage.EN,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            AppLanguage.set(context, AppLanguage.EN)
+                    // W34: eine Kachel je Sprache, Sprachname in eigener Schreibweise
+                    // (er wechselt nicht mit der Oberflächensprache), zwei je Zeile.
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppLanguage.SPRACHEN.chunked(2).forEach { zeile ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                zeile.forEach { tag ->
+                                    OnbLanguageTile(
+                                        label = stringResource(AppLanguage.labelRes(tag)),
+                                        selected = lang == tag,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        AppLanguage.set(context, tag)
+                                    }
+                                }
+                            }
                         }
                     }
                     TextButton(

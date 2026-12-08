@@ -13,6 +13,9 @@ build/
 /qa/
 /owasp_m*.json
 /tools/fb_qa_relay.py
+# Sprach-Werkzeug: Quell-Auszüge und Übersetzungsdateien sind Arbeitsstände
+/tools/quelle/
+/tools/*/uebersetzung-*.tsv
 
 # Virtual environments
 venv/

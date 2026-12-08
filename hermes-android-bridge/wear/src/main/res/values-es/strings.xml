@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung es: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <string name="wear_status_connected">Conectado al teléfono con FlipsiBridge</string>
+    <string name="wear_status_waiting">Abre FlipsiBridge primero en tu teléfono.</string>
+    <string name="wear_agent_working">%1$s …</string>
+    <string name="wear_phone_not_connected">Teléfono sin conexión — agente inalcanzable. Conecta el teléfono O configura el reloj autónomo (app del teléfono → reloj).</string>
+    <string name="wear_drill_hint">Conexión de perforación (TCP)</string>
+    <string name="wear_pin_title">PIN</string>
+    <string name="wear_pin_wrong">PIN incorrecto</string>
+    <string name="wear_composer_hint">Mensaje</string>
+    <string name="wear_send">Enviar</string>
+    <string name="wear_recording">Grabando …</string>
+    <string name="wear_own_status_active">Independiente (red propia)</string>
+    <string name="wear_own_status_offline">Sin red — agente inalcanzable.</string>
+
+</resources>

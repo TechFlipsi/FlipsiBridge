@@ -64,7 +64,8 @@ import com.hermesandroid.bridge.ui.FlipsiColors
  * - Freigabe-Pill an: EmberDim + SignalGreen = 5,76:1
  *
  * Strings (MERGE-LANE 18.11.): alle 25 call_*-UI-Texte leben je Locale in
- * strings.xml (DE = values/ + values-de/, EN = values-en/) — der Screen liest
+ * strings.xml (Standard values/ = Englisch, DE = values-de/, weitere Sprachen
+ * values-<Kürzel>) — der Screen liest
  * sie exklusiv über stringResource(R.string.call_*); die Klingel-Kanal-/-
  * Notification-Texte des RelayClient löst context.getString auf (Parität ×3,
  * kein DE-Literal mehr in der UI).

@@ -14,10 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.hermesandroid.bridge.R
 import java.util.Locale
 
 /**
- * W4 (App-Lane C) — In-App-Sprachwahl DE/EN, UNABHÄNGIG von der System-Sprache.
+ * W4 (App-Lane C) — In-App-Sprachwahl, UNABHÄNGIG von der System-Sprache.
+ * W34: acht Sprachen wählbar (siehe [OPTIONS]); Sprachnamen in eigener
+ * Schreibweise über [labelRes].
  *
  * Warum KEIN AppCompatDelegate.setApplicationLocales: appcompat fehlt im
  * Dep-Tree (und build.gradle ist Sperrzone) — der Verband hier wrappt rein in
@@ -25,18 +28,20 @@ import java.util.Locale
  * einen createConfigurationContext-Wrap (minSdk 26 ≥ API 17, setLocale/setLocales
  * vorhanden). Kein Activity-Recreate: der State-Wechsel re-wrapped den Baum,
  * und alle stringResource-Auflösungen unterhalb des Gates lesen dann DIESE
- * Konfiguration (Werte je Key in res/values-de + res/values-en).
+ * Konfiguration (Werte je Key in res/values-<Sprache>; die Standard-Fassung
+ * res/values ist seit W34 Englisch).
  *
  * Scope: App-UI-Strings (Compose/stringResource). Texte, die NICHT über die
  * Compose-Kette laufen (Notifications, Toasts am System vorbei, Service-Skripte),
  * folgen weiter dem System — bewusst, keine zweite Locale-Verkabelung.
  *
  * Persistenz: SharedPreferences „hermes_bridge_prefs" (dasselbe Prefs-Haus wie
- * Termux-Revival), Key „app_language“, Default „" = Systemstandard (die App-
- * Ressourcen sind deutsch → System ohne Wahl = Deutsch, System = en → EN).
+ * Termux-Revival), Key „app_language“, Default „" = Systemstandard (die
+ * System-Sprache wählt die passende Fassung; ohne eigene Fassung gilt die
+ * englische Standard-Fassung).
  *
- * A11y/Ehrlichkeit: die Wahl-Zeile zeigt drei Optionen (Systemstandard, Deutsch,
- * English) mit RadioButton-Semantik — Zustand nie nur über Farbe.
+ * A11y/Ehrlichkeit: die Wahl zeigt Systemstandard und die acht Sprachen
+ * mit RadioButton-Semantik — Zustand nie nur über Farbe.
  */
 object AppLanguage {
 
@@ -47,8 +52,37 @@ object AppLanguage {
 
     const val EN = "en"
 
+    /** W34: weitere Sprachen der Oberfläche (Reihenfolge = Anzeige-Reihenfolge). */
+    const val IT = "it"
+    const val FR = "fr"
+    const val ES = "es"
+    const val PT = "pt"
+    const val NL = "nl"
+    const val PL = "pl"
+
     /** Wahl-Optionen in Anzeige-Reihenfolge (Systemstandard zuerst). */
-    val OPTIONS = listOf(SYSTEM, DE, EN)
+    val OPTIONS = listOf(SYSTEM, DE, EN, IT, FR, ES, PT, NL, PL)
+
+    /** Die wählbaren Sprachen ohne Systemstandard. */
+    val SPRACHEN = OPTIONS.drop(1)
+
+    /**
+     * Text-Schlüssel des Sprachnamens für die Wahl-Oberfläche. Die Namen stehen
+     * in eigener Schreibweise („Italiano“, „Polski“) und wechseln nicht mit der
+     * Oberflächensprache; nur „Systemstandard“ ist übersetzt.
+     */
+    fun labelRes(tag: String): Int = when (tag) {
+        SYSTEM -> R.string.language_option_system
+        DE -> R.string.language_option_de
+        EN -> R.string.language_option_en
+        IT -> R.string.language_option_it
+        FR -> R.string.language_option_fr
+        ES -> R.string.language_option_es
+        PT -> R.string.language_option_pt
+        NL -> R.string.language_option_nl
+        PL -> R.string.language_option_pl
+        else -> R.string.language_option_system
+    }
 
     // UI-Kette. Initial SYSTEM; init() liest die Prefs idempotent (gesammelt
     // in MainActivity vor setContent — falls ein Leser ZUVOR liest, gilt der
@@ -64,7 +98,7 @@ object AppLanguage {
 
     /**
      * Prefs lesen (idempotent). MainActivity.onCreate ruft VOR setContent —
-     * davor gilt der Default SYSTEM (App-Deutsch).
+     * davor gilt der Default SYSTEM (Sprache des Systems).
      */
     fun init(context: Context) {
         if (loaded) return
@@ -83,7 +117,7 @@ object AppLanguage {
                 val lmTag = lm?.applicationLocales
                     ?.toLanguageTags()?.takeIf { it.isNotBlank() }
                     ?.substringBefore('-')
-                if (lmTag == DE || lmTag == EN) {
+                if (lmTag != null && isOption(lmTag)) {
                     if (tag != lmTag) {
                         runCatching {
                             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

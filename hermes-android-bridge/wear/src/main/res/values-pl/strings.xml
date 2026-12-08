@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung pl: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <string name="wear_status_connected">Połączono z telefonem FlipsiBridge</string>
+    <string name="wear_status_waiting">Najpierw uruchom FlipsiBridge na telefonie.</string>
+    <string name="wear_agent_working">%1$s …</string>
+    <string name="wear_phone_not_connected">Telefon niepołączony — agent nieosiągalny. Połącz telefon ALBO skonfiguruj zegarek samodzielnie (aplikacja telefonu → zegarek).</string>
+    <string name="wear_drill_hint">Połączenie ćwiczebne (TCP)</string>
+    <string name="wear_pin_title">PIN</string>
+    <string name="wear_pin_wrong">Błędny PIN</string>
+    <string name="wear_composer_hint">Wiadomość</string>
+    <string name="wear_send">Wyślij</string>
+    <string name="wear_recording">Nagrywanie …</string>
+    <string name="wear_own_status_active">Samodzielny (własna sieć)</string>
+    <string name="wear_own_status_offline">Brak sieci — agent nieosiągalny.</string>
+
+</resources>

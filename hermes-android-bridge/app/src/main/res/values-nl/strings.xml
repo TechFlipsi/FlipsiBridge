@@ -1,0 +1,968 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sprachfassung nl: übersetzt auf Grundlage der englischen Standard-Fassung (values/).
+     Namen und Reihenfolge folgen ihr; Änderungen an Texten zuerst dort vornehmen.
+-->
+<resources>
+    <string name="app_name">FlipsiBridge</string>
+    <string name="tagline">Je agent op je telefoon — handen, ogen en stem.</string>
+
+    <string name="accessibility_description">Toegankelijkheidsdienst van FlipsiBridge — laat de agent het scherm lezen en het apparaat bedienen.</string>
+
+    <string name="section_status">Status</string>
+    <string name="status_a11y">Toegankelijkheid</string>
+    <string name="status_server">Lokale server</string>
+    <string name="status_relay">Relay-verbinding</string>
+    <string name="status_auth">Koppelcode</string>
+
+    <string name="section_permissions">Machtigingen</string>
+    <string name="perm_a11y_title">Toegankelijkheidsdienst</string>
+    <string name="perm_a11y_desc">Laat de agent het scherm lezen en bedienen (tikken, vegen, apps openen).</string>
+    <string name="perm_overlay_title">Status-overlay</string>
+    <string name="perm_overlay_desc">Klein statusdisplay boven alle apps terwijl de bridge actief is.</string>
+    <string name="perm_screenrec_title">Schermopname</string>
+    <string name="perm_screenrec_desc">Voor schermafbeeldingen. Android bevestigt per sessie — standaard Android-pop-up.</string>
+    <string name="perm_revival_title">Termux auto-herstart (opt-in)</string>
+    <string name="perm_revival_desc">Herstart de lokale stack wanneer de verbinding definitief weg is. Standaard uit.</string>
+
+    <string name="section_connection">Verbinding</string>
+    <string name="conn_hint">Adres van de relay op je server. Met wss:// is de verbinding versleuteld.</string>
+    <string name="conn_url_hint">my-relay.example.com:8766</string>
+    <string name="conn_connect">Verbinden</string>
+    <string name="conn_disconnect">Verbreken</string>
+    <string name="conn_connecting">Verbinden …</string>
+    <string name="snack_connecting">Verbinding maken met de server …</string>
+    <string name="server_no_active_snack">Geen serverprofiel — voeg een server toe.</string>
+    <string name="caps_section_hint">Wat de agent op de telefoon mag doen — alles staat standaard uit.</string>
+
+    <string name="section_pairing">Koppeling</string>
+    <string name="pairing_hint">Tik om de code te kopiëren. De agent vraagt ernaar tijdens het instellen van de telefoon.</string>
+    <string name="pairing_regen">Nieuwe code genereren</string>
+
+    <!-- W16 Fixliste 32: Media gallery opens via the chat ⋮-menu overlay (tab row removed);
+         chat_tab_chat/chat_tab_mediathek dropped -->
+    <string name="mediathek_title">Media</string>
+    <string name="mediathek_back_a11y">Terug naar de chat</string>
+    <string name="mediathek_empty_title">Nog geen media</string>
+    <string name="mediathek_empty_hint">Foto\'s, spraakberichten en bestanden uit deze chat verschijnen hier.</string>
+    <string name="mediathek_section_media">Foto\'s en video\'s</string>
+    <string name="mediathek_section_voices">Spraakberichten</string>
+    <string name="mediathek_section_files">Bestanden</string>
+    <string name="mediathek_stale_hint">Dit bestand staat niet meer op het apparaat.</string>
+    <string name="mediathek_ref_hint">Alleen een verwijzing — het bestand staat niet opgeslagen op het apparaat.</string>
+    <string name="mediathek_view_fullscreen">Foto op volledig scherm tonen</string>
+    <string name="mediathek_play_voice">Spraakbericht afspelen</string>
+    <string name="mediathek_stop_voice">Afspelen stoppen</string>
+    <string name="mediathek_save_file">Opslaan in Downloads</string>
+    <string name="mediathek_saved_file">✓ Opgeslagen (Downloads)</string>
+
+    <!-- W4 App-Lane C: in-app language selection (Settings → Language) -->
+    <string name="settings_language_title">Taal</string>
+    <string name="settings_language_desc">Apptaal — onafhankelijk van het systeem.</string>
+    <string name="language_option_system">Systeemstandaard</string>
+    <string name="language_option_de">Deutsch</string>
+    <string name="language_option_en">English</string>
+    <!-- Sprachnamen in eigener Schreibweise: sie wechseln nicht mit der Oberflächensprache. -->
+    
+    
+    
+    
+    
+    
+
+    <!-- W4 App-Lane B: quoting (long-press → reply-with-quote) -->
+    <string name="chat_quote_a11y">Bericht citeren</string>
+    <string name="chat_quote_block_a11y">Geciteerd bericht van %1$s</string>
+    <string name="chat_reply_strip_label">Antwoord aan %1$s</string>
+    <string name="chat_reply_cancel_a11y">Antwoordverwijzing verwijderen</string>
+
+    <!-- W4 App-Lane B: chat search (magnifier wiring: bar + hits + jump) -->
+    <string name="chat_search_open_a11y">Chatgeschiedenis doorzoeken</string>
+    <string name="chat_search_close_a11y">Zoeken sluiten</string>
+    <string name="chat_search_hint">Chatgeschiedenis doorzoeken</string>
+    <string name="chat_search_clear_a11y">Zoekinvoer wissen</string>
+    <string name="chat_search_empty">Geen treffers</string>
+    <string name="chat_search_hit_a11y">Zoektreffer</string>
+
+    <!-- W4-FIX-JAG2 (S7): pin warning on profile switch to an unpinned host -->
+    <string name="ms_switch_nopin_warn">Let op: deze relay-host heeft geen certificaatpin — verbindingen vertrouwen dan alleen op het systeem. Pinnen heeft alleen betrekking op de eigen relay.</string>
+
+    <!-- ── Wave 13 / Settings lane: settings redesign (P2) — EN ─────────────── -->
+    <string name="settings_home_title">Instellingen</string>
+    <string name="settings_info_a11y">Over FlipsiBridge openen</string>
+    <string name="about_sheet_title">Over FlipsiBridge</string>
+    <string name="about_version_label">Versie</string>
+    <!-- W16 P20+27: Tiefe aus dem About-Sheet (Route 3, Vollansicht) -->
+
+    <!-- Wave 13 / P4: permissions with purpose + status + system jump -->
+    <string name="settings_permissions_title">Machtigingen</string>
+    <string name="settings_permissions_desc">Elke machtiging met doel en status — wijzigingen gebeuren in de Android-systeeminstellingen.</string>
+    <string name="perm_status_granted">Verleend</string>
+    <string name="perm_status_missing">Niet verleend</string>
+    <string name="perm_open_system_settings">Systeeminstellingen</string>
+    <string name="perm_notifications_title">Meldingen</string>
+    <string name="perm_notifications_desc">Toont status en berichten als Android-melding terwijl de bridge draait.</string>
+    <string name="perm_mic_title">Microfoon</string>
+    <string name="perm_mic_desc">Voor spraakberichten — alleen opname terwijl je opneemt.</string>
+    <string name="perm_camera_title">Camera</string>
+    <string name="perm_camera_desc">Voor foto\'s die je in de chat stuurt of door de agent laat maken.</string>
+    <string name="perm_location_title">Locatie</string>
+    <string name="perm_location_desc">Als je de agent naar je locatie vraagt.</string>
+    <string name="perm_allfiles_title">Alle bestanden</string>
+    <string name="perm_allfiles_desc">Toegang tot bestanden voor taken die je zelf aan de agent geeft (bijv. downloads doorzoeken).</string>
+    <string name="perm_sms_title">SMS</string>
+    <string name="perm_sms_desc">Alleen voor SMS-taken die je de agent expliciet geeft (alleen GitHub-editie).</string>
+    <string name="perm_calls_title">Gesprekken</string>
+    <string name="perm_calls_desc">Gesprekken voeren die je de agent opdraagt.</string>
+    <string name="perm_contacts_title">Contactpersonen</string>
+    <string name="perm_contacts_desc">Contacten lezen als je de agent erom vraagt.</string>
+    <string name="perm_battery_title">Batterijoptimalisatie</string>
+    <string name="perm_battery_desc">Vrijstelling van batterijoptimalisatie zodat de bridge bereikbaar blijft.</string>
+
+    <!-- Wave 13 / P10: default assistant (RoleManager) -->
+    <string name="settings_assistant_title">Standaardassistent</string>
+    <string name="settings_assistant_desc">FlipsiBridge in plaats van een andere assistent openen via de assistentknop.</string>
+    <string name="assistant_action">Instellen als standaardassistent</string>
+    <string name="assistant_status_held">FlipsiBridge is ingesteld als standaardassistent.</string>
+    <string name="assistant_status_other">Er is momenteel een andere assistent ingesteld — Android toont je de keuze.</string>
+    <string name="assistant_unavailable">Op deze Android (onder 10) kan geen standaardassistent worden ingesteld.</string>
+    <!-- W16 P12/P20: roleAvailable gate + result handler + fallback -->
+    <string name="assistant_role_unavailable_hint">De assistentrol wordt op dit apparaat momenteel niet aangeboden. Je kunt deze via de systeeminstellingen instellen.</string>
+    <string name="assistant_dialog_failed">Assistentendialoog niet begrepen</string>
+    <string name="assistant_dialog_failed_text">Android gaf geen resultaat terug. Je kunt de rol ook handmatig instellen: Systeeminstellingen → Apps → Standaard-apps → Digitale-assistent-app.</string>
+    <string name="assistant_open_default_apps">Digitale-assistent-app openen</string>
+    <!-- Wave 13 / P7b: legal (short texts, collapsible) -->
+    <string name="settings_legal_title">Juridisch</string>
+    <string name="settings_legal_desc">Colofon, privacy en gebruiksvoorwaarden.</string>
+    <string name="legal_imprint_title">Colofon</string>
+    <string name="legal_imprint_body">Aanbieder: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Oostenrijk.\n\nOnderwerp: ontwikkeling en aanbod van de FlipsiBridge-app — een hulpmiddel om je eigen Android-apparaat op afstand te bedienen via een door jezelf gerunde relayserver.\n\nGemachtigde: Fabian Kirchweger.</string>
+    <string name="legal_privacy_title">Privacy</string>
+    <string name="legal_privacy_body">Verwerkingsverantwoordelijke: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Oostenrijk.\n\nVerwerkte gegevens: de app verwerkt alleen de gegevens die de bridge nodig heeft — serveradres, koppelcode, verbindings- en apparaatstatus, plus de berichten die je schrijft en opdrachten die je geeft. Chatinhoud en -geschiedenis blijven op het apparaat.\n\nServerexploitant: FlipsiBridge verbindt alleen met de relayserver die je zelf opzet. Wie die server beheert, is verantwoordelijk voor de verwerking daarop; de app stuurt geen gegevens naar een TechFlipsi-server.\n\nVersleuteling: end-to-end-versleuteling zit ingebouwd in de app (Instellingen → Versleuteling); of deze actief is, hangt af van je server- en clientconfiguratie.\n\nJe rechten (art. 15–21 AVG): inzage, correctie, verwijdering, beperking, gegevensoverdraagbaarheid en bezwaar — schriftelijk op het bovenstaande adres. Je kunt ook een klacht indienen bij de Oostenrijkse gegevensbeschermingsautoriteit.\n\nGrondslag: uitvoering van de overeenkomst of je uitdrukkelijke toestemming (art. 6 lid 1 sub b en a AVG). Er vindt geen profilering of geautomatiseerde besluitvorming plaats.</string>
+    <string name="legal_terms_title">Gebruiksvoorwaarden</string>
+    <string name="legal_terms_body">Gebruik: FlipsiBridge wordt gratis aangeboden voor privégebruik.\n\nGarantie: de app wordt geleverd zoals hij is; wettelijke garantie is uitgesloten voor zover wettelijk toegestaan.\n\nAansprakelijkheid: TechFlipsi is alleen aansprakelijk voor opzet en grove nalatigheid en voor persoonlijk letsel. Geen aansprakelijkheid voor schade door oneigenlijk gebruik, systemen van derden of gegevensverlies.\n\nJe plichten: gebruik de app alleen op apparaten die je bezit of waarvoor je gemachtigd bent, en binnen de geldende wet.\n\nWijzigingen: deze voorwaarden kunnen veranderen; de actuele versie staat in de app onder Instellingen → Over.</string>
+    <string name="legal_accept">Ik accepteer</string>
+    <string name="support_a11y">Ondersteuningsknop: ondersteun de app met een eenmalige donatie</string>
+    <string name="support_sheet_title">Ondersteuning</string>
+    <string name="support_sheet_info">Een vrijwillig dankjewel voor de doorlopende ontwikkeling — niets is op slot, een aankoop is nooit vereist.</string>
+
+    <!-- W15 (I18n-Fix): App-weite UI-Strings — English je Key -->
+    <string name="common_cancel">Annuleren</string>
+    <string name="common_open">Openen</string>
+    <string name="common_later">Later</string>
+    <string name="common_close">Sluiten</string>
+    <string name="common_settings">Instellingen</string>
+    <string name="common_chat">Chat</string>
+    <string name="common_e2e_title">E2E-versleuteling</string>
+    <string name="common_sprache">Taal</string>
+    <string name="nav_tab_dashboard">Dashboard</string>
+    <string name="nav_tab_e2e">E2E</string>
+    <string name="badge_active">Actief</string>
+    <string name="badge_missing">ontbreekt</string>
+    <string name="badge_needed">nodig</string>
+    <string name="badge_check">controleren</string>
+    <string name="badge_possible">beschikbaar</string>
+    <string name="badge_not_active">Inactief</string>
+    <string name="badge_on">AAN</string>
+    <string name="badge_off">UIT</string>
+    <string name="a11y_open_setting">Instelling openen</string>
+    <string name="home_step_connect">Verbinding instellen</string>
+    <string name="home_state_connected">Verbonden</string>
+    <string name="home_state_pairing_needed">Koppeling vereist</string>
+    <string name="home_state_connecting">Verbinden…</string>
+    <string name="home_state_disconnected">Verbroken</string>
+    <string name="home_state_fallback">Bridgestatus</string>
+    <string name="conn_url_label">Serveradres (relay-URL)</string>
+    <string name="conn_url_label_short">Serveradres</string>
+    <string name="conn_url_placeholder">https://your-relay.example</string>
+    <string name="toast_record_granted">Schermopname goedgekeurd</string>
+    <string name="toast_record_denied">Schermopname niet goedgekeurd</string>
+    <string name="toast_notifications_granted">Meldingen toegestaan</string>
+    <string name="toast_notifications_denied">Meldingen geweigerd</string>
+    <string name="toast_health_granted">Gezondheidsmachtigingen verleend (%1$d)</string>
+    <string name="toast_health_partial">Alleen gedeeltelijk verleend — ontbreekt: %1$s</string>
+    <string name="toast_health_dialog_error">Gezondheidsdialoog opende niet (%1$s) — installeer/open Health Connect</string>
+    <string name="snack_url_missing">Voer het serveradres in</string>
+    <string name="snack_disconnected">Verbinding verbroken</string>
+    <string name="snack_code_copied">Koppelcode gekopieerd</string>
+    <string name="snack_code_regen">Nieuwe code gegenereerd — voer de nieuwe op de server in</string>
+    <string name="snack_caps_all_on">Alle %1$d mogelijkheden actief</string>
+    <string name="snack_caps_all_off">Alle mogelijkheden uitgeschakeld</string>
+    <string name="snack_caps_partial">%1$d van %2$d mogelijkheden actief — de ingrijpende blijven uit</string>
+    <string name="snack_a11y_first">Schakel eerst toegankelijkheid in (bedienen en lezen)</string>
+    <string name="action_undo">Ongedaan maken</string>
+    <string name="settings_group_server">Server</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_agents">Agenten</string>
+    <string name="settings_group_lock">App-slot</string>
+    <string name="settings_group_crypto">Versleuteling</string>
+    <string name="caps_section_title">Agentmogelijkheden</string>
+    <string name="caps_section_sub">Wat de agent op het apparaat mag doen — elke groep kan worden uitgeklapt.</string>
+    <string name="caps_master_title">Alle mogelijkheden</string>
+    <string name="caps_master_on">De agent mag alles doen wat hieronder staat.</string>
+    <string name="caps_master_off">Eén schakelaar voor alle %1$d mogelijkheden — bevestig eerst de ingrijpende.</string>
+    <string name="caps_master_a11y_all">Alle ingeschakeld</string>
+    <string name="caps_master_a11y_count">%1$d van %2$d ingeschakeld</string>
+    <string name="caps_row_a11y_on">Ingeschakeld</string>
+    <string name="caps_row_a11y_off">Uit</string>
+    <string name="caps_dialog_title">Alle mogelijkheden aanzetten?</string>
+    <string name="caps_dialog_text">Hiermee zet je ook deze ingrijpende mogelijkheden aan:</string>
+    <string name="caps_dialog_sensitive_play">Locatie, gesprekken, contacten en microfoon geven de agent toegang tot gevoelige gegevens. Android-toestemmingen (bijv. health-toestemming) blijven onveranderd en moeten apart worden gegeven. Het concept-SMS opent alleen de SMS-app — er wordt niets direct verzonden.</string>
+    <string name="caps_dialog_sensitive_github">Locatie, SMS, gesprekken, contacten en microfoon geven de agent toegang tot gevoelige gegevens. Android-toestemmingen (bijv. health-toestemming) blijven onveranderd en moeten apart worden gegeven.</string>
+    <string name="caps_dialog_without_invasive">Aanzetten zonder de ingrijpende</string>
+    <string name="caps_dialog_enable_all">Alles aanzetten</string>
+    <string name="caps_compact_desc">%1$d van %2$d mogelijkheden actief — stel ze in op het tabblad Agenten.</string>
+    <string name="countbadge_a11y">%1$d van %2$d mogelijkheden ingeschakeld</string>
+    <string name="caps_group_view">Weergave en status</string>
+    <string name="caps_group_control">Apparaat bedienen</string>
+    <string name="caps_group_write">Schrijven en zelfbeheer</string>
+    <string name="caps_group_invasive">Ingrepend — expliciet aanzetten</string>
+    <string name="cap_label_screen">Scherm lezen</string>
+    <string name="cap_desc_screen">App-titels en tekst van het display lezen</string>
+    <string name="cap_label_screen_capture">Schermafbeeldingen en opname</string>
+    <string name="cap_desc_screen_capture">Beeld of video van het scherm (Android vraagt elke keer)</string>
+    <string name="cap_label_notifications">Meldingen lezen</string>
+    <string name="cap_desc_notifications">Titel/inhoud van binnenkomende meldingen</string>
+    <string name="cap_label_clipboard">Klembord</string>
+    <string name="cap_desc_clipboard">Inhoud lezen en instellen</string>
+    <string name="cap_label_files">Bestanden lezen</string>
+    <string name="cap_desc_files">Downloads, documenten, foto\'s en muziek doorzoeken en ophalen</string>
+    <string name="cap_label_health">Gezondheidsgegevens</string>
+    <string name="cap_desc_health">Health Connect: stappen, polsslag, slaap en meer — alleen lezen</string>
+    <string name="cap_label_interaction">Apparaat bedienen</string>
+    <string name="cap_desc_interaction">Tikken, scrollen, apps openen, toetsen indrukken</string>
+    <string name="cap_label_device">Apparaathardware</string>
+    <string name="cap_desc_device">Foto, zaklamp, volume, netwerkstatus, wekker/timer</string>
+    <string name="cap_label_notify_reply">Antwoorden sturen</string>
+    <string name="cap_desc_notify_reply">Direct in meldingen antwoorden (bijv. WhatsApp)</string>
+    <string name="cap_label_files_write">Bestanden schrijven/verwijderen</string>
+    <string name="cap_desc_files_write">Bestanden plaatsen of verwijderen (destructief!)</string>
+    <string name="cap_label_location">Locatie</string>
+    <string name="cap_desc_location">GPS-positie opvragen</string>
+    <string name="cap_label_sms">SMS sturen</string>
+    <string name="cap_desc_sms">Berichten sturen in jouw naam</string>
+    <string name="cap_label_calls">Gesprek starten</string>
+    <string name="cap_desc_calls">Gesprekken voeren</string>
+    <string name="cap_label_contacts">Contacten lezen</string>
+    <string name="cap_desc_contacts">Het adresboek lezen</string>
+    <string name="cap_label_microphone">Microfoon</string>
+    <string name="cap_desc_microphone">Omgeving opnemen (wordt opgeslagen als opnamebestand)</string>
+    <string name="cap_label_sms_draft">Concept-SMS openen</string>
+    <string name="cap_desc_sms_draft">Opent de SMS-app met een ingevuld concept (GitHub-editie: direct versturen)</string>
+    <string name="pairing_card_title">Koppelcode</string>
+    <string name="pairing_card_desc">Verificatie: bridge en app op de server.</string>
+    <string name="pairing_copy_a11y">Koppelcode kopiëren</string>
+    <string name="pairing_change_hint">Alleen samen met de serverkant wijzigen (daar een nieuwe code).</string>
+    <string name="pairing_event_restored">Opslag was gewist — code automatisch hersteld (geen actie nodig)</string>
+    <string name="pairing_event_regenerated">Code is nieuw — voer de nieuwe op de server in (de banner hierboven toont de stap)</string>
+    <string name="pairing_regen_title">Nieuwe koppelcode genereren?</string>
+    <string name="pairing_regen_text">De server kent alleen de ingestelde code. Voer eerst de nieuwe code op de server in, daarna werkt de verbinding weer.</string>
+    <string name="pairing_regen_confirm">Genereren</string>
+    <string name="banner_regen_title">Koppelcode is opnieuw gegenereerd</string>
+    <string name="banner_regen_text">Stap: kopieer de code in Instellingen → voer de code op de server in → daarna verbinden.</string>
+    <string name="banner_regen_badge">NIEUWE CODE</string>
+    <string name="banner_broken_title">Koppelcode is geweigerd</string>
+    <string name="banner_broken_text">Koppeling geweigerd — genereer de code opnieuw in Instellingen of voer de code op de server in, en verbind daarna opnieuw.</string>
+    <string name="banner_broken_badge">KOPPELING</string>
+    <string name="banner_connected_title">Verbonden — bridge staat aan</string>
+    <string name="banner_connected_text">De agent kan het apparaat gebruiken — stel de mogelijkheden in op het tabblad Agenten.</string>
+    <string name="banner_connected_badge">Actief</string>
+    <string name="banner_connecting_title">Verbinden…</string>
+    <string name="banner_connecting_text">De herverbindingslus draait (1–30 s intervallen, daarna elke 5 min).</string>
+    <string name="banner_connecting_badge">VERBINDEN</string>
+    <string name="banner_failed_title">Niet verbonden</string>
+    <string name="banner_failed_badge">OFFLINE</string>
+    <string name="banner_idle_url">Vul hieronder het adres in en verbind. Herverbinding draait in de 5-minutenmodus.</string>
+    <string name="banner_idle_no_url">Stel eerst de koppelcode op de server in onder Instellingen, en verbind daarna hieronder.</string>
+    <string name="hint_stack_unreachable">Server onbereikbaar — de hulpstack start, nieuwe pogingen lopen automatisch.</string>
+    <string name="hint_retry_generic">Server onbereikbaar — nieuwe pogingen lopen automatisch. Controleer de URL in Instellingen als het blijft mislukken.</string>
+    <string name="reconnect_retry_in">Volgende poging over %1$s</string>
+    <string name="retry_unit_seconds">s</string>
+    <string name="retry_unit_minutes">min</string>
+    <string name="reconnect_retry_hint">Sluit de app volledig af en open deze opnieuw voor een directe poging.</string>
+    <string name="banner_detail_dismiss">Tip verbergen</string>
+    <string name="hint_url_invalid">Serveradres is ongeldig — controleer de URL in Instellingen en verbind opnieuw.</string>
+    <string name="hint_connect_error">Server onbereikbaar — controleer de URL in Instellingen en herstel de verbinding.</string>
+    <string name="hint_revival_failed">Termux-hulpstack kon niet starten — open Termux en controleer de machtiging daarvan.</string>
+    <string name="hint_connect_failed">Verbinding mislukt — controleer het serveradres en verbind opnieuw.</string>
+    <string name="perm_basis_title">Fundament van bediening op afstand</string>
+    <string name="perm_a11y_row_title">Toegankelijkheid (bedienen en lezen)</string>
+    <string name="perm_a11y_row_desc">Bediening op afstand, schermopvraging, tekstherkenning</string>
+    <string name="perm_battery_row_title">Batterij: geen beperkingen</string>
+    <string name="perm_battery_row_desc">Belangrijkste reden voor een stabiele verbinding — HyperOS/Doze mag de bridge niet in slaap zetten</string>
+    <string name="perm_notifications_row_title">Meldingen tonen</string>
+    <string name="perm_notifications_row_desc">Zodat verbindingskennisgevingen verschijnen (Android 13+)</string>
+    <string name="perm_autostart_row_title">Autostart</string>
+    <string name="perm_autostart_row_desc">Laat de bridge na een herstart van de telefoon vanzelf starten — opent je OEM-autostartschakelaar (%1$s).</string>
+    <string name="perm_data_title">Gegevens en display</string>
+    <string name="perm_files_row_title">Toegang tot alle bestanden</string>
+    <string name="perm_files_row_desc">Volledige lees-/schrijftoegang tot downloads en mappen</string>
+    <string name="perm_files_fallback">Instelling onbereikbaar — doe het handmatig: Instellingen → Apps → FlipsiBridge → Machtigingen</string>
+    <string name="perm_a11y_fallback">Toegankelijkheidsinstellingen onbereikbaar</string>
+    <string name="perm_record_row_title">Schermopname (MediaProjection)</string>
+    <string name="perm_record_row_desc">De Android-prompt verschijnt elke sessie opnieuw</string>
+    <string name="perm_health_row_title">Gezondheidsgegevens toestaan</string>
+    <string name="perm_health_row_desc">Health Connect-machtigingen (stappen/polsslag/slaap …) — de mogelijkheid wordt ook aangezet</string>
+    <string name="badge_health_default_off">Standaard UIT</string>
+    <string name="badge_health_missing">Health Connect ontbreekt</string>
+    <string name="badge_health_rights">%1$d / %2$d verleend</string>
+    <string name="perm_overlay_row_title">HUD-overlay</string>
+    <string name="perm_overlay_row_desc">Klein statusbordje boven alles (optioneel)</string>
+    <string name="health_missing_title">Health Connect ontbreekt</string>
+    <string name="health_missing_text">Health Connect is niet geïnstalleerd of niet actief op dit apparaat. Tik na het installeren vanuit de Play Store opnieuw op de rij “Gezondheidsgegevens toestaan”.</string>
+    <!-- W15c (MIT, hunter finding): Health rationale texts moved from the
+         activity into resources — resolved live under the AppLanguageGate. -->
+    <string name="health_rationale_title">Waarom FlipsiBridge gezondheidsgegevens leest</string>
+    <string name="health_rationale_intro">FlipsiBridge is de bridge voor mijn spraakassistent — de agent met zijn eigen server. Uit Health Connect mag hij — ALLEEN met mijn toestemming hier in Health Connect — deze waarden LEZEN: stappen, afstand, verbrande calorieën, hartslag, slaap en gewicht.</string>
+    <string name="health_rationale_usage">De gegevens voeden het dagoverzicht (bijv. polsslag melden, stappen over de dag, slaapvenster). Er wordt niets naar Health Connect GESCHREVEN, niets zonder toestemming verwijderd, geen gegevensdeling met derden — de server draait in het thuisnetwerk.</string>
+    <string name="health_rationale_change">Op elk moment te wijzigen: Health Connect → Gegevens en toegang → FlipsiBridge → zet elke machtiging aan/uit.</string>
+    <string name="health_rationale_ok">Begrepen</string>
+    <!-- W18 rest i18n: disclosure dialog (PH-7/PS-G-2) — literals → resources -->
+    <string name="disclosure_consent_note">Je toestemming wordt met datum vastgelegd — op elk moment in te trekken in de systeeminstellingen.</string>
+    <string name="disclosure_confirm">Begrepen — aanzetten</string>
+    <string name="disclosure_dismiss">Nu niet</string>
+    <string name="health_update_title">Health Connect is verouderd</string>
+    <string name="health_update_text">Het Health Connect-onderdeel heeft een update nodig (Play Store). Probeer het daarna opnieuw.</string>
+    <string name="health_denied_title">Geen gezondheidsmachtigingen verleend</string>
+    <string name="health_denied_text_v34">De systeemdialoog is geannuleerd, geweigerd of stilletjes geblokkeerd. Open de Health Connect-instellingen en verleen daar de rechten voor FlipsiBridge.</string>
+    <string name="health_denied_text_old">De machtigingsdialoog is geannuleerd of geweigerd. Probeer het opnieuw of stel de rechten handmatig in Health Connect in.</string>
+    <string name="health_open">Health Connect openen</string>
+    <string name="termux_title">Termux-herstart (speciaal geval)</string>
+    <string name="termux_desc">Alleen met een Termux-hulpstack op het apparaat — standaard UIT</string>
+    <string name="termux_hint">Herverbindingslus: 1–30 s intervallen, daarna oneindig elke 5 min met een alarm. De lus stopt bij koppelingsproblemen — geen spamwaarschuwingen.</string>
+    <string name="footer_title">Lokale bediening (USB/LAN)</string>
+    <string name="footer_url">http://%1$s:8765 — alleen thuisnetwerk</string>
+    <string name="footer_desc">De normale werking loopt via de relayserver (hierboven) — zo heeft de agent ook onderweg toegang.</string>
+    <!-- W16 (Punkt 26): update check/info push — NO in-app install anymore -->
+    <string name="update_channel_name">Updates</string>
+    <string name="update_channel_desc">Kennisgeving wanneer er een nieuwere FlipsiBridge-versie beschikbaar is</string>
+    <string name="update_notify_title">Update beschikbaar</string>
+    <string name="update_notify_text">FlipsiBridge %1$s is beschikbaar</string>
+    <string name="crypto_title">End-to-end-versleuteling</string>
+    <string name="crypto_no_session">Nog geen actieve E2E-sessie — de handshake loopt automatisch zodra de agent verbindt.</string>
+    <string name="crypto_active_session">Actieve sessie per agent: vergelijk de vingerafdrukken (Chat → knop voor vingerafdrukcontrole).</string>
+    <string name="crypto_session_fp">Sessievingerafdruk (%1$s)</string>
+    <string name="crypto_agent_fp">Agent-identiteitsvingerafdruk</string>
+    <string name="crypto_compare_hint">Controle: tik in de chat op de knop voor vingerafdrukcontrole — de agent bevestigt automatisch (✓ overeenkomst / ✗ afwijkend = rood).</string>
+    <string name="crypto_banner_close_a11y">Kennisgeving sluiten</string>
+    <string name="chat_list_title">Agenten</string>
+    <string name="chat_list_title_sub">Direct praten met de gekoppelde agenten — live via de relay.</string>
+    <string name="dash_agents_sub">Live status van de gekoppelde agenten.</string>
+    <!-- W26 (agents central, App-Brief paragraph 2): cron counter +
+         manages-cron per agent tile (sources: cron.status per agent_id +
+         agent.info caps per version-fail-soft) + the jump into the cron tab
+         per agent context (clock icon, 48 dp touch target). -->
+    <string name="dash_cron_managed_suffix">beheert: cron</string>
+    <!-- W26 (add agent, admin device per gate): invitation world —
+         create/list/revoke per relay contract (the code lives only in the
+         create ack; lists carry only the masked look per PII rule). -->
+    <string name="invite_card_title">Agent toevoegen</string>
+    <string name="invite_card_hint">Een nieuwe agent verbindt met een uitnodigingscode in plaats van zijn token met de relay — eenmalige code, na de TTL verlopen.</string>
+    <string name="invite_create_action">Uitnodigingscode maken</string>
+    <string name="invite_created_snack">Uitnodigingscode gemaakt — geldig %1$d min.</string>
+    <string name="invite_created_snack_open">Uitnodigingscode gemaakt.</string>
+    <string name="invite_error_snack">Actie mislukt (%1$s).</string>
+    <string name="invite_revoked_snack">Uitnodiging ingetrokken.</string>
+    <string name="invite_timeout_snack">Geen antwoord van de relay — de knop is weer vrij, probeer het opnieuw.</string>
+    <string name="invite_send_failed_snack">Niet verzonden — geen relayverbinding.</string>
+    <string name="invite_copy_snack">Uitnodigingscode gekopieerd</string>
+    <!-- W26d (F1): plain words per error family (ErrorWordsRules) — snacks
+         carry understandable reasons instead of machine codes. -->
+    <string name="error_word_too_many">te veel openstaande uitnodigingen — trek eerst oude in</string>
+    <string name="error_word_not_found">doel niet gevonden — is waarschijnlijk al verwijderd</string>
+    <string name="error_word_denied">geweigerd — alleen een beheerapparaat kan dit</string>
+    <string name="error_word_invalid">details onbruikbaar — controleer ze en probeer het opnieuw</string>
+    <string name="error_word_error">fout in de uitwisseling — probeer het opnieuw</string>
+    <string name="error_word_agent_unknown">agent onbekend — ververs de agentenlijst</string>
+    <string name="invite_pending_hint">Wacht op de relay …</string>
+    <string name="invite_list_title">Actieve uitnodigingen</string>
+    <string name="invite_list_empty">Geen actieve uitnodigingen.</string>
+    <string name="invite_hint_unlabeled">Uitnodiging</string>
+    <string name="invite_meta_ttl">%1$d min</string>
+    <string name="invite_meta_uses">%1$d keer</string>
+    <!-- W26d (F4): remaining time instead of entry TTL (the expires_at data is there). -->
+    <string name="invite_meta_remaining">verstrijkt over %1$d min</string>
+    <string name="invite_meta_remaining_soon">verstrijkt over %1$d min — bijna op</string>
+    <string name="invite_meta_expired">verlopen</string>
+    <!-- W26d (F3): end status of the last shown code. -->
+    <string name="invite_code_lapsed">De code is verlopen.</string>
+    <string name="invite_code_revoked">De code is ingetrokken.</string>
+    <string name="invite_copy_a11y">Code kopiëren</string>
+    <string name="invite_ttl_hint">Geldig %1$d min · eenmalig gebruik</string>
+    <string name="invite_code_display_hint">Kopieer de code en overhandig haar aan de agentdienst — deze verbindt ermee in plaats van met zijn token.</string>
+    <string name="invite_revoke_a11y">Uitnodiging intrekken</string>
+    <string name="invite_revoke_title">Uitnodiging intrekken?</string>
+    <string name="invite_revoke_text">Code %1$s wordt ongeldig — agenten die haar nog niet hebben gebruikt, verbinden er niet langer mee.</string>
+    <string name="invite_revoke_confirm">Intrekken</string>
+
+    <string name="dash_open_cron_a11y">Geplande taken van %1$s openen</string>
+    <plurals name="dash_agent_cron_count">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+
+    <string name="dash_no_agents">Nog geen agenten</string>
+    <string name="dash_no_agents_desc">Na verbinding met de relay verschijnen hier alle gekoppelde agenten met live status — wie online is, wie op dit moment werkt en waaraan.</string>
+    <string name="dash_no_messages">Nog geen berichten</string>
+    <string name="dash_last_active">Laatst actief %1$s</string>
+    <string name="dash_no_activity">Nog geen activiteit</string>
+    <string name="dash_working">werkt … (%1$s)</string>
+    <!-- W18 chain: Sub-agent slots (agent.status) — title.
+         Slot labels come from the server (machine word), no client special cases. -->
+    <string name="dashboard_sub_agents_title">Subagenten</string>
+    <string name="dash_model_label">Model %1$s</string>
+    <!-- W15c (hunter B5/A): dashboard labels as resources — DashboardRules
+         returns LabelRes (R constant + args), the UI resolves them live.
+         Days/agent counts are plural resources (“1 day ago”/“1 agent”
+         stays correct in singular, DE and EN alike). -->
+    <string name="dash_busy">Bezig</string>
+    <string name="dash_just_now">net nu</string>
+    <string name="dash_minutes_ago">%1$d min geleden</string>
+    <string name="dash_hours_ago">%1$d uur geleden</string>
+    <string name="dash_online_count">%1$d online</string>
+    <string name="dash_busy_count">%1$d bezig</string>
+    <plurals name="dash_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <plurals name="dash_agent_count">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <string name="a11y_open_agent_chat">Chat met %1$s openen</string>
+    <string name="chat_list_search_hint">Agenten doorzoeken</string>
+    <string name="chat_filter_all">Alles</string>
+    <string name="chat_filter_online">Online</string>
+    <string name="chat_filter_offline">Offline</string>
+    <string name="chat_list_empty_result">Geen agent komt overeen met de zoekopdracht.</string>
+    <string name="chat_list_no_messages">Nog geen berichten</string>
+    <string name="chat_list_back_a11y">Terug naar de agentenlijst</string>
+    <string name="chat_error_close_a11y">Foutmelding sluiten</string>
+    <string name="chat_send_failed">Chat: verzenden mislukt — %1$s. Controleer de verbinding en verzend opnieuw.</string>
+    <string name="chat_send_failed_unknown">onbekende fout</string>
+    <string name="chat_backfill_progress">Chatgeschiedenis synchroniseren …</string>
+    <!-- HIG-W19 (english): honest empty states without demo data + media
+         errors per locale — no "Media:" prefix, WHAT + ACTION over literals -->
+    <string name="chat_empty_no_agents">Nog geen agenten gekoppeld</string>
+    <string name="chat_empty_no_agents_hint">Open Instellingen › Servers en koppel een agent.</string>
+    <string name="chat_empty_first_message">Nog geen berichten — schrijf het eerste bericht aan %1$s.</string>
+    <string name="chat_media_permission_missing">Microfoonmachtiging ontbreekt — verleen haar in Instellingen › Machtigingen.</string>
+    <string name="chat_media_too_short">Spraakbericht te kort — neem het wat langer opnieuw op.</string>
+    <string name="chat_media_record_failed">Opname mislukt — probeer het opnieuw.</string>
+    <string name="chat_media_generic_error">Spraakbericht onleesbaar — probeer het opnieuw.</string>
+    <string name="chat_media_unreadable">Media: bestand niet leesbaar — haal het opnieuw op in de galerijweergave.</string>
+    <string name="chat_media_too_large">Media: te groot (max %1$s)</string>
+    <string name="chat_e2e_missing">Chat: geen actieve E2E-sessie — vingerafdrukcontrole pas mogelijk als er verbinding is</string>
+    <!-- W18-1a: hidden chat.fp_check control frame — result line (ChatScreen
+         FpCheckNotice), NEVER a chat bubble -->
+    <string name="chat_fp_check_ok">Vingerafdrukcontrole geslaagd — de vingerafdrukken komen overeen.</string>
+    <string name="chat_fp_check_failed">Vingerafdrukcontrole MISLUKT — de vingerafdrukken wijken af (banner hierboven).</string>
+    <string name="chat_status_queued">⏱ In de wachtrij</string>
+    <string name="chat_status_queued_desc">Bericht wacht in de relaybuffer</string>
+    <string name="chat_status_delivered">✓✓ Bezorgd</string>
+    <string name="chat_status_delivered_desc">Bezorgd bij de agent</string>
+    <string name="chat_status_read">✓✓ Gelezen</string>
+    <string name="chat_status_read_desc">Gelezen door de agent</string>
+    <string name="chat_status_failed">✕ Mislukt</string>
+    <string name="chat_status_failed_desc">Verzenden mislukt</string>
+    <string name="chat_status_sent">✓ Verzonden</string>
+    <string name="chat_status_sent_desc">Verzonden naar de relay</string>
+    <string name="chat_upload_failed">✕ %1$s</string>
+    <string name="chat_upload_done">✓ Overgedragen (%1$d delen)</string>
+    <string name="chat_upload_progress">⏳ Upload %1$d/%2$d delen</string>
+    <string name="chat_upload_failed_desc">Upload mislukt: %1$s</string>
+    <string name="chat_upload_progress_desc">Upload loopt: %1$d van %2$d delen</string>
+    <string name="chat_reply_after_s">Antwoord na %1$s s</string>
+    <string name="chat_reply_after_long_s">Antwoord na %1$s seconden</string>
+    <string name="chat_tts_chip">🔊 Voorlezen · Stop</string>
+    <string name="chat_tts_stop_a11y">Voorlezen stoppen</string>
+    <string name="chat_input_hint">Schrijf een bericht</string>
+    <string name="chat_input_hint_recording">Spraakbericht wordt opgenomen…</string>
+    <string name="chat_attach_a11y">Bijlage toevoegen (foto, bestand, spraakbericht)</string>
+    <string name="chat_model_picker_a11y">Model kiezen: %1$s</string>
+    <string name="media_photo_tap_a11y">Foto %1$s — tik om te vergroten</string>
+    <string name="media_photo_full_a11y">Foto %1$s (volledig scherm)</string>
+    <string name="media_voice_title">Spraakbericht</string>
+    <string name="media_voice_fetching_a11y">Spraakbericht wordt opgehaald</string>
+    <string name="media_voice_fetch_a11y">Spraakbericht naar het apparaat ophalen</string>
+    <string name="media_voice_failed">Niet ophaalbaar — haal opnieuw op</string>
+    <string name="media_voice_pending">Staat nog niet op het apparaat</string>
+    <string name="media_voice_missing_file">Spraakbericht — bestand ontbreekt</string>
+    <string name="media_voice_no_service">Spraakbericht — ophaaldienst onbeschikbaar</string>
+    <!-- W16 B2 (Fixliste 31/30b): WhatsApp-style voice bubble + hold-to-record. -->
+    <string name="media_voice_pause_a11y">Spraakbericht pauzeren</string>
+    <string name="chat_tts_voice_prepare">Audio wordt gegenereerd …</string>
+    <string name="chat_tts_voice_prepare_a11y">Audio van het spraakbericht wordt gegenereerd — een ogenblik</string>
+    <!-- W33 P7 a: TTS error texts follow the app/system language; the speech
+         language is derived from the device (incl. Italian) instead of fixed
+         German. chat_tts_missing_data carries the language name as %1$s. -->
+    <string name="chat_tts_missing_data">Geen %1$s-stemgegevens geïnstalleerd — voorlezen niet mogelijk</string>
+    <string name="chat_tts_no_engine">Geen tekst-naar-spraak-engine gevonden — voorlezen onbeschikbaar</string>
+    <string name="chat_tts_lang_german">Duits</string>
+    <string name="chat_tts_lang_english">Engels</string>
+    <string name="chat_tts_lang_italian">Italiaans</string>
+    <string name="chat_voice_too_short">Opname te kort — wordt verwijderd</string>
+    <string name="chat_voice_recording_swipe_hint">‹ Veeg om te annuleren</string>
+    <string name="chat_voice_recording_cancel_active">Loslaten = annuleren</string>
+    <string name="chat_voice_recording_cancel_a11y">Opname annuleren</string>
+    <string name="chat_voice_recording_holding_a11y">Opname, %1$s — loslaten verzendt het spraakbericht</string>
+    <string name="media_image_load_failed">Afbeelding kon niet worden geladen — bestand niet beschikbaar (haal het opnieuw op in de galerijweergave).</string>
+    <string name="composer_title">Model</string>
+    <string name="composer_auto">Auto</string>
+    <string name="composer_auto_sub">Standaard van de agent</string>
+    <string name="composer_chip_auto_a11y">A = Auto: het standaardmodel van de agent uit de config is in gebruik — tik om model en denken te openen</string>
+    <string name="composer_chip_manual_a11y">M = Handmatig: voor deze chat is een ander model gekozen — tik om model en denken te openen</string>
+    <string name="composer_chip_auto">A</string>
+    <string name="composer_chip_manual">M</string>
+    <string name="composer_chip_a11y">Model en denken openen — toont het actieve model</string>
+    <string name="composer_active_line">Actief: %1$s · Denken: %2$s</string>
+    <string name="composer_active_line_model">Actief: %1$s</string>
+    <string name="composer_no_list">Er is nog geen modellenlijst van de server ontvangen — Auto blijft actief.</string>
+    <string name="composer_read_aloud">Lees agentantwoorden voor op het apparaat</string>
+    <string name="lock_title">FlipsiBridge zit op slot</string>
+    <string name="app_lock_ok">OK</string>
+    <string name="lock_subtitle">Voer de PIN in om chat en instellingen te openen</string>
+    <string name="lock_locked">Op slot — nog %1$d s</string>
+    <string name="lock_error_locked">Te veel pogingen — nog %1$d s op slot</string>
+    <string name="lock_error_attempts">Verkeerde PIN — nog %1$d pogingen</string>
+    <string name="lock_error_final">Verkeerde PIN — de volgende mislukte poging zet kort op slot</string>
+    <string name="lock_device_unlock">Ontgrendelen met het apparaatslot</string>
+    <string name="lock_device_confirm">Apparaatslot bevestigen</string>
+    <string name="lock_settings_title">PIN-slot</string>
+    <string name="lock_active_desc">Actief — chatinhoud wordt pas zichtbaar na invoer van de PIN of het apparaatslot.</string>
+    <string name="lock_inactive_desc">Uit — de app opent zonder slot. Met een PIN bescherm je chat en instellingen.</string>
+    <string name="lock_set">PIN instellen</string>
+    <string name="lock_change">PIN wijzigen</string>
+    <string name="lock_remove">PIN verwijderen</string>
+    <string name="lock_biometric_title">Openen met het apparaatslot</string>
+    <string name="lock_biometric_need_pin">Stel eerst een PIN in.</string>
+    <string name="lock_biometric_no_credential">Geen apparaatslot ingesteld — maak eerst een schermslot in het systeem aan.</string>
+    <string name="lock_biometric_hint">Vingerprint/gezicht/apparaat-PIN in plaats van de app-PIN.</string>
+    <string name="lock_auto_title">Automatisch op slot</string>
+    <string name="lock_auto_desc">Zet de app op slot nadat hij zo lang op de achtergrond stond.</string>
+    <string name="lock_auto_30s">Na 30 seconden</string>
+    <string name="lock_auto_3m">Na 3 minuten</string>
+    <string name="lock_auto_never">Nooit</string>
+    <string name="lock_privacy_note">PIN en salt blijven lokaal op het apparaat (verzegeld in de Android-keystore) — geen synchronisatie via het netwerk.</string>
+    <string name="lock_field_current">Voer de huidige PIN in</string>
+    <string name="lock_field_new">Nieuwe PIN (4–6 cijfers)</string>
+    <string name="lock_field_repeat">Herhaal de nieuwe PIN</string>
+    <string name="lock_msg_changed">PIN gewijzigd.</string>
+    <string name="lock_msg_set">PIN ingesteld — de app zet vanaf nu op slot.</string>
+    <string name="lock_msg_format">Er zijn 4–6 cijfers vereist.</string>
+    <string name="lock_msg_keystore">Keystore onbeschikbaar — de PIN kon niet worden opgeslagen.</string>
+    <string name="lock_msg_generic">Fout (%1$s) — probeer het opnieuw.</string>
+    <string name="lock_msg_removed">App-slot verwijderd — de app opent weer zonder PIN.</string>
+    <string name="lock_msg_remove_failed">Verwijderen mislukt — probeer het opnieuw.</string>
+    <string name="lock_msg_locked_retry">Te veel pogingen — probeer het later opnieuw.</string>
+    <string name="lock_msg_wrong">Verkeerde PIN.</string>
+    <string name="lock_msg_mismatch">De PIN-codes komen niet overeen — voer ze opnieuw in.</string>
+    <string name="lock_confirm">Bevestigen</string>
+    <string name="lock_next">Volgende</string>
+
+    <!-- W15 (Lücken-Schluss): EN je Key -->
+    <string name="chat_send_a11y">Verzenden</string>
+    <string name="media_kind_image">Foto</string>
+    <string name="media_kind_video">Video</string>
+    <string name="media_kind_file">Bestand</string>
+    <string name="media_attach_title">Bijlage verzenden</string>
+    <string name="media_attach_photo">Foto of video</string>
+    <string name="media_attach_voice_record">Spraakbericht opnemen</string>
+    <string name="media_voice_fetch_btn">⬇ Ophalen</string>
+    <string name="media_voice_fetching_btn">⏳ Ophalen…</string>
+    <string name="media_voice_play_a11y">Spraakbericht afspelen</string>
+    <string name="media_voice_stop_a11y">Afspelen stoppen</string>
+    <string name="media_saved_downloads">✓ Opgeslagen (Downloads)</string>
+    <string name="media_save_downloads">⬇ Opslaan in Downloads</string>
+    <string name="media_saved_app_folder">Bestand in de app-map: %1$s</string>
+    <string name="media_saved_a11y">Opgeslagen in Downloads</string>
+    <string name="media_save_a11y">Bestand opslaan in Downloads</string>
+    <string name="composer_thinking_title">Denken</string>
+    <string name="composer_read_aloud_title">Voorlezen</string>
+    <string name="composer_effort_a11y">Denkniveau</string>
+    <string name="composer_effort_off">Uit</string>
+    <string name="composer_effort_light">Licht</string>
+    <string name="composer_effort_high">Hoog</string>
+    <string name="composer_effort_max">Max</string>
+    <string name="e2e_xdh_unavailable">Versleuteling is op dit apparaat niet beschikbaar</string>
+
+    <!-- W16 Fixliste 30a: composer = WA pill + inline round send/mic button -->
+    <string name="chat_mic_a11y_start">Spraakbericht opnemen</string>
+    <string name="chat_mic_a11y_stop">Spraakbericht afronden en verzenden</string>
+
+    <!-- W16 Fixliste 16: compact AI-Act marking inside the bubble meta row -->
+    <string name="chat_ki_badge">AI</string>
+    <string name="chat_ki_badge_a11y">Gegenereerd door AI</string>
+
+    <!-- W16 Fixliste 32: ⋮-menu in the chat header + agent profile/chat design/delete -->
+    <string name="chat_menu_a11y">Meer opties</string>
+    <string name="chat_menu_view_agent">Agent bekijken</string>
+    <string name="chat_menu_design">Chatontwerp</string>
+    <string name="chat_menu_model">Model en denken</string>
+    <string name="chat_menu_mediathek">Mediagalerij openen</string>
+    <string name="chat_menu_fp">FP-controle</string>
+    <string name="chat_menu_delete">Chat verwijderen</string>
+    <string name="agent_avatar_a11y">Agent-profielfoto</string>
+    <string name="agent_avatar_change">Profielfoto wijzigen</string>
+    <string name="agent_avatar_remove">Profielfoto verwijderen</string>
+    <string name="agent_avatar_failed">Kon deze foto niet toevoegen — kies de foto opnieuw.</string>
+    <string name="agent_sheet_name_label">Naam</string>
+    <string name="agent_sheet_hint">De naam komt van de bridge (opgeslagen sessie) — hier alleen-lezen.</string>
+    <string name="design_sheet_title">Chatontwerp</string>
+    <string name="design_sheet_state_default">Achtergrond: ingebouwd patroon</string>
+    <string name="design_sheet_state_photo">Achtergrond: galerijfoto</string>
+    <string name="design_wallpaper_standard">Ingebouwd patroon (standaard)</string>
+    <string name="design_wallpaper_photo">Galerijfoto kiezen</string>
+    <string name="chat_delete_title">Chat verwijderen?</string>
+    <string name="chat_delete_text">Alle berichten van deze chat worden verwijderd — dit kan niet ongedaan worden gemaakt. De versleutelde sessie (E2E-sleutels) blijft behouden.</string>
+    <string name="chat_delete_confirm">Verwijderen</string>
+    <string name="snack_code_in_use">Deze code is al met een ander apparaat verbonden — verbreek de verbinding daar om hier te koppelen.</string>
+    <string name="snack_handshake_bad_token">Koppelcode geweigerd — de code past niet bij de relay; koppel opnieuw in de app.</string>
+    <string name="snack_handshake_device_revoked">Apparaat is verwijderd — koppel opnieuw bij de server om hier weer te verbinden.</string>
+    <string name="snack_handshake_device_cap">Apparaatlimiet bereikt — verwijder een apparaat bij de server om hier te koppelen.</string>
+    <string name="pw_card_title">Koppelwachtwoord</string>
+    <string name="pw_card_hint">Extra wachtwoord voor nieuwe koppelingen op deze server. Wordt alleen als hash opgeslagen (PBKDF2 met salt) — nooit in platte tekst.</string>
+    <string name="pw_status_on">Wachtwoordbeveiliging actief</string>
+    <string name="pw_status_off">Wachtwoordbeveiliging inactief</string>
+    <string name="pw_input_label">Nieuw wachtwoord (min. 8 tekens)</string>
+    <string name="pw_button_set">Wachtwoord instellen</string>
+    <string name="pw_button_clear">Beveiliging verwijderen</string>
+    <string name="pw_min_error">Wachtwoord te kort — ten minste 8 tekens.</string>
+    <string name="pw_saved">Koppelwachtwoord ingesteld — alleen de hash werd opgeslagen.</string>
+    <string name="pw_cleared">Koppelwachtwoord verwijderd.</string>
+    <string name="pw_error">Server weigerde of is onbereikbaar — controleer verbinding en code.</string>
+    <string name="pw_prompt_title">Koppelwachtwoord vereist</string>
+    <string name="pw_prompt_text">Deze server vereist code ÉN wachtwoord. Voer het koppelwachtwoord in (min. 8 tekens).</string>
+    <string name="pw_prompt_confirm">Opslaan en verbinden</string>
+    <string name="pw_prompt_dismiss">Annuleren</string>
+    <string name="onb_pw_label">Koppelwachtwoord</string>
+    <string name="onb_pw_needed_note">De server vereist code ÉN wachtwoord — voer het wachtwoord in en verbind opnieuw.</string>
+    <string name="onb_pw_needed_title">Koppelwachtwoord vereist</string>
+    <string name="onb_pw_needed_text">De server vereist code ÉN wachtwoord — de code zelf was correct. Voer het wachtwoord in en verbind opnieuw.</string>
+    <string name="mtls_title">mTLS-certificaat</string>
+    <string name="mtls_choose">Certificaat kiezen</string>
+    <string name="mtls_unavailable">Certificaatkeuze hier niet beschikbaar</string>
+    <string name="mtls_device_ok">Apparaatcertificaat actief: %1$s</string>
+    <string name="mtls_device_none">Nog geen apparaatcertificaat — de server geeft er een uit (knop).</string>
+    <string name="mtls_request">Certificaat aanvragen</string>
+    <string name="mtls_enrolling">Aanvragen …</string>
+    <string name="mtls_enroll_ok">Certificaat geïnstalleerd (%1$s) — wordt bij de mTLS-handshake aan de relay aangeboden.</string>
+    <string name="mtls_no_profile">Geen serverprofiel — verbind eerst een server.</string>
+    <string name="mtls_no_code">Geen koppelcode in het profiel — maak er een op de server aan en ververs het profiel.</string>
+    <string name="mtls_code_used">De code is al gebruikt — genereer op de server een nieuwe koppelcode.</string>
+    <string name="mtls_enroll_error">Certificaataanvraag mislukt (%1$s) — controleer de koppelcode en probeer het opnieuw.</string>
+    <!-- W20 Multi-Gerät: Geräte-Verwaltung (B7) -->
+    <string name="dev_card_title">Apparaten</string>
+    <string name="dev_card_hint">Apparaten zijn met de relay gekoppeld. Verwijderen meldt een apparaat af — daarna heeft het een nieuwe goedkeuring nodig.</string>
+    <string name="dev_empty">Geen apparaten gemeld — geen bekend (register)apparaat en geen momenteel verbonden apparaat.</string>
+    <string name="dev_idle_removal_hint">Wordt na 14 dagen zonder verbinding automatisch verwijderd.</string>
+    <!-- W26d (R5): the hint per REAL env value (device_idle_days, relay.state
+         frame) — 0 = sweep off ⇒ the hint stays away entirely. -->
+    <string name="dev_idle_removal_hint_days">Wordt na %1$d dagen zonder verbinding automatisch verwijderd.</string>
+    <!-- W26d (F6): the honest notice instead of a silently hidden card (two
+         devices with the same id length make the own admin mask ambiguous). -->
+    <string name="invite_mask_ambiguous_hint">Verschillende apparaten delen dezelfde apparaat-id-lengte — dit apparaat kan daardoor niet als beheerapparaat worden geïdentificeerd. Geef de apparaten afzonderlijke namen (Instellingen › Apparaten), dan verschijnt het uitnodigingsbeheer weer.</string>
+    <string name="dev_this_device">Dit apparaat</string>
+    <string name="dev_admin_badge">Beheerder</string>
+    <string name="dev_remove_action">Verwijderen</string>
+    <string name="dev_revoke_title">Apparaat verwijderen?</string>
+    <string name="dev_revoke_text">%1$s wordt afgemeld en kan pas opnieuw verbinden na een nieuwe goedkeuring. De versleutelde sessie (E2E) voor dit apparaat eindigt.</string>
+    <string name="dev_revoke_confirm">Verwijderen</string>
+    <string name="dev_pairing_title">Koppelverzoek</string>
+    <string name="dev_pairing_alias_suggest">Voorgesteld: %1$s</string>
+    <string name="dev_pairing_meta">ID: %1$s · IP: %2$s</string>
+    <string name="dev_pairing_meta_noip">ID: %1$s</string>
+    <string name="dev_pairing_ttl">Nog %1$s</string>
+    <string name="dev_pairing_accept">Aanvaarden</string>
+    <string name="dev_pairing_deny">Weigeren</string>
+    <!-- W23-9 (Lane U9): device rename + wizard name prompt (W23-9) -->
+    <string name="device_rename">Hernoemen</string>
+    <string name="device_alias_label">Apparaatnaam</string>
+    <string name="device_alias_save">Opslaan</string>
+    <string name="device_alias_saved">Naam opgeslagen</string>
+    <string name="device_alias_prompt">De relay reageerde niet — probeer het hernoemen later opnieuw.</string>
+    <string name="device_alias_error">De relay weigerde het hernoemen.</string>
+    <string name="onb_step_header_name">Je apparaat</string>
+    <string name="onb_step_text_name">Geef dit apparaat een naam zodat je het herkent in de apparaatenlijst — bijv. “Keukentablet” of “Garagetelefoon”. Optioneel: je kunt ook zonder naam verdergaan.</string>
+    <string name="onb_device_name_skip">Overslaan</string>
+
+    <!-- W21 CALL (P4-P6): call UI — ringing card, active strip, grants, ring channel -->
+    <string name="call_ring_kind_voice">Inkomende spraakoproep</string>
+    <string name="call_ring_kind_generic">Inkomende oproep</string>
+    <string name="call_ringing_a11y">Inkomende oproep van %1$s — kaart met aanvaarden en weigeren</string>
+    <string name="call_ring_icon_a11y">Oproepicoon</string>
+    <string name="call_action_decline">Weigeren</string>
+    <string name="call_action_decline_a11y">Oproep weigeren</string>
+    <string name="call_action_accept">Aanvaarden</string>
+    <string name="call_action_accept_a11y">Oproep aanvaarden</string>
+    <string name="call_active_a11y">Oproep met %1$s gaande, %2$s</string>
+    <string name="call_active_status">Oproep is actief · %1$s</string>
+    <string name="call_action_hangup">Ophangen</string>
+    <string name="call_action_hangup_a11y">Oproep beëindigen</string>
+    <string name="call_action_talk">Spreken</string>
+    <string name="call_action_talk_recording">Opname — loslaten</string>
+    <string name="call_action_talk_a11y">Stembeurt starten (vasthouden)</string>
+    <string name="call_action_talk_recording_a11y">Opname bezig — loslaten om te verzenden</string>
+    <string name="call_action_screengrab">Screenshot</string>
+    <string name="call_action_screengrab_confirm">Bevestigen (3 s)</string>
+    <string name="call_action_screengrab_a11y">Screenshot naar de agent sturen (bevestiging vereist)</string>
+    <string name="call_action_screengrab_confirm_a11y">Verzending van de screenshot bevestigen — drie seconden</string>
+    <string name="call_steer_on">Schermsturing aan</string>
+    <string name="call_steer_off">Schermsturing uit</string>
+    <string name="call_steer_cap_missing">Sturing uit</string>
+    <string name="call_steer_on_a11y">De agent mag het scherm besturen — tik om het uit te zetten</string>
+    <string name="call_steer_off_a11y">De agent mag het scherm niet besturen — tik om het toe te staan</string>
+    <string name="call_channel_name">Oproepen</string>
+    <string name="call_channel_description">Inkomende oproepen van je agenten</string>
+    <!-- W23-10 (outbound lane): outgoing call — Besitzer calls the agent from the app -->
+    <string name="call_button_a11y">Agent %1$s bellen</string>
+    <string name="call_outgoing_klingeln">Klingelt…</string>
+    <string name="call_outgoing_a11y">Uitgaande oproep naar %1$s — kaart met annuleren</string>
+    <string name="call_action_cancel">Annuleren</string>
+    <string name="call_action_cancel_a11y">Oproep annuleren</string>
+    <string name="call_history_outgoing_label">Uitgaande oproep (%1$s)</string>
+    <string name="call_history_outgoing_a11y">Uitgaande oproep beëindigd, duur %1$s</string>
+    <string name="call_history_outgoing_missed">Uitgaande oproep · Geen antwoord</string>
+    <string name="call_history_outgoing_missed_a11y">Uitgaande oproep — geen antwoord</string>
+    <!-- W21 ASSISTANT PACKAGE (G2/G5 card) -->
+    <string name="assistant_pkg_bubble_title">Overlaybel boven alle apps</string>
+    <string name="assistant_pkg_bubble_ready_desc">Tikken opent de steminvoer</string>
+    <string name="assistant_pkg_bubble_need_perm_desc">Machtiging ontbreekt — sta overlays toe voor de bel</string>
+    <string name="assistant_pkg_bubble_grant_action">Overlaymachtiging verlenen</string>
+    <string name="assistant_pkg_bubble_grant_a11y">Overlaymachtiging voor de assistentbel verlenen</string>
+    <string name="assistant_pkg_bubble_grant_unavailable">OEM-route niet beschikbaar — zoek de overlaymachtiging in de systeeminstellingen</string>
+    <string name="assistant_pkg_screen_context_title">Schermcontext</string>
+    <string name="assistant_pkg_screen_context_desc">Toestemming per sessie — de agent mag het scherm alleen lezen met expliciete toestemming</string>
+    <string name="assistant_pkg_screen_context_no_session">Geen sessie — toestemming wordt na de volgende agentstart opnieuw gevraagd</string>
+    <string name="assistant_pkg_screen_context_grant_a11y">Schermcontext is toegestaan voor deze sessie — tik om het in te trekken</string>
+    <string name="assistant_pkg_screen_context_ask_a11y">Om schermcontext in deze sessie vragen — tik om het toe te staan</string>
+    <!-- PH-6/P24: history seal + full-text search index -->
+    <string name="history_seal_breach_title">De geschiedenis kan niet worden geladen</string>
+    <string name="history_seal_breach_body">In het geschiedenisbestand ontbreekt een geldige zegel (bescherming bij rust) — het laden wordt geweigerd. Na verwijdering begint een nieuwe, verzegelde geschiedenis.</string>
+    <string name="history_seal_breach_action_clear">Geschiedenis verwijderen</string>
+    <string name="search_index_building">Zoekindex wordt gebouwd …</string>
+    <!-- F1 (18.11.2026): dashboard card "Scheduled tasks" (cron.status) -->
+    <string name="dash_cron_title">Geplande taken</string>
+    <string name="dash_cron_running">lopend</string>
+    <string name="dash_cron_planned">gepland</string>
+    <string name="dash_cron_paused">gepauzeerd</string>
+    <string name="dash_cron_overdue">overschreden</string>
+    <string name="dash_cron_in_minutes">over %1$d min</string>
+    <string name="dash_cron_in_hours">over %1$d uur</string>
+    <string name="dash_cron_ago_minutes">%1$d min geleden</string>
+    <string name="dash_cron_ago_hours">%1$d uur geleden</string>
+    <!-- Singular rescue per count ("1 day" not "1 days", like the dash_days_ago plural) -->
+    <plurals name="dash_cron_in_days">
+        <item quantity="one">in %1$d day</item>
+        <item quantity="other">in %1$d days</item>
+    </plurals>
+    <plurals name="dash_cron_ago_days">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <!-- W23-11-App (Part 1): 5th tab "Scheduled tasks" — empty state +
+         generic fallback group (agent names come from presence, never
+         hardcoded). Tab label + title share dash_cron_title. -->
+    <string name="cron_screen_empty">Nog geen geplande taken</string>
+    <string name="cron_screen_empty_sub">Ze verschijnen hier per agent zodra een agent-gateway geplande taken meldt.</string>
+    <string name="cron_group_unknown">Zonder agenttoewijzing</string>
+    <!-- W26d (F5): the empty state per (empty) focus group (0 jobs). -->
+    <string name="cron_group_empty">Geen geplande taken — deze agent beheert cron maar heeft er nog geen.</string>
+    <string name="cron_screen_no_lists">Van de agenten zijn nog geen takenlijsten ontvangen</string>
+    <string name="cron_screen_no_lists_sub">De takenlijst van een agent verschijnt hier zodra ze binnenkomt.</string>
+    <string name="cron_group_not_loaded">De lijst is nog niet van deze agent geladen.</string>
+    <!-- W23-11-App (Part 2): per-row task deletion — confirmation dialog +
+         cron.remove reply channel (fail-soft snack on not-supported/error). -->
+    <string name="cron_delete_a11y">Taak verwijderen</string>
+    <string name="cron_delete_dialog_title">Taak verwijderen?</string>
+    <string name="cron_delete_dialog_text">“%1$s” wordt definitief van de gateway verwijderd — de volgende uitvoering wordt geannuleerd.</string>
+    <string name="cron_delete_confirm">Verwijderen</string>
+    <string name="cron_removed_snack">Taak verwijderd — de lijst wordt bijgewerkt.</string>
+    <string name="cron_remove_not_supported_snack">Verwijderen wordt door deze gateway niet ondersteund.</string>
+    <string name="cron_remove_error_snack">Verwijderen mislukt (%1$s).</string>
+    <string name="cron_remove_send_failed_snack">Verwijderen is niet verzonden — geen relayverbinding.</string>
+    <!-- W23-11-App (Part 3): completion notices — notification texts built
+         from the frames (agent.subagent_done / agent.idle_transition) +
+         toggles (Settings › App). Sub-stage status words ×3, unknown = raw. -->
+    <!-- W26-App: full cron management — pause/resume toggle + create dialog
+         (FAB per cap-gated: management elements only per reported agent.info caps,
+         version-fail-soft without fake offers).
+ -->
+    <string name="cron_pause_a11y">Taak pauzeren</string>
+    <string name="cron_resume_a11y">Taak hervatten</string>
+    <string name="cron_paused_snack">Taak gepauzeerd — de lijst wordt bijgewerkt.</string>
+    <string name="cron_resumed_snack">Taak hervat — de lijst wordt bijgewerkt.</string>
+    <string name="cron_toggle_not_supported_snack">Pauzeren/hervatten wordt door deze gateway niet ondersteund.</string>
+    <string name="cron_toggle_error_snack">Pauzeren/hervatten mislukt (%1$s).</string>
+    <string name="cron_toggle_send_failed_snack">De verzochte actie is niet verzonden — geen relayverbinding.</string>
+    <string name="cron_no_answer_snack">Geen antwoord van de gateway — geen herhaling.</string>
+    <!-- W29-App (SUB-F): Kappen-Hinweis am Cron-Gruppen-Kopf — jobs_truncated
+         sagt nur DASS gekappt wurde (Backend-Cap je Frame), nie wie viele:
+         KEIN erfundenes „+N“. -->
+    <string name="cron_truncated_hint">Meer taken beschikbaar</string>
+    <string name="cron_add_a11y">Taak maken</string>
+    <string name="cron_add_dialog_title">Taak maken</string>
+    <string name="cron_add_agent_label">Doelagent</string>
+    <string name="cron_add_name_label">Naam</string>
+    <string name="cron_add_name_error">Een naam is vereist (max. %1$d tekens).</string>
+    <string name="cron_add_schedule_label">Planning</string>
+    <string name="cron_add_mode_repeat">Herhaling</string>
+    <string name="cron_add_mode_once">Eenmaal</string>
+    <string name="cron_add_cronexpr_label">Cron-expressie</string>
+    <string name="cron_add_cronexpr_hint">bijv. 0 9 * * 1-5 (5–7 velden)</string>
+    <string name="cron_add_expr_error">Cron-expressie ongeldig — bijv. 0 9 * * 1-5.</string>
+    <string name="cron_add_date_label">Datum (JJJJ-MM-DD)</string>
+    <string name="cron_add_time_label">Tijd (UU:MM)</string>
+    <string name="cron_add_date_error">Datum ongeldig (JJJJ-MM-DD).</string>
+    <string name="cron_add_time_error">Tijd ongeldig (UU:MM).</string>
+    <string name="cron_add_once_hint">Gepland op: %1$s</string>
+    <string name="cron_add_prompt_label">Prompt</string>
+    <string name="cron_add_prompt_required">Een prompt is vereist — hij draagt de taak voor de gateway (max. %1$d tekens).</string>
+    <string name="cron_add_create">Maken</string>
+    <string name="cron_add_created_snack">Taak gemaakt — de lijst wordt bijgewerkt.</string>
+    <string name="cron_add_not_supported_snack">Taken maken wordt door deze gateway niet ondersteund.</string>
+    <string name="cron_add_error_snack">Taak maken is mislukt (%1$s).</string>
+    <string name="cron_add_send_failed_snack">Aanmaken is niet verzonden — geen relayverbinding.</string>
+    <!-- W29-App (SUB-F, F6): EHRliche Verweigerungs-Snacks je sendCron*-Grund
+         (§AKTIONEN-MIT-ERGEBNIS) — der Stand-Fall snackt EHR OHNE Verbriefung/
+         Träger; der Verbindungs-Fall bleibt den bestehenden cron_*_send_failed-Snacks. -->
+    <string name="cron_remove_refused_snack">Verwijderen niet beschikbaar — de taak heeft geen beheer-id.</string>
+    <string name="cron_toggle_refused_snack">Actie niet beschikbaar — de taak heeft geen beheer-id.</string>
+    <string name="cron_add_refused_snack">Maken niet beschikbaar — aanmaken is op de doelagent niet beschikbaar.</string>
+
+    <string name="notify_subagent_title">Subagent is klaar</string>
+    <string name="notify_subagent_body">%1$s (%2$s)</string>
+    <string name="notify_agent_body">%1$s is klaar</string>
+    <string name="cron_sub_status_completed">voltooid</string>
+    <string name="cron_sub_status_interrupted">onderbroken</string>
+    <string name="cron_sub_status_failed">mislukt</string>
+    <string name="settings_notify_group">Voltooiingskennisgevingen van agenten</string>
+    <string name="settings_notify_subagent_title">Subagent is klaar</string>
+    <string name="settings_notify_subagent_sub">Melding wanneer een subagent zijn werk afrondt.</string>
+    <string name="settings_notify_agent_title">Agent is klaar</string>
+    <string name="settings_notify_agent_sub">Melding wanneer een hoofdagent geen werk meer heeft.</string>
+    <string name="call_screengrab_failed">Screenshot onleesbaar — RAM-kopie verwijderd.</string>
+    <string name="call_screengrab_failed_reason">Screenshot mislukt: %1$s</string>
+    <string name="call_screengrab_sent">Screenshot naar de agent gestuurd — er is geen kopie bewaard.</string>
+    <string name="call_screengrab_confirm_hint">Screenshot naar de agent — tik binnen 3 s opnieuw om te bevestigen.</string>
+    <string name="call_screengrab_talk_failed">Stembeurt mislukt: </string>
+    <string name="call_screengrab_cap_missing">Screenshotmogelijkheid staat uit — zet haar aan in Instellingen › Mogelijkheden.</string>
+    <!-- W22 MERGE (i18n): Assistant lane B — bubble service (G2) -->
+    <string name="assistant_bubble_a11y">Steminvoer van de assistent starten</string>
+    <string name="assistant_bubble_channel_name">Assistentbel</string>
+    <string name="assistant_bubble_channel_desc">Houdt de overlaybel boven alle apps — tikken start de steminvoer</string>
+    <string name="assistant_bubble_notif_title">Assistentbel is actief</string>
+    <string name="assistant_bubble_notif_text">Tik op de bel om de steminvoer te starten</string>
+    <string name="assistant_pkg_bubble_toggle_a11y">De overlaybel boven alle apps aan- of uitzetten</string>
+    <string name="assistant_pkg_bubble_start_failed">De bel kon niet starten — machtiging of het systeem blokkeerde het; probeer het opnieuw.</string>
+    <string name="assistant_pkg_bubble_perm_pending">Het scherm voor de overlaymachtiging staat open — de bel activeert wanneer je hier terugkeert.</string>
+    <string name="assistant_pkg_bubble_perm_unreachable">Scherm voor de overlaymachtiging niet bereikbaar — systeeminstellingen → apps → FlipsiBridge → weergeven boven andere apps.</string>
+    <!-- W22 MERGE (i18n): Assistant lane B — mini panel + share dialog (G11) -->
+    <string name="assistant_panel_input_hint">Vraag of bericht …</string>
+    <string name="assistant_panel_default_name">Assistent</string>
+    <string name="assistant_panel_close_a11y">Minipaneel sluiten</string>
+    <string name="assistant_panel_chip_remove_a11y">Paginacontext verwijderen</string>
+    <string name="assistant_panel_mic">Mic</string>
+    <string name="assistant_panel_mic_a11y">Spraakbericht opnemen</string>
+    <string name="assistant_panel_send">Verzenden</string>
+    <string name="assistant_panel_send_a11y">Naar de actieve chat verzenden</string>
+    <string name="assistant_share_dialog_title">Naar FlipsiBridge verzenden</string>
+    <string name="assistant_share_chip_prefix">Pagina: %1$s</string>
+    <string name="assistant_share_no_url">Geen link in de gedeelde inhoud — de pagina-acties hebben een adres nodig.</string>
+    <string name="assistant_share_action_send">Naar de agent sturen</string>
+    <string name="assistant_share_action_send_a11y">De gedeelde inhoud naar de actieve chat sturen</string>
+    <string name="assistant_share_action_ask">Vraag over de pagina</string>
+    <string name="assistant_share_action_ask_a11y">Een vraag stellen over de gedeelde pagina</string>
+    <string name="assistant_share_action_summarize">Samenvatten</string>
+    <string name="assistant_share_action_summarize_a11y">De gedeelde pagina laten samenvatten</string>
+    <!-- W22 MERGE (i18n): lane E — OSS licenses screen (PH8-T7) -->
+    <string name="about_oss_title">Open-sourcelicenties</string>
+    <string name="about_oss_entry_note">App-afhankelijkheden met licentie en copyright</string>
+    <string name="oss_intro">Essentiële afhankelijkheden van de app (naam — versie — licentie, copyright hieronder). De volledige licentieteksten staan in de bronrepo van elk project.</string>
+    <string name="oss_empty">Geen vermeldingen.</string>
+    <string name="oss_base_attribution">FlipsiBridge is gebouwd op hermes-android (MIT-licentie). Copyright (c) 2026 Raul (hermes-android, origineel); Copyright (c) 2026 Fabian Kirchweger / TechFlipsi (FlipsiBridge-aanpassingen).</string>
+    <string name="oss_license_ref">Projectversie %1$s. De volledige licentie (bestand LICENSE, MIT) staat in de bronrepo van de app.</string>
+    <!-- W22 MERGE (i18n): lane E — AGB gate, decline dialog (PH8-T6) -->
+    <string name="agb_accept_btn">Aanvaarden</string>
+    <string name="agb_decline_btn">Weigeren</string>
+    <string name="agb_decline_title">App sluiten?</string>
+    <string name="agb_decline_text">FlipsiBridge kan alleen worden gebruikt met aanvaarde gebruiksvoorwaarden en privacyverklaring. Weigeren sluit de app — op je apparaat wordt niets gewijzigd.</string>
+    <string name="agb_decline_exit">Sluiten</string>
+    <string name="agb_decline_stay">Verder lezen</string>
+    <!-- W22 MERGE (i18n): lane C — global chat history search (PH-6) -->
+    <string name="chat_global_search_title">Meer treffers in geschiedenissen</string>
+    <string name="chat_global_search_searching">Geschiedenissen doorzoeken…</string>
+    <string name="chat_global_search_index_building">Zoekindex wordt gebouwd…</string>
+    <string name="chat_global_search_no_index">Nog geen geschiedenis geïndexeerd</string>
+    <string name="chat_global_search_empty">Geen verdere treffers</string>
+    <string name="chat_global_search_capped">Ingekort — eerste de beste treffers</string>
+    <string name="chat_global_search_building_partial">De index wordt nog gebouwd — resultaten kunnen onvolledig zijn</string>
+    <string name="chat_global_search_unknown_agent">Onbekende agent</string>
+    <string name="chat_global_search_jump_label">Naar deze treffer springen</string>
+
+    <!-- W22 MERGE-2: call history + call settings + assistant share leftovers -->
+    <string name="call_stt_failed">Spraakherkenning mislukt — gebruik de praatknop</string>
+    <string name="call_stt_unavailable">Handsfree spraak is op dit apparaat niet beschikbaar — gebruik de praatknop</string>
+    <string name="call_stt_handsfree">Handsfree</string>
+    <string name="call_stt_handsfree_listening">Handsfree — luistert</string>
+    <string name="call_stt_handsfree_a11y">Handsfreemodus — tik voor de praatknop</string>
+    <string name="call_stt_handsfree_listening_a11y">Handsfree herkenning is actief — tik voor de praatknop</string>
+    <string name="call_stt_long_a11y">Lang indrukken voor handsfree spraak op het apparaat</string>
+    <string name="call_history_bubble">Oproep (%1$s)</string>
+    <string name="call_history_bubble_a11y">Oproep beëindigd, duur %1$s</string>
+    <string name="call_history_missed">Gemiste oproep · Tik om te antwoorden</string>
+    <string name="call_history_missed_a11y">Gemiste oproep — tik om in de chat te antwoorden</string>
+    <string name="call_missed_callback_draft">Bel mij alstublieft terug.</string>
+    <!-- W33-M9: chat trace for a missed call (even without notification permission). -->
+    <string name="call_missed_trace">Gemiste oproep</string>
+    <string name="settings_call_title">Oproepen</string>
+    <string name="settings_call_record_title">Gespreksgeschiedenis opnemen</string>
+    <string name="settings_call_record_desc">Beëindigde en gemiste oproepen verschijnen in de chatgeschiedenis. Uit: oproepen laten geen spoor na.</string>
+    <string name="settings_call_record_a11y">Opslaan van de gespreksgeschiedenis in-/uitschakelen</string>
+    <string name="assistant_assist_content_desc">Versleutelde assistentbridge</string>
+    <string name="assistant_share_delivered_toast">In de chat voorbereid — controleer en verzend daar</string>
+    <string name="assistant_share_ask_template">“Vraag over deze pagina (%1$s): ”</string>
+    <string name="assistant_share_summarize_template">“Vat de inhoud van deze pagina kort samen: %1$s”</string>
+
+    <!-- W24 (Tablet-Unterstützung): a11y-Label der Navigationsschiene (Lane-A-Grundlage; Rail-Bau folgt in Lane B). -->
+    <string name="rail_a11y">Primaire navigatie</string>
+    <!-- W26 (Audit: hardcoded DE notification texts — i18n) -->
+    <string name="chat_channel_name">Chatberichten</string>
+    <string name="chat_channel_description">Inkomende antwoorden van je agenten</string>
+    <string name="notify_chat_public_text">Nieuw bericht</string>
+    <string name="bridge_fg_channel_description">Houdt de bridge naar de server in leven</string>
+    <string name="bridge_fg_notification_text">Bridge is actief</string>
+    <string name="notify_boot_title">FlipsiBridge is niet actief</string>
+    <string name="notify_boot_text">Open de app kort na de herstart om de bridge te verbinden.</string>
+
+
+<!-- W30 M2-L: Uhr-Pairing „Eigenständig“ (Design-SSOT §3/§8) -->
+    <string name="wear_card_title">Horloge</string>
+    <string name="wear_status_none">Geen horloge gekoppeld</string>
+    <string name="wear_status_active">Standalone (eigen netwerk)</string>
+    <string name="wear_start_button">Horloge-standalone instellen</string>
+    <string name="wear_reprovision_button">Horloge herkoppelen</string>
+    <string name="wear_reprovision_hint">Is de code bij de relay gewisseld? Het horloge ontvangt de nieuwe configuratie via de horlogelink — geen herinstelling aan de pols.</string>
+    <string name="wear_back_mirror_button">Terug naar de spiegelmodus</string>
+    <string name="wear_step_config">Configuratie overgedragen</string>
+    <string name="wear_step_keys">Sleutels gegenereerd / vingerafdruk</string>
+    <string name="wear_step_release">Vrijgave onder apparaten</string>
+    <string name="wear_step_slot">Eigen slot</string>
+    <string name="wear_step_e2e">End-to-end is actief</string>
+    <string name="wear_fingerprint_label">Horlogevingerafdruk</string>
+    <string name="wear_abort_no_link">Horlogelink niet actief — open FlipsiBridge op het horloge en probeer het opnieuw.</string>
+    <string name="wear_abort_cfg">Het horloge kon de configuratie niet aannemen (%1$s). Probeer het opnieuw.</string>
+    <string name="wear_abort_link_later">Horlogeproces is afgebroken (%1$s). Probeer het opnieuw.</string>
+    <string name="wear_denied_password">Horloge weigerde: bij de relay is een koppelwachtwoord ingesteld. Verwijder het wachtwoord (Apparaten → Wachtwoord) en koppel opnieuw.</string>
+    <string name="wear_denied_generic">Horloge geweigerd bij de relay (%1$s). Probeer het opnieuw.</string>
+    <string name="wear_release_hint">Verleen de vrijgave in de koppelingsgate hieronder (Apparaten), TTL 10 minuten.</string>
+    <string name="crash_hint_title">Crash gedetecteerd</string>
+    <string name="crash_hint_message">De app werd onverwacht beëindigd op %1$s.</string>
+    <string name="crash_hint_show">Rapport tonen en verzenden</string>
+    <string name="crash_hint_later">Later</string>
+    <string name="crash_dialog_title">Crashrapport</string>
+    <string name="crash_dialog_send">Rapport verzenden</string>
+    <string name="crash_dialog_close">Sluiten</string>
+    <string name="crash_dialog_none">Geen crashrapport beschikbaar.</string>
+    <string name="crash_dialog_privacy">Het rapport bevat: tijd, appversie, Android-versie, apparaat, fouttype, foutmelding en stack trace. Geen berichten, geen serveradressen, geen sleutels — bestandspaden en adressen in de fouttekst zijn gemaskeerd.</string>
+    <string name="crash_report_subject">FlipsiBridge-crashrapport</string>
+    <string name="crash_report_about_entry">Crashrapport</string>
+</resources>
