@@ -102,7 +102,8 @@ import com.hermesandroid.bridge.ui.assistant.AssistantShareBus
 import com.hermesandroid.bridge.ui.call.CallActiveStrip
 import com.hermesandroid.bridge.ui.call.CallAudioRoute
 import com.hermesandroid.bridge.ui.call.CallOutgoingOverlay
-import com.hermesandroid.bridge.ui.call.CallRingingOverlay
+// W34 (Issue 9, Teil B): CallRingingOverlay-Import ENTFERNT — die Klingel-Karte
+// lebt nun auf BridgeScreen-Ebene (über allen Registern).
 import com.hermesandroid.bridge.ui.call.CallSpeechRecognizer
 import com.hermesandroid.bridge.ui.rules.LocalWindowSizeClass
 import com.hermesandroid.bridge.ui.rules.WindowFoldRules
@@ -2257,26 +2258,11 @@ fun ChatScreen(
         )
     }
 
-            // ── Klingel-Karte als OVERLAY über beiden Zuständen
-            // (Annehmen/Ablehnen sind 48-dp-Pills in CallScreen, Vibration über
-            // den Ring-Kanal des RelayClient).
-            if (callSession?.phase == CallRules.Phase.RINGING && callSession != null &&
-                callAlias != null
-            ) {
-                val cs = callSession!!
-                CallRingingOverlay(
-                    session = cs,
-                    alias = callAlias,
-                    onAccept = { RelayClient.acceptCall() },
-                    onDecline = { RelayClient.declineCall() },
-                    // W33-L23 A: Boden-Nachlass des Scaffold (Tab-Leiste) an
-                    // das Overlay weitergeben — wie bei den Bodies (die
-                    // laufen weiter unter der Leiste durch, NUR das
-                    // Overlay hebt sich).
-                    bodenFreiraum = padding.calculateBottomPadding(),
-                )
-            }
-            // ── AUSGEHENDER Anruf — dieselbe Overlay-Ebene (reagiert in
+            // ── W34 (Issue 9, Teil B): die Klingel-Karte (CallRingingOverlay)
+            // lebt NUN auf BridgeScreen-Ebene (über ALLEN Registern, EIN Ort)
+            // — der Doppel hier im Chat-Tab ist ENTFERNT. CallOutgoingOverlay,
+            // CallActiveStrip und die übrige Anruf-Bindung bleiben.
+            // ── AUSGEHENDER Anruf — Overlay-Ebene (reagiert in
             // Liste UND Conversation, z. B. Tap an der Agenten-Kachel): Vollbild
             // „Klingeln …“ + Abbrechen. Der Agent nimmt mit dem BESTAND
             // call_invite.enc derselben call_id ab → CallActiveStrip übernimmt.

@@ -113,7 +113,10 @@ import com.hermesandroid.bridge.policy.DisclosureState
 import com.hermesandroid.bridge.policy.DisclosureDialogHost
 import com.hermesandroid.bridge.auth.PairingManager
 import com.hermesandroid.bridge.client.HealthDataBridge
+import com.hermesandroid.bridge.client.CallRules
 import com.hermesandroid.bridge.client.RelayClient
+// W34 (Issue 9, Teil B): Klingel-Karte über allen Registern (BridgeScreen-Ebene).
+import com.hermesandroid.bridge.ui.call.CallRingingOverlay
 import com.hermesandroid.bridge.client.AgentDoneNotifyRules  // W23-11-App TEIL 3: Fertigmeldungs-Toggles (Prefs-SSOT)
 import com.hermesandroid.bridge.crypto.CryptoEngine
 import com.hermesandroid.bridge.media.ScreenRecorder
@@ -1298,6 +1301,33 @@ fun BridgeScreen(
                 RoutePanes(padding)
             }
         }
+    }
+
+    // ── W34 (Issue 9, Teil B): Klingel-Karte EINMAL, über ALLEN Registern ──
+    // Vorher hing die Karte NUR im Chat-Tab (ChatScreen, Call-Overlay-Ebene)
+    // — in Status/Einstellungen/Cron blieb sie weg (Issue-9-Befund). Der
+    // Aufruf auf dieser Ebene (GLEICHE Ebene wie AboutSheetHost, NACH dem
+    // Scaffold) überdeckt Scaffold + alle Panes; AppLockGate (PIN-Sperre)
+    // liegt in MainActivity ÜBER BridgeScreen — die Karte bleibt bewusst
+    // UNTER der App-Sperre. EIN Ort — der Chat-Tab-Doppel hängt ab.
+    val ringSession by RelayClient.callSession.collectAsState()
+    val ringAgents by RelayClient.agents.collectAsState()
+    val ringAlias = ringSession?.let { cs ->
+        CallRules.displayName(
+            ringAgents.firstOrNull { it.agentId == cs.agentId }?.displayName,
+            cs.agentId,
+        )
+    }
+    if (ringSession?.phase == CallRules.Phase.RINGING && ringAlias != null) {
+        CallRingingOverlay(
+            session = ringSession!!,
+            alias = ringAlias!!,
+            onAccept = { RelayClient.acceptCall() },
+            onDecline = { RelayClient.declineCall() },
+            // BridgeScreen trägt KEINEN Leistenslot (bottomBar 0 dp, siehe
+            // Scaffold-Kommentar W28) — kein Boden-Nachlass nötig.
+            bodenFreiraum = 0.dp,
+        )
     }
 
     // ── W16 P20+P27: About-Sheet (EIN Ort für Version + Rechtliches) ──────

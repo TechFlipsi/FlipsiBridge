@@ -9,10 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.compose.runtime.Immutable  // Anzeige-Datenstabilität (AgentEntry)
@@ -183,15 +187,21 @@ object RelayClient {
     private const val HELLO_ACK_RETRY_BACKOFF_MS = 1_000L
 
     // ── Ring-Benachrichtigung ──
-    // Klingel = eigener HIGH-Kanal MIT Vibrations-Muster (CallRules.RING_-
-    // VIBRATION_PATTERN). Bewusst KANAL-Vibration statt Vibrator-API: die
-    // Manifest-Erlaubnis android.permission.VIBRATE existiert NICHT (keine
-    // Lane durfte sie nachtragen) — die Kanal-Schwingung läuft über die
-    // erteilte POST_NOTIFICATIONS und stoppt mit dem Notification-Cancel
-    // (Annahme/Ablehnen/Timeout/Ende). Heads-up (kein full-screen-lock):
-    // USE_FULL_SCREEN_INTENT fehlt ebenfalls am Manifest — setFullScreenIntent
-    // degradiert dort ehrlich auf Heads-up (§3.6-Wunsch, Bedarf notiert).
-    private const val CALL_NOTIFY_CHANNEL = "fb_call"
+    // Klingel = eigener HIGH-Kanal MIT Vibrationsmuster (CallRules.RING_-
+    // VIBRATION_PATTERN). W34 (Issue 9, Teil B) bringt den hörbaren/spürbaren
+    // Ring ins Laufen: android.permission.VIBRATE und USE_FULL_SCREEN_INTENT
+    // sind im Manifest deklariert — die Kanal-Schwingung läuft ECHT und
+    // setFullScreenIntent zeigt die Vollbild-Karte (play-Bau ohne das Recht:
+    // ehrliche Heads-up-Degradierung, CallRingRules/Play-Overlay). Der KLINGEL-
+    // TON läuft seitdem als APP-SCHLEIFE (CallRingtone, isLooping) — ein
+    // Benachrichtigungs-Kanal klingt nur EINMAL je Einblendung und lässt sich
+    // nach dem ersten Anlegen nicht mehr ändern; darum NEUE Kanal-Kennungen
+    // aus CallRingRules.kanalId(schleifeLaueft): der Schleifen-Kanal (v2)
+    // bleibt stumm (Ton und Vibration enden synchron mit stopCall-
+    // RingNotification), der Rückfall-Kanal (beep) trägt den Standard-Klingel-
+    // ton als Kanalton. Der alte Kanal „fb_call" wird nach dem Anlegen
+    // gelöscht (Totholz). Ton-/Vibration-Ausgabe stoppt mit dem Notification-
+    // Cancel (Annahme/Ablehnen/Timeout/Ende/Trennen).
     private const val CALL_NOTIFY_ID = 8000
         // J1-FIX: Anzeige-Fenster der ENDED-Session im StateFlow (10 s).
         private const val ENDED_KEEP_MS = 10_000L
@@ -4151,21 +4161,45 @@ object RelayClient {
 
     private fun startCallRingNotification(session: CallRules.CallSession) {
         val ctx = appContext ?: return
+        // W34 (Issue 9, Teil B): ZUERST die Klingel-Ton-Schleife aus der App —
+        // sie klingelt auch OHNE Benachrichtigungs-Deklaration (Recht fehlt /
+        // Nutzer lehnt ab). Die App-Schleife statt Kanalton: ein Kanal klingt
+        // nur EINMAL je Einblendung und lässt sich nach dem ersten Anlegen
+        // nicht mehr ändern (CallRingRules-KDoc).
+        val schleifeLaueft = CallRingtone.start(ctx)
+        val kanal = CallRingRules.kanalId(schleifeLaueft)
         // Android 13+ ohne POST_NOTIFICATIONS: Karte in der Chat-Route bleibt
-        // die Anzeige (Request-Lauf existiert in BridgeScreen).
+        // die Anzeige (Request-Lauf existiert in BridgeScreen). Die Schleife
+        // läuft WEITER (Klingeln hörbar, Karte unterdrückt ehrlich).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.i(TAG, "ANRUF: Ring ohne Notification-Erlaubnis still — Vollbild-Karte in der Chat-Route")
+            Log.i(TAG, "ANRUF: Ring ohne Notification-Erlaubnis — Ton-Schleife läuft, Karte in der Chat-Route")
             return
         }
         runCatching {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val kanalTon: AudioAttributes? =
+                    if (schleifeLaueft) {
+                        null  // Schleife spielt den Ton — der Kanal bleibt stumm
+                    } else {
+                        // Rückfall: KEINE App-Schleife → der Kanal muss
+                        // klingeln (Standard-Klingelton, USAGE_NOTIFICATION_
+                        // RINGTONE — Klingel-Verband, keine Medien-Route).
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    }
+                val ringUri: Uri =
+                    runCatching {
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI
                 nm.createNotificationChannel(
                     NotificationChannel(
-                        CALL_NOTIFY_CHANNEL,
+                        kanal,
                         // MERGE-LANE 18.11.: Klingel-Kanal-Texte je Locale (×3).
                         ctx.getString(R.string.call_channel_name),
                         NotificationManager.IMPORTANCE_HIGH,
@@ -4173,8 +4207,12 @@ object RelayClient {
                         description = ctx.getString(R.string.call_channel_description)
                         enableVibration(true)
                         vibrationPattern = CallRules.RING_VIBRATION_PATTERN
+                        kanalTon?.let { setSound(ringUri, it) }
                     },
                 )
+                // Alter Kanal „fb_call" (stumm, vor W34 angelegt — ein Kanal
+                // lässt sich nach dem Anlegen nicht mehr ändern): Totholz räumen.
+                runCatching { nm.deleteNotificationChannel("fb_call") }
             }
             val alias = CallRules.displayName(
                 _agents.value.firstOrNull { it.agentId == session.agentId }?.displayName,
@@ -4186,7 +4224,25 @@ object RelayClient {
                     .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val notif = NotificationCompat.Builder(ctx, CALL_NOTIFY_CHANNEL)
+            // W34 (Issue 9, Teil B): AKTIONEN direkt an der Karte — Annehmen/
+            // Ablehnen ohne App-Rundgang über den Chat-Tab. getBroadcast an den
+            // NICHT exportierten Empfänger (CallActionReceiver, Manifest-Filter
+            // mit denselben Literalen); Zeichenketten aus EINEM Ort
+            // (CallRingRules); je Aktion ein EIGENER requestCode, sonst
+            // überschreibt der letzte PendingIntent den ersten.
+            val annahme = PendingIntent.getBroadcast(
+                ctx, CALL_NOTIFY_ID + 1,
+                Intent(ctx, CallActionReceiver::class.java)
+                    .setAction(CallRingRules.AKTION_ANNEHMEN),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val ablehnung = PendingIntent.getBroadcast(
+                ctx, CALL_NOTIFY_ID + 2,
+                Intent(ctx, CallActionReceiver::class.java)
+                    .setAction(CallRingRules.AKTION_ABLEHNEN),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notif = NotificationCompat.Builder(ctx, kanal)
                 .setSmallIcon(R.drawable.ic_call)
                 .setContentTitle(alias)
                 // MERGE-LANE 18.11.: Klingel-Fallback je Locale — aus den
@@ -4204,8 +4260,28 @@ object RelayClient {
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(tap)
                 .setOngoing(true)
-                // §3.6-FSI-Wunsch: ohne Manifest-Erlaubnis degradiert dies
-                // ehrlich auf Heads-up (kein Crash, kein Stillstand).
+                // W34 (Issue 9, Teil B): die zwei Karten-Aktionen —
+                // Beschriftungen aus call_action_accept/decline (vorhandene
+                // Texte, keine neuen Übersetzungen).
+                .addAction(
+                    NotificationCompat.Action.Builder(
+                        0,
+                        ctx.getString(R.string.call_action_accept),
+                        annahme,
+                    ).build(),
+                )
+                .addAction(
+                    NotificationCompat.Action.Builder(
+                        0,
+                        ctx.getString(R.string.call_action_decline),
+                        ablehnung,
+                    ).build(),
+                )
+                // Sicherheitsnetz: Klingel hört STRENG hinter dem Ring-Fenster
+                // auf (Adapter-Fenster + Grace), falls kein Ende-Weg greift.
+                .setTimeoutAfter(CallRules.RING_TIMEOUT_MS + 5000L)
+                // §3.6-FSI-Wunsch: W34 — Manifest-Recht vorhanden; play-Bau
+                // (Recht entzogen) degradiert ehrlich auf Heads-up.
                 .setFullScreenIntent(tap, true)
                 .build()
             nm.notify(CALL_NOTIFY_ID, notif)
@@ -4213,6 +4289,10 @@ object RelayClient {
     }
 
     private fun stopCallRingNotification() {
+        // W34 (Issue 9, Teil B): die Ton-Schleife endet auf JEDEM Weg
+        // (Annehmen, Ablehnen, Zeitablauf, Ende, Trennen) — VOR dem
+        // Manager-Rückfall-Return, damit sie auch dort nicht weiterklingelt.
+        CallRingtone.stop()
         val nm = appContext
             ?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         runCatching { nm.cancel(CALL_NOTIFY_ID) }
