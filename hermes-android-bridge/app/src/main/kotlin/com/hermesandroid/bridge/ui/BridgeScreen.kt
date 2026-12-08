@@ -1322,7 +1322,14 @@ fun BridgeScreen(
         CallRingingOverlay(
             session = ringSession!!,
             alias = ringAlias!!,
-            onAccept = { RelayClient.acceptCall() },
+            onAccept = {
+                RelayClient.acceptCall()
+                // NUR bei wirklich angenommenem Anruf zum Chat wechseln — dort
+                // zeigt die Status-Zeile den laufenden Anruf; auf einem anderen
+                // Register wäre die Annahme sonst unsichtbar. Blieb es beim
+                // Klingeln (Signal nicht gesendet), bleibt auch die Karte stehen.
+                if (RelayClient.callSession.value?.phase == CallRules.Phase.ACTIVE) route = 2
+            },
             onDecline = { RelayClient.declineCall() },
             // BridgeScreen trägt KEINEN Leistenslot (bottomBar 0 dp, siehe
             // Scaffold-Kommentar W28) — kein Boden-Nachlass nötig.
