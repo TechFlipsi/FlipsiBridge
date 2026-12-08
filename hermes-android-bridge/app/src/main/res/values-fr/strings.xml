@@ -57,7 +57,7 @@
 
     <!-- W4 App-Lane C: in-app language selection (Settings → Language) -->
     <string name="settings_language_title">Langue</string>
-    <string name="settings_language_desc">Langue de l\'application — indépendante du système.</string>
+    <string name="settings_language_desc">Langue de l\'application — suit la langue du téléphone. Modifiez-la ici si vous le souhaitez.</string>
     <string name="language_option_system">Langue du système</string>
     <string name="language_option_de">Deutsch</string>
     <string name="language_option_en">English</string>

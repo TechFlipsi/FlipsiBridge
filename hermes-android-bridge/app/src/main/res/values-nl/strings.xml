@@ -57,7 +57,7 @@
 
     <!-- W4 App-Lane C: in-app language selection (Settings → Language) -->
     <string name="settings_language_title">Taal</string>
-    <string name="settings_language_desc">Apptaal — onafhankelijk van het systeem.</string>
+    <string name="settings_language_desc">App-taal — volgt de taal van de telefoon. Wijzig die hier indien gewenst.</string>
     <string name="language_option_system">Systeemstandaard</string>
     <string name="language_option_de">Deutsch</string>
     <string name="language_option_en">English</string>
