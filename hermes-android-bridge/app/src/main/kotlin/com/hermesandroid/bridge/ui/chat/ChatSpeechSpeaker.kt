@@ -179,7 +179,7 @@ object ChatSpeechSpeaker {
                     // App-Oberflächen-Sprache (AppLanguageGate richtet Locale.getDefault
                     // per App-Wahl). Fehlende Sprachdaten = ehrlicher Fail mit
                     // ÜBERSETZTEM Text.
-                    val ziel = VoiceSystemLocale.ziel(context)
+                    val ziel = VoiceSystemLocale.ziel()
                     val handle = engineRef.get()
                     val result = if (handle != null) runCatching {
                         handle.setAudioAttributes(
@@ -333,14 +333,10 @@ object ChatSpeechSpeaker {
      * Setzen übersprungen hat.
      */
     private fun vorleseSpracheSetzen(engine: TextToSpeech) {
-        // App-Kontext (BridgeApplication.instance ist lateinit → fail-soft
-        // über runCatching; ohne Kontext fällt ziel() auf die Prozess-
-        // Voreinstellung zurück).
-        val appKontext = runCatching {
-            com.hermesandroid.bridge.BridgeApplication.instance
-        }.getOrNull()?.applicationContext
+        // Der App-Kontext liegt in VoiceSystemLocale (beim Prozess-Start
+        // gemerkt); fail-soft, damit das Sprechen nie daran scheitert.
         runCatching {
-            engine.setLanguage(VoiceSystemLocale.ziel(appKontext))
+            engine.setLanguage(VoiceSystemLocale.ziel())
         }.onFailure {
             Log.w(
                 TAG,

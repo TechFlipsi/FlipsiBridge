@@ -981,7 +981,7 @@ object ActionExecutor {
                                 if (ready) {
                                     runCatching {
                                         tts?.setLanguage(
-                                            VoiceSystemLocale.ziel(context),
+                                            VoiceSystemLocale.ziel(),
                                         )
                                     }
                                 }
@@ -1016,7 +1016,7 @@ object ActionExecutor {
         tts?.let { engine ->
             runCatching {
                 engine.setLanguage(
-                    VoiceSystemLocale.ziel(BridgeAccessibilityService.instance?.applicationContext),
+                    VoiceSystemLocale.ziel(),
                 )
             }.onFailure {
                 Log.w("ActionExecutor", "TTS setLanguage fehlgeschlagen — spreche mit Voreinstellung weiter", it)

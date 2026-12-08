@@ -98,9 +98,13 @@ def test_voice_system_locale_zieldatei_existiert_mit_vereinbarung():
     text = _lese("i18n", "VoiceSystemLocale.kt")
     assert "fun system(context" in text
     assert "fun ziel(context" in text
-    assert "fun merkeProzessStart(locale: Locale)" in text
+    assert "fun merkeProzessStart(context: Context)" in text, (
+        "merkeProzessStart muss den App-Kontext entgegennehmen — die vier "
+        "Sprech-Stellen rufen ziel() ohne eigenen Kontext auf"
+    )
+    assert "context.applicationContext" in text
     assert "systemLocales" in text
-    assert 'Log.i("VoiceSystemLocale"' in text or 'TAG = "VoiceSystemLocale"' in text
+    assert 'TAG = "VoiceSystemLocale"' in text
 
     voice_language = _lese("i18n", "VoiceLanguage.kt")
     assert(

@@ -51,7 +51,7 @@
          Ab Android 14 (API 34) verlangt die Plattform diese Erklärung zur
          USE_FULL_SCREEN_INTENT-Erlaubnis: Standard-Klingel- und Weck-
          Verband der eingehenden Anruf-Meldung der Brücke (keine
-         Werbe-Zwecke). Die play-Fassung entzieht die Erlaubnis (siehe
+         Werbe-Zwecke). Die play-Fassung lässt die Erlaubnis weg (siehe
          src/play-Overlay). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- v0.12.0 (Akku P2-4): SCHEDULE_EXACT_ALARM entfernt — der Code nutzt

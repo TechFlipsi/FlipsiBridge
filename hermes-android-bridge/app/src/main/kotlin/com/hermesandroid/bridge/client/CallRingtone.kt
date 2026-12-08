@@ -5,7 +5,8 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
-import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 
@@ -17,19 +18,20 @@ import android.util.Log
  *
  * Aufbau (Stil-Vorlage CallAudioRoute — alles fail-soft `runCatching`):
  * - Tonquelle: Standard-Klingelton des Geräts
- *   (RingtoneManager.getDefaultUri(TYPE_RINGTONE)); fehlt/leert er, Rückfall
+ *   (RingtoneManager.getDefaultUri(TYPE_RINGTONE)); fehlt er, Rückfall
  *   `Settings.System.DEFAULT_RINGTONE_URI`. Beides null → ehrlich false
  *   (kein erfundener Ton), der Rückfall-Kanal mit Kanalton übernimmt
  *   (CallRingRules.kanalId(false)).
- * - Klang-Attribute USAGE_NOTIFICATION_RINGTONE +
- *   CONTENT_TYPE_SONIFICATION (Klingel-Verband, keine Medien-Route).
- * - ab API 28 isLooping = true — danach wiederholt sich der Ton, bis
- *   [stop] ihn beendet (Annahme, Ablehnen, Zeitablauf, Ende, Trennen —
- *   ein Weg geht immer über stopCallRingNotification).
+ * - Klang-Attribute USAGE_NOTIFICATION_RINGTONE + CONTENT_TYPE_SONIFICATION
+ *   (Klingel-Verband, keine Medien-Route).
+ * - Der Ton wiederholt sich (MediaPlayer.setLooping), bis [stop] ihn
+ *   beendet (Annehmen, Ablehnen, Zeitablauf, Ende, Trennen — jeder dieser
+ *   Wege läuft über stopCallRingNotification).
+ * - Sicherheits-Stopp: Sollte keiner dieser Wege greifen, endet der Ton
+ *   hinter dem Klingel-Fenster von selbst (siehe [SICHERHEITS_NACH_MS]).
  *
- * Threading: Start/Stop laufen aus RelayClient (Main-Looper-Verband) —
- * MediaPlayer-Takte brauchen keinen eigenen Worker; die Instanz lebt in
- * [aktiv] und wird NUR von start/stop berührt.
+ * Threading: Start/Stop laufen aus RelayClient (IO-Verband) — die Instanz
+ * lebt in [aktiv] und wird NUR von start/stop berührt.
  */
 object CallRingtone {
 
@@ -37,6 +39,17 @@ object CallRingtone {
 
     /** Die LAUFENDE Player-Instanz (null = keine Schleife). */
     private var aktiv: MediaPlayer? = null
+
+    /** Der zur laufenden Schleife gehörende Sicherheits-Stopp (null = keiner). */
+    private var sicherheitsStopp: Runnable? = null
+
+    /**
+     * Klingel-Fenster der App (CallRules.RING_TIMEOUT_MS) plus Luft: Bis hierhin
+     * muss ein Klingel-Endeweg den Ton beendet haben. Tut er es nicht, endet die
+     * Schleife hier von selbst — ein Klingeln, das niemand beenden kann, darf
+     * es nicht geben.
+     */
+    private val SICHERHEITS_NACH_MS = CallRules.RING_TIMEOUT_MS + 15_000L
 
     /**
      * Klingelton-Schleife starten. true = Ton läuft (auch wiederholt);
@@ -64,11 +77,7 @@ object CallRingtone {
                     .build(),
             )
             player.setDataSource(context, uri)
-            // isLooping gibt es erst ab API 28 (Lint NewApi-Gate): darunter
-            // läuft der Ton einmal — der Kanal-Klang ist dort der Rückfall.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                player.isLooping = true
-            }
+            player.isLooping = true
             player.prepare()
             player.start()
             true
@@ -80,16 +89,29 @@ object CallRingtone {
             return false
         }
         aktiv = player
+        // Sicherheits-Stopp NUR für diese Instanz: ist inzwischen eine andere
+        // Schleife gestartet, gehört der Ton ihr (aktiv !== player) und dieser
+        // Lauf endet ohne Wirkung.
+        val stopp = Runnable {
+            if (aktiv === player) {
+                Log.w(TAG, "ANRUF: Klingel-Schleife Sicherheits-Stopp — kein Klingel-Endeweg gegriffen")
+                stop()
+            }
+        }
+        sicherheitsStopp = stopp
+        Handler(Looper.getMainLooper()).postDelayed(stopp, SICHERHEITS_NACH_MS)
         Log.i(TAG, "ANRUF: Klingelton-Schleife läuft (Loop)")
         return true
     }
 
     /**
      * Schleife beenden und die Instanz vergessen — auf JEDEM Klingel-Ende
-     * (Annahme, Ablehnen, Zeitablauf, Ende, Trennen). Ohne laufende
+     * (Annehmen, Ablehnen, Zeitablauf, Ende, Trennen). Ohne laufende
      * Schleife ein No-op (fail-soft).
      */
     fun stop() {
+        sicherheitsStopp?.let { Handler(Looper.getMainLooper()).removeCallbacks(it) }
+        sicherheitsStopp = null
         val player = aktiv
         aktiv = null
         if (player == null) return

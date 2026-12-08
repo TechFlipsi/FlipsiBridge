@@ -4277,8 +4277,10 @@ object RelayClient {
                         ablehnung,
                     ).build(),
                 )
-                // Sicherheitsnetz: Klingel hört STRENG hinter dem Ring-Fenster
-                // auf (Adapter-Fenster + Grace), falls kein Ende-Weg greift.
+                // Sicherheitsnetz NUR für die Benachrichtigung: verschwindet
+                // hinter dem Klingel-Fenster, falls kein Ende-Weg sie räumt.
+                // Den Ton-Schleifen-Stopp trägt CallRingtone selbst (sein
+                // eigener Sicherheits-Stopp), nicht dieses Zeitlimit.
                 .setTimeoutAfter(CallRules.RING_TIMEOUT_MS + 5000L)
                 // §3.6-FSI-Wunsch: W34 — Manifest-Recht vorhanden; play-Bau
                 // (Recht entzogen) degradiert ehrlich auf Heads-up.

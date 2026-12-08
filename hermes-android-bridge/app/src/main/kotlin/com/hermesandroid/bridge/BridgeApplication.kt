@@ -24,7 +24,7 @@ class BridgeApplication : Application() {
         // VoiceSystemLocale.system liest bei gewählter App-Sprache genau
         // dieses gemerkte Locale (AppLanguage.init-Korrektur ist Teil dieses
         // Commits).
-        VoiceSystemLocale.merkeProzessStart(java.util.Locale.getDefault())
+        VoiceSystemLocale.merkeProzessStart(this)
         // W33-P7e: Absturzfang SO FRÜH wie möglich — VOR allen eigenen
         // Initialisierungen, damit auch ein Absturz beim Start erfasst wird.
         // Der Fang darf nicht abstürzen (alle Schritte in try/catch), schreibt

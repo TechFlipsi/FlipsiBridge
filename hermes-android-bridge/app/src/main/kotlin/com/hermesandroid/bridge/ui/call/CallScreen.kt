@@ -168,7 +168,8 @@ fun CallRingingOverlay(
     // Route-2-Column (nur Oberer Nachlass) und reichte bis zum Fensterrand —
     // der darunter liegende Scaffold-Boden (Tab-Leiste, 80 dp) verdeckte
     // die Tasten. [bodenFreiraum] = derselbe Boden-Nachlass der Bodies
-    // (padding.calculateBottomPadding); der Aufrufer (ChatScreen) gibt ihn
+    // (padding.calculateBottomPadding); der Aufrufer (seit W34: BridgeScreen,
+    // die Karte liegt über allen Registern; bodenFreiraum dort 0) gibt ihn
     // wie bei AgentListBody/ConversationBody weiter — NUR das Overlay,
     // die Bodies laufen weiter unter der Leiste durch.
     bodenFreiraum: Dp = 0.dp,

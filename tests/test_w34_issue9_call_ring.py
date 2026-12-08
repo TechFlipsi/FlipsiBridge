@@ -177,4 +177,19 @@ def test_callringtone_loop_contract():
     assert "CONTENT_TYPE_SONIFICATION" in src
     assert "player.isLooping = true" in src, \
         "Schleife (isLooping) fehlt — der Kanal klingelt nur EINMAL"
+    # Gegenleser-Befund 08.12.: MediaPlayer.setLooping gibt es seit API 1
+    # (minSdk 26) — ein Versions-Gate hätte die Schleife auf API 26/27 stumm
+    # gemacht, obwohl start() „läuft“ meldet und der stumme Kanal gewählt wird.
+    assert "VERSION_CODES.P" not in src, (
+        "isLooping darf NICHT hinter einer Versions-Prüfung stehen"
+    )
+    # Sicherheits-Stopp: endet kein Klingel-Endeweg (Annehmen, Ablehnen,
+    # Zeitablauf, Ende, Trennen), muss die Schleife hinter dem Klingel-Fenster
+    # von selbst enden — sonst klingelt es, bis die App beendet wird.
+    assert "CallRules.RING_TIMEOUT_MS + 15_000L" in src, (
+        "Sicherheits-Stopp der Ton-Schleife fehlt"
+    )
+    assert "removeCallbacks" in src, (
+        "Sicherheits-Stopp wird beim Beenden nicht zurückgenommen"
+    )
     assert "fun stop()" in src, "Stop-Weg fehlt (Annahme/Ablehnen/Timeout/Ende)"
