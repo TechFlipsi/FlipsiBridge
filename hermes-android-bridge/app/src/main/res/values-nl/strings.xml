@@ -134,11 +134,11 @@
     <string name="settings_legal_title">Juridisch</string>
     <string name="settings_legal_desc">Colofon, privacy en gebruiksvoorwaarden.</string>
     <string name="legal_imprint_title">Colofon</string>
-    <string name="legal_imprint_body">Aanbieder: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Oostenrijk.\n\nOnderwerp: ontwikkeling en aanbod van de FlipsiBridge-app — een hulpmiddel om je eigen Android-apparaat op afstand te bedienen via een door jezelf gerunde relayserver.\n\nGemachtigde: Fabian Kirchweger.</string>
+    <string name="legal_imprint_body">Aanbieder: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Oostenrijk.\n\nOnderwerp: ontwikkeling en aanbod van de FlipsiBridge-app — een hulpmiddel om je eigen Android-apparaat op afstand te bedienen via een door jezelf gerunde relayserver.\n\nGevolmachtigde: Fabian Kirchweger.</string>
     <string name="legal_privacy_title">Privacy</string>
     <string name="legal_privacy_body">Verwerkingsverantwoordelijke: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Oostenrijk.\n\nVerwerkte gegevens: de app verwerkt alleen de gegevens die de bridge nodig heeft — serveradres, koppelcode, verbindings- en apparaatstatus, plus de berichten die je schrijft en opdrachten die je geeft. Chatinhoud en -geschiedenis blijven op het apparaat.\n\nServerexploitant: FlipsiBridge verbindt alleen met de relayserver die je zelf opzet. Wie die server beheert, is verantwoordelijk voor de verwerking daarop; de app stuurt geen gegevens naar een TechFlipsi-server.\n\nVersleuteling: end-to-end-versleuteling zit ingebouwd in de app (Instellingen → Versleuteling); of deze actief is, hangt af van je server- en clientconfiguratie.\n\nJe rechten (art. 15–21 AVG): inzage, correctie, verwijdering, beperking, gegevensoverdraagbaarheid en bezwaar — schriftelijk op het bovenstaande adres. Je kunt ook een klacht indienen bij de Oostenrijkse gegevensbeschermingsautoriteit.\n\nGrondslag: uitvoering van de overeenkomst of je uitdrukkelijke toestemming (art. 6 lid 1 sub b en a AVG). Er vindt geen profilering of geautomatiseerde besluitvorming plaats.</string>
     <string name="legal_terms_title">Gebruiksvoorwaarden</string>
-    <string name="legal_terms_body">Gebruik: FlipsiBridge wordt gratis aangeboden voor privégebruik.\n\nGarantie: de app wordt geleverd zoals hij is; wettelijke garantie is uitgesloten voor zover wettelijk toegestaan.\n\nAansprakelijkheid: TechFlipsi is alleen aansprakelijk voor opzet en grove nalatigheid en voor persoonlijk letsel. Geen aansprakelijkheid voor schade door oneigenlijk gebruik, systemen van derden of gegevensverlies.\n\nJe plichten: gebruik de app alleen op apparaten die je bezit of waarvoor je gemachtigd bent, en binnen de geldende wet.\n\nWijzigingen: deze voorwaarden kunnen veranderen; de actuele versie staat in de app onder Instellingen → Over.</string>
+    <string name="legal_terms_body">Gebruik: FlipsiBridge wordt gratis aangeboden voor privégebruik.\n\nGarantie: de app wordt geleverd zoals hij is; wettelijke garantie is uitgesloten voor zover wettelijk toegestaan.\n\nAansprakelijkheid: TechFlipsi is alleen aansprakelijk voor opzet en grove nalatigheid en voor persoonlijk letsel. Geen aansprakelijkheid voor schade door oneigenlijk gebruik, systemen van derden of gegevensverlies.\n\nJe plichten: gebruik de app alleen op apparaten die je bezit of waarvoor je geautoriseerd bent, en binnen de geldende wet.\n\nWijzigingen: deze voorwaarden kunnen veranderen; de actuele versie staat in de app onder Instellingen → Over.</string>
     <string name="legal_accept">Ik accepteer</string>
     <string name="support_a11y">Ondersteuningsknop: ondersteun de app met een eenmalige donatie</string>
     <string name="support_sheet_title">Ondersteuning</string>
@@ -214,7 +214,7 @@
     <string name="caps_group_view">Weergave en status</string>
     <string name="caps_group_control">Apparaat bedienen</string>
     <string name="caps_group_write">Schrijven en zelfbeheer</string>
-    <string name="caps_group_invasive">Ingrepend — expliciet aanzetten</string>
+    <string name="caps_group_invasive">Ingrijpend — expliciet aanzetten</string>
     <string name="cap_label_screen">Scherm lezen</string>
     <string name="cap_desc_screen">App-titels en tekst van het display lezen</string>
     <string name="cap_label_screen_capture">Schermafbeeldingen en opname</string>
@@ -387,10 +387,10 @@
     <string name="invite_code_revoked">De code is ingetrokken.</string>
     <string name="invite_copy_a11y">Code kopiëren</string>
     <string name="invite_ttl_hint">Geldig %1$d min · eenmalig gebruik</string>
-    <string name="invite_code_display_hint">Kopieer de code en overhandig haar aan de agentdienst — deze verbindt ermee in plaats van met zijn token.</string>
+    <string name="invite_code_display_hint">Kopieer de code en overhandig hem aan de agentdienst — deze verbindt ermee in plaats van met zijn token.</string>
     <string name="invite_revoke_a11y">Uitnodiging intrekken</string>
     <string name="invite_revoke_title">Uitnodiging intrekken?</string>
-    <string name="invite_revoke_text">Code %1$s wordt ongeldig — agenten die haar nog niet hebben gebruikt, verbinden er niet langer mee.</string>
+    <string name="invite_revoke_text">Code %1$s wordt ongeldig — agenten die hem nog niet hebben gebruikt, verbinden er niet langer mee.</string>
     <string name="invite_revoke_confirm">Intrekken</string>
 
     <string name="dash_open_cron_a11y">Geplande taken van %1$s openen</string>
@@ -444,7 +444,7 @@
     <string name="chat_empty_no_agents">Nog geen agenten gekoppeld</string>
     <string name="chat_empty_no_agents_hint">Open Instellingen › Servers en koppel een agent.</string>
     <string name="chat_empty_first_message">Nog geen berichten — schrijf het eerste bericht aan %1$s.</string>
-    <string name="chat_media_permission_missing">Microfoonmachtiging ontbreekt — verleen haar in Instellingen › Machtigingen.</string>
+    <string name="chat_media_permission_missing">Microfoonmachtiging ontbreekt — verleen hem in Instellingen › Machtigingen.</string>
     <string name="chat_media_too_short">Spraakbericht te kort — neem het wat langer opnieuw op.</string>
     <string name="chat_media_record_failed">Opname mislukt — probeer het opnieuw.</string>
     <string name="chat_media_generic_error">Spraakbericht onleesbaar — probeer het opnieuw.</string>
@@ -714,7 +714,7 @@
     <string name="call_channel_description">Inkomende oproepen van je agenten</string>
     <!-- W23-10 (outbound lane): outgoing call — Besitzer calls the agent from the app -->
     <string name="call_button_a11y">Agent %1$s bellen</string>
-    <string name="call_outgoing_klingeln">Klingelt…</string>
+    <string name="call_outgoing_klingeln">Gaat over…</string>
     <string name="call_outgoing_a11y">Uitgaande oproep naar %1$s — kaart met annuleren</string>
     <string name="call_action_cancel">Annuleren</string>
     <string name="call_action_cancel_a11y">Oproep annuleren</string>
@@ -844,7 +844,7 @@
     <string name="call_screengrab_sent">Screenshot naar de agent gestuurd — er is geen kopie bewaard.</string>
     <string name="call_screengrab_confirm_hint">Screenshot naar de agent — tik binnen 3 s opnieuw om te bevestigen.</string>
     <string name="call_screengrab_talk_failed">Stembeurt mislukt: </string>
-    <string name="call_screengrab_cap_missing">Screenshotmogelijkheid staat uit — zet haar aan in Instellingen › Mogelijkheden.</string>
+    <string name="call_screengrab_cap_missing">Screenshotmogelijkheid staat uit — zet hem aan in Instellingen › Mogelijkheden.</string>
     <!-- W22 MERGE (i18n): Assistant lane B — bubble service (G2) -->
     <string name="assistant_bubble_a11y">Steminvoer van de assistent starten</string>
     <string name="assistant_bubble_channel_name">Assistentbel</string>
@@ -893,7 +893,7 @@
     <string name="chat_global_search_index_building">Zoekindex wordt gebouwd…</string>
     <string name="chat_global_search_no_index">Nog geen geschiedenis geïndexeerd</string>
     <string name="chat_global_search_empty">Geen verdere treffers</string>
-    <string name="chat_global_search_capped">Ingekort — eerste de beste treffers</string>
+    <string name="chat_global_search_capped">Ingekort — de beste treffers eerst</string>
     <string name="chat_global_search_building_partial">De index wordt nog gebouwd — resultaten kunnen onvolledig zijn</string>
     <string name="chat_global_search_unknown_agent">Onbekende agent</string>
     <string name="chat_global_search_jump_label">Naar deze treffer springen</string>

@@ -48,7 +48,7 @@
     <string name="onb_fp_hint">Bij bevestigen gaat de app naar de stap Machtigingen — de vergelijking blijft in de chat beschikbaar.</string>
     <string name="onb_confirm">Bevestigen</string>
     <string name="ms_title">Relayservers</string>
-    <string name="ms_hint">Opgeslagen relays. Eén ingang is actief — het bewuste wisselen verbreekt de oude verbinding.</string>
+    <string name="ms_hint">Opgeslagen relays. Eén item is actief — het bewuste wisselen verbreekt de oude verbinding.</string>
     <string name="ms_add">+ Server toevoegen</string>
     <string name="ms_active_chip">Actief</string>
     <string name="ms_inactive_chip">Verbroken</string>

@@ -184,7 +184,7 @@
     <string name="snack_disconnected">Połączenie zamknięte</string>
     <string name="snack_code_copied">Kod parowania skopiowany</string>
     <string name="snack_code_regen">Nowy kod wygenerowany — wpisz go na serwerze</string>
-    <string name="snack_caps_all_on">Wszystkie %1$d funkcje aktywne</string>
+    <string name="snack_caps_all_on">Wszystkie funkcje aktywne (%1$d)</string>
     <string name="snack_caps_all_off">Wszystkie funkcje wyłączone</string>
     <string name="snack_caps_partial">%1$d z %2$d funkcji aktywnych — ingerujące pozostają wyłączone</string>
     <string name="snack_a11y_first">Najpierw włącz dostępność (sterowanie i odczyt)</string>
