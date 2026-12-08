@@ -32,6 +32,7 @@ A community **Hermes Android companion app** — FlipsiBridge builds the connect
 - **Health Connect integration** — read-only aggregates (steps, heart rate, sleep), default OFF per capability
 - **OEM compatibility profiles** — Xiaomi/HyperOS, Samsung/One UI, OPPO/realme/OnePlus, VIVO/iQOO, Huawei/Honor, Motorola, Nothing + generic AOSP fallback
 - **Two editions, one codebase** — GitHub edition (full features) and Play edition (Google-compliant, per flavor)
+- **Eight languages** — English, German, Italian, French, Spanish, Portuguese, Dutch and Polish. The app follows the phone's language on its own and can be switched in the settings
 - **Capability gating** — every device permission is an explicit opt-in switch, default denied
 - **Connects out, works behind NAT** — no port forwarding, no VPN; the phone opens the WebSocket to your own server
 

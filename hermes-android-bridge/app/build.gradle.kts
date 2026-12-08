@@ -50,8 +50,11 @@ android {
         // Antwort als Ergebnis, Wartezeit wählbar, Gesprächs-Tonroute; ehrliche Cron-Zustände).
         // W33: 64 → 65 (github-Zähler) + versionName 0.20.1 (Fehler- und Sicherheitswelle:
         // Anruf-Aufrufdaten, verschlüsselter Verlauf/Kopplungscode, Absturzbericht, Vorlesesprache).
-        versionCode = 65
-        versionName = "0.20.1"
+        // W34: 65 → 66 (github-Zähler) + versionName 0.21.0 (acht Sprachen, die App folgt
+        // der Sprache des Handys; Anruf klingelt und vibriert, Karte über allen Registerkarten
+        // und über der Displaysperre; Vorlesen in der Systemsprache).
+        versionCode = 66
+        versionName = "0.21.0"
     }
 
     buildFeatures {
@@ -104,7 +107,9 @@ android {
         // Uhr-Sendeweg, Spool-Zustellung, Faden-Sicherheit, Kopplungs-Fehlerklassen).
         // W33: 127 → 128 (Play-Zähler, vc 65/128, versionName 0.20.1, Fehler- und Sicherheitswelle:
         // Anruf-Aufrufdaten, verschlüsselter Verlauf/Kopplungscode, Absturzbericht, Vorlesesprache).
-            versionCode = 128
+        // W34: 128 → 129 (Play-Zähler, vc 66/129, versionName 0.21.0, acht Sprachen, Sprache des
+        // Handys, klingelnder Anruf mit Karte über allen Registerkarten, Vorlesen in der Systemsprache).
+            versionCode = 129
             versionNameSuffix = "-play"
             targetSdk = 36
         }

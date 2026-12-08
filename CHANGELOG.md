@@ -4,6 +4,29 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+## [0.21.0] – 2026-12-08
+
+**Hinzugefügt (Sprachen):**
+- **Acht Sprachen:** Die App gibt es jetzt auf Deutsch, Englisch, Italienisch, Französisch, Spanisch, Portugiesisch, Niederländisch und Polnisch. Das gilt für die Oberfläche, den ersten Start und die Uhr-App.
+- **Sprache des Handys:** Die App übernimmt von selbst die Sprache des Handys. Hat das Handy eine Sprache, die nicht dabei ist, zeigt die App Englisch. Vorher bekamen solche Geräte die deutsche Oberfläche.
+- **Umstellen:** In den Einstellungen unter „Sprache“ und beim ersten Start lässt sich eine andere Sprache wählen oder zur Sprache des Handys zurückkehren.
+
+**Behoben (Anruf):**
+- **Der Anruf klingelt:** Ein eingehender Anruf spielt jetzt einen wiederholten Klingelton über die Klingel-Lautstärke und vibriert; vorher blieb er stumm. Der Ton endet, sobald der Anruf angenommen, abgelehnt oder nach der Klingelzeit beendet ist.
+- **Annehmen und Ablehnen an der Meldung:** Die Meldung eines eingehenden Anrufs zeigt beide Aktionen direkt. Mit ausgeschaltetem Bildschirm erscheint die Anruf-Karte als Vollbild-Meldung (GitHub-Edition).
+- **Anruf-Karte über allen Registerkarten:** Die Karte eines klingelnden Anrufs liegt jetzt über der ganzen App, nicht nur im Chat. Nach dem Annehmen wechselt die App in den Chat, dort ist der laufende Anruf sichtbar.
+- **Anruf-Karte über der Displaysperre:** Bei eingeschalteter Displaysperre erscheint die Karte eines eingehenden Anrufs mit Annehmen und Ablehnen über der Sperre (GitHub-Edition). Nach dem Annehmen oder Ablehnen ist wieder die Sperre zu sehen.
+- **Anruf-Verlauf bei jedem Ende:** Ein verpasster oder beendeter Anruf steht jetzt immer im Chat-Verlauf, auch wenn die App gerade auf einer anderen Registerkarte stand oder im Hintergrund lag.
+
+**Behoben (Vorlesen):**
+- **Vorlesen in der Systemsprache:** Vorlesen, Sprachausgabe und die Durchsage im Anruf richten sich nach der Systemsprache des Geräts. Vorher folgten sie der Sprache der App-Oberfläche: Auf einem italienischen Gerät mit englischer Oberfläche wurde Englisch gesprochen. Fehlt für die Systemsprache eine Stimme auf dem Gerät, erscheint eine Hinweis-Meldung in der Sprache der Oberfläche.
+
+**Hinweis zur Google-Play-Edition:** Dort erscheint ein eingehender Anruf bei ausgeschaltetem Bildschirm als Meldung auf der Displaysperre statt als Vollbild-Karte. Google räumt das Recht für Vollbild-Meldungen standardmäßig nur Anruf- und Wecker-Apps ein.
+
+**Backend-Paket:** unverändert zu 0.20.1 — alle vier Dateien im Paket haben dieselben Prüfsummen wie dort.
+
+versionCode 66 (github) / 129 (play).
+
 ## [0.20.1] – 2026-12-07
 
 **Behoben (Anruf):**
