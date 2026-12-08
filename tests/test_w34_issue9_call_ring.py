@@ -211,6 +211,9 @@ def test_call_card_is_shown_over_the_lock_screen():
     erlauben = _body(main, "anrufUeberSperreZulassen")
     zurueck = _body(main, "anrufUeberSperreZurueckziehen")
     assert "setShowWhenLocked(true)" in erlauben and "setTurnScreenOn(true)" in erlauben
+    # W34 (Sicherheits-Prüfung vor dem Release): Das Zusatzfeld im Aufruf kann jede App
+    # setzen. Die Freigabe gilt deshalb nur, während tatsächlich ein Anruf klingelt.
+    assert "callSession.value?.phase" in erlauben and "CallRules.Phase.RINGING" in erlauben
     assert "setShowWhenLocked(false)" in zurueck
     # Die Aufrufe gibt es erst ab Android 8.1 (minSdk 26): Versions-Prüfung nötig.
     assert "Build.VERSION_CODES.O_MR1" in erlauben

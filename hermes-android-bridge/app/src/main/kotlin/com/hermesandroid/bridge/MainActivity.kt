@@ -300,6 +300,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun anrufUeberSperreZulassen(intent: Intent?) {
         if (intent?.getBooleanExtra(RelayClient.EXTRA_ANRUF_KARTE, false) != true) return
+        // W34 (Sicherheits-Prüfung vor dem Release): Das Zusatzfeld im Aufruf kann jede
+        // App setzen, die die Einstiegs-Aktivität startet. Die Freigabe gilt deshalb
+        // nur, wenn gerade tatsächlich ein Anruf klingelt.
+        if (RelayClient.callSession.value?.phase != CallRules.Phase.RINGING) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
         runCatching {
             setShowWhenLocked(true)
