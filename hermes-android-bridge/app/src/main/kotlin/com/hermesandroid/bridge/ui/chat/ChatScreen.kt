@@ -1961,25 +1961,10 @@ fun ChatScreen(
             ),
         )
         liveMessagesPresent = true
-        // Platte: Eintrags-Art kind=call im ChatHistoryStore — fließt durch
-        // ALLE Verbände (FIFO-Cap, Byte-Deckel, clearAgent-Löschverband,
-        // P24-Siegel über den ganzen Datei-Inhalt).
-        ChatHistoryStore.appendAsync(
-            ChatHistoryStore.root(context.applicationContext),
-            ChatHistoryStore.Entry(
-                seq = endedAt,
-                agentId = cs.agentId,
-                chatId = cs.chatId,
-                fromAgent = false,
-                text = "",
-                time = formatTimestamp(endedAt),
-                callInfo = ChatHistoryStore.CallInfo(
-                    direction = record.direction,
-                    missed = record.missed,
-                    durationSec = record.durationSec,
-                ),
-            ),
-        )
+        // Platte: NICHT mehr hier — seit W34 (Issue 9) schreibt RelayClient den
+        // Eintrag am Anruf-Ende (endCallLocalState), unabhängig davon, ob dieses
+        // Register gerade eingeblendet ist. Hier bleibt nur die Live-Anzeige;
+        // beim nächsten Laden erscheint der Eintrag aus der Platte.
     }
 
     // ── Route-Wrapper — Status-Zeile (aktiv) schwebt ÜBER der Route ─────────

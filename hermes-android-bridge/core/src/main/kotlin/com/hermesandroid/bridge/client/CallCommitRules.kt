@@ -25,13 +25,21 @@ fun clearEndedCall(session: CallRules.CallSession?): Boolean =
     session?.phase == CallRules.Phase.ENDED
 
 /**
- * M9: Verpasster Anruf bekommt eine Platten-Spur im Chat-Verlauf, GENAU dann,
- * wenn keine Klingel-Benachrichtigung gezeigt wurde (Android 13+ ohne
- * POST_NOTIFICATIONS — der Besitzer sah sonst NICHTS) und der Verlauf-Eintrag
- * ansteht ([CallRules.callRecordFor], respektiert „Anruf-Verlauf aufzeichnen“).
- * Gezeigt (ChatScreen-Pfad zuständig) oder Schalter aus → KEINE Spur.
+ * W34 (Issue 9): Merkliste der bereits im Anruf-Verlauf eingetragenen Anrufe.
+ * Das Ende eines Anrufs kann mehrfach ankommen (Zeitablauf und danach das
+ * Signal des Agenten); jeder Anruf darf genau einen Eintrag erhalten. Die
+ * Merkliste ist begrenzt — sie kennt nur die letzten Kennungen.
  */
-fun missedCallNeedsTrace(
-    ringNotificationShown: Boolean,
-    record: CallRules.CallRecord?,
-): Boolean = !ringNotificationShown && record != null
+class CallRecordLedger(private val cap: Int = 64) {
+
+    private val ids = ArrayDeque<String>()
+
+    /** true = diese Anruf-Kennung war noch nicht verzeichnet (und ist es jetzt). */
+    @Synchronized
+    fun neu(callId: String): Boolean {
+        if (callId in ids) return false
+        ids.addLast(callId)
+        while (ids.size > cap) ids.removeFirst()
+        return true
+    }
+}

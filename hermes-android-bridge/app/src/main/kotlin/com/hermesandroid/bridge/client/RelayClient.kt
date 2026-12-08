@@ -304,6 +304,9 @@ object RelayClient {
     // die beendete Session im StateFlow stehen).
     private val callCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** W34 (Issue 9): im Anruf-Verlauf bereits eingetragene Anrufe — schließt Doppel-Einträge aus. */
+    private val callRecordedIds = CallRecordLedger()
+
     /**
      * W4-FIX-JAG2 (C2): Frame-Queue mit Ordnungsgarantie. Vorher lief JE
      * WS-Frame in einer eigenen `scope.launch` auf dem Multi-Thread-IO-Pool —
@@ -4331,45 +4334,6 @@ object RelayClient {
             val ended = fired ?: return@launch
             Log.i(TAG, "ANRUF: Klingel-Fenster aus — verpasst (call_missed.enc, call ${callId.take(12)})")
             endCallLocalState(ended)
-            // Spur im Chat-Verlauf — war die Klingel-Benachrichtigung
-            // verboten (Android 13+ ohne POST_NOTIFICATIONS), sah der Besitzer
-            // NICHTS. Der ChatScreen-Pfad (LaunchedEffect) läuft da nie an —
-            // hier die Platten-Spur im Call-Schema (kind=call) nachziehen,
-            // respektiert den Schalter „Anruf-Verlauf aufzeichnen“
-            // ([CallRules.callRecordFor]); gezeigt = ChatScreen-Pfad bleibt
-            // allein zuständig (kein Doppel-Eintrag).
-            val record = CallRules.callRecordFor(
-                ended,
-                appContext?.let { CallHistoryPrefs.recordEnabled(it) } ?: false,
-                now,
-            )
-            val ringNotificationShown = appContext?.let { ctx ->
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                    ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                    PackageManager.PERMISSION_GRANTED
-            } == true
-            if (record != null && missedCallNeedsTrace(ringNotificationShown, record)) {
-                val ctx = appContext
-                if (ctx != null) {
-                    ChatHistoryStore.appendAsync(
-                        ChatHistoryStore.root(ctx),
-                        ChatHistoryStore.Entry(
-                            seq = now,
-                            agentId = ended.agentId,
-                            chatId = ended.chatId,
-                            fromAgent = false,
-                            text = "",
-                            time = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(now)),
-                            callInfo = ChatHistoryStore.CallInfo(
-                                direction = record.direction,
-                                missed = record.missed,
-                                durationSec = record.durationSec,
-                            ),
-                        ),
-                    )
-                    Log.i(TAG, "ANRUF: Verpasst-Spur im Chat-Verlauf abgelegt (call ${ended.callId.take(12)})")
-                }
-            }
             sendCallSignal(CallRules.FRAME_MISSED, ended.agentId, ended.chatId, ended.callId)
         }
     }
@@ -4471,6 +4435,39 @@ object RelayClient {
         _callSession.value = ended
         stopCallRingNotification()
         cancelCallTimers()
+        // W34 (Issue 9): Eintrag im Anruf-Verlauf am EINEN Ort für ALLE Enden.
+        // Zuvor schrieb nur der ChatScreen (LaunchedEffect) beim Ende — war das
+        // Chat-Register nicht eingeblendet (die Klingelkarte liegt über allen
+        // Registern, die App kann im Hintergrund stehen), blieb der Eintrag weg.
+        // Was festgehalten wird, entscheidet die reine Regel
+        // ([CallRules.callRecordFor]: Schalter „Anruf-Verlauf aufzeichnen“;
+        // abgelehnte und vor der Verbindung abgebrochene Anrufe bleiben ohne
+        // Spur). Der ChatScreen zeigt das Ende nur noch live in der Unterhaltung.
+        appContext?.let { ctx ->
+            if (ended.agentId.isNotBlank()) {
+                val record = CallRules.callRecordFor(ended, CallHistoryPrefs.recordEnabled(ctx))
+                if (record != null && callRecordedIds.neu(ended.callId)) {
+                    val endedAt = ended.endedAtMs ?: System.currentTimeMillis()
+                    ChatHistoryStore.appendAsync(
+                        ChatHistoryStore.root(ctx),
+                        ChatHistoryStore.Entry(
+                            seq = endedAt,
+                            agentId = ended.agentId,
+                            chatId = ended.chatId,
+                            fromAgent = false,
+                            text = "",
+                            time = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(endedAt)),
+                            callInfo = ChatHistoryStore.CallInfo(
+                                direction = record.direction,
+                                missed = record.missed,
+                                durationSec = record.durationSec,
+                            ),
+                        ),
+                    )
+                    Log.i(TAG, "ANRUF: Eintrag im Anruf-Verlauf abgelegt (call ${ended.callId.take(12)}, verpasst=${record.missed})")
+                }
+            }
+        }
         // ENDED-Räumung — die beendete Session bleibt max. 10 s für die
         // „Anruf beendet“-Anzeige im Flow, danach gilt wieder null = kein Anruf
         // (kein StateFlow-Leak, Screengrab-Tap nach Call-Ende läuft ins Leere).

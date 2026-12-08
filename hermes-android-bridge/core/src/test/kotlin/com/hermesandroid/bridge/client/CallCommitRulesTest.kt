@@ -52,37 +52,23 @@ class CallCommitRulesTest {
         assertFalse(clearEndedCall(null))
     }
 
-    // ── M9: Platten-Spur je verpasstem Anruf ohne Benachrichtigung ──────────
+    // ── Anruf-Verlauf: Was festgehalten wird, entscheidet allein callRecordFor ──
+    // (W34: der Eintrag entsteht am ANRUF-ENDE in RelayClient, unabhängig davon,
+    // welches Register gerade eingeblendet ist oder ob eine Meldung gezeigt wurde.)
 
     @Test
-    fun ohne_benachrichtigung_sucht_spur_den_verlauf() {
+    fun verpasster_anruf_wird_verzeichnet() {
         val record = CallRules.callRecordFor(endedTimedOut(), recordEnabled = true)
         assertTrue(
             "Klingel-Timeout ist verpasst (missed, eingehend, Dauer 0)",
             record != null && record.missed && !record.direction.isBlank(),
         )
-        assertTrue(
-            "M9-Kern: keine gezeigte Klingel → Platten-Spur",
-            missedCallNeedsTrace(ringNotificationShown = false, record = record),
-        )
     }
 
     @Test
-    fun mit_gezeigter_benachrichtigung_keine_zweite_spur() {
-        val record = CallRules.callRecordFor(endedTimedOut(), recordEnabled = true)
-        assertFalse(
-            "ChatScreen-Pfad bleibt allein zuständig (kein Doppel-Eintrag)",
-            missedCallNeedsTrace(ringNotificationShown = true, record = record),
-        )
-    }
-
-    @Test
-    fun schalter_aus_hinterlaesst_wie_versprochen_keine_spur() {
+    fun schalter_aus_hinterlaesst_keine_spur() {
         // Settings „Anruf-Verlauf aufzeichnen“ aus → callRecordFor null → keine Spur.
         val record = CallRules.callRecordFor(endedTimedOut(), recordEnabled = false)
         assertTrue(record == null)
-        assertFalse(
-            missedCallNeedsTrace(ringNotificationShown = false, record = record),
-        )
     }
 }
