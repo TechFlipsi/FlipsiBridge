@@ -84,7 +84,7 @@
     <string name="chat_search_hit_a11y">Risultato della ricerca</string>
 
     <!-- W4-FIX-JAG2 (S7): pin warning on profile switch to an unpinned host -->
-    <string name="ms_switch_nopin_warn">Nota: questo host relay non ha un certificato pin — le connessioni si affidano solo alla fiducia di sistema. Il pinning copre solo il proprio relay.</string>
+    <string name="ms_switch_nopin_warn">Nota: questo host relay non utilizza il pinning del certificato — le connessioni si affidano solo alla fiducia di sistema. Il pinning copre solo il proprio relay.</string>
 
     <!-- ── Wave 13 / Settings lane: settings redesign (P2) — EN ─────────────── -->
     <string name="settings_home_title">Impostazioni</string>
@@ -136,7 +136,7 @@
     <string name="legal_imprint_title">Impressum</string>
     <string name="legal_imprint_body">Fornitore: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Austria.\n\nAmbito: sviluppo e fornitura dell\'app FlipsiBridge — uno strumento per controllare a distanza il proprio dispositivo Android tramite un server relay gestito da te.\n\nRappresentante autorizzato: Fabian Kirchweger.</string>
     <string name="legal_privacy_title">Privacy</string>
-    <string name="legal_privacy_body">Titolare: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Austria.\n\nDati trattati: l\'app gestisce solo i dati di cui il bridge ha bisogno — indirizzo del server, codice di accoppiamento, stato di connessione e del dispositivo, oltre ai messaggi che scrivi e alle azioni che ordini. Contenuto della chat e cronologia restano sul dispositivo.\n\nOperatore del server: FlipsiBridge si connette solo al server relay che configuri tu stesso. Chi gestisce quel server è responsabile del trattamento su di esso; l\'app non invia dati ad alcun server TechFlipsi.\n\nCifratura: la cifratura end-to-end è integrata nell\'app (Impostazioni → Cifratura); se è attiva dipende dalla configurazione del tuo server e client.\n\nI tuoi diritti (artt. 15–21 GDPR): accesso, rettifica, cancellazione, limitazione, portabilità dei dati e opposizione — per iscritto all\'indirizzo sopra. Puoi inoltre presentare reclamo all\'Autorità Garante per la protezione dei dati personali.\n\nBase giuridica: esecuzione del contratto o tuo consenso esplicito (artt. 6 (1) (b) e (a) GDPR). Nessuna profilazione né decisione automatizzata.</string>
+    <string name="legal_privacy_body">Titolare: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Austria.\n\nDati trattati: l\'app gestisce solo i dati di cui il bridge ha bisogno — indirizzo del server, codice di accoppiamento, stato di connessione e del dispositivo, oltre ai messaggi che scrivi e alle azioni che ordini. Contenuto della chat e cronologia restano sul dispositivo.\n\nOperatore del server: FlipsiBridge si connette solo al server relay che configuri tu stesso. Chi gestisce quel server è responsabile del trattamento su di esso; l\'app non invia dati ad alcun server TechFlipsi.\n\nCifratura: la cifratura end-to-end è integrata nell\'app (Impostazioni → Cifratura); se è attiva dipende dalla configurazione del tuo server e client.\n\nI tuoi diritti (artt. 15–21 GDPR): accesso, rettifica, cancellazione, limitazione, portabilità dei dati e opposizione — per iscritto all\'indirizzo sopra. Puoi inoltre presentare reclamo all\'autorità austriaca per la protezione dei dati personali.\n\nBase giuridica: esecuzione del contratto o tuo consenso esplicito (artt. 6 (1) (b) e (a) GDPR). Nessuna profilazione né decisione automatizzata.</string>
     <string name="legal_terms_title">Condizioni d\'uso</string>
     <string name="legal_terms_body">Uso: FlipsiBridge è fornito gratuitamente per uso privato.\n\nGaranzia: l\'app è fornita così com\'è; la garanzia legale è esclusa nei limiti consentiti dalla legge.\n\nResponsabilità: TechFlipsi risponde solo per dolo e colpa grave e per danni alle persone. Nessuna responsabilità per danni causati da uso improprio, sistemi terzi o perdita di dati.\n\nI tuoi doveri: usare l\'app solo su dispositivi di tua proprietà o di cui sei autorizzato all\'uso, e nel rispetto delle leggi applicabili.\n\nModifiche: queste condizioni possono cambiare; la versione attuale vive nell\'app sotto Impostazioni → Informazioni.</string>
     <string name="legal_accept">Accetto</string>
@@ -213,7 +213,7 @@
     <string name="countbadge_a11y">%1$d di %2$d capacità attivate</string>
     <string name="caps_group_view">Visualizzazione e stato</string>
     <string name="caps_group_control">Usa il dispositivo</string>
-    <string name="caps_group_write">Scrittura e autonoma cura</string>
+    <string name="caps_group_write">Scrittura e cura di sé</string>
     <string name="caps_group_invasive">Invasive — attiva esplicitamente</string>
     <string name="cap_label_screen">Leggi schermo</string>
     <string name="cap_desc_screen">Leggi titoli di app e testo dal display</string>

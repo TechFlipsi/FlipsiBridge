@@ -161,8 +161,8 @@
     <string name="badge_check">vérifier</string>
     <string name="badge_possible">disponible</string>
     <string name="badge_not_active">Inactif</string>
-    <string name="badge_on">OUI</string>
-    <string name="badge_off">NON</string>
+    <string name="badge_on">Activé</string>
+    <string name="badge_off">Désactivé</string>
     <string name="a11y_open_setting">Ouvrir le réglage</string>
     <string name="home_step_connect">Configurer la connexion</string>
     <string name="home_state_connected">Connecté</string>
@@ -254,13 +254,13 @@
     <string name="pairing_event_restored">Le stockage a été effacé — code restauré automatiquement (aucune action nécessaire)</string>
     <string name="pairing_event_regenerated">Le code est nouveau — saisissez-le sur le serveur (la bannière ci-dessus montre l\'étape)</string>
     <string name="pairing_regen_title">Générer un nouveau code de jumelage ?</string>
-    <string name="pairing_regen_text">Le serveur ne connaît que le code configuré. Saisissez d\'abord le nouveau code sur le serveur, puis la connexion refonctionnera.</string>
+    <string name="pairing_regen_text">Le serveur ne connaît que le code configuré. Saisissez d\'abord le nouveau code sur le serveur, puis la connexion fonctionnera à nouveau.</string>
     <string name="pairing_regen_confirm">Générer</string>
-    <string name="banner_regen_title">Le code de jumelage a été regénéré</string>
+    <string name="banner_regen_title">Le code de jumelage a été régénéré</string>
     <string name="banner_regen_text">Étape : copier le code dans Paramètres → le saisir sur le serveur → puis se connecter.</string>
     <string name="banner_regen_badge">NOUVEAU CODE</string>
     <string name="banner_broken_title">Le code de jumelage a été refusé</string>
-    <string name="banner_broken_text">Jumelage refusé — regénérez le code dans Paramètres ou saisissez-le sur le serveur, puis reconnectez-vous.</string>
+    <string name="banner_broken_text">Jumelage refusé — régénérez le code dans Paramètres ou saisissez-le sur le serveur, puis reconnectez-vous.</string>
     <string name="banner_broken_badge">JUMELAGE</string>
     <string name="banner_connected_title">Connecté — le bridge est actif</string>
     <string name="banner_connected_text">L\'agent peut utiliser l\'appareil — ajustez les capacités dans l\'onglet Agents.</string>
@@ -390,7 +390,7 @@
     <string name="invite_code_display_hint">Copiez le code et remettez-le au service de l\'agent — il se connecte avec celui-ci au lieu de son jeton.</string>
     <string name="invite_revoke_a11y">Révoquer l\'invitation</string>
     <string name="invite_revoke_title">Révoquer l\'invitation ?</string>
-    <string name="invite_revoke_text">Le code %1$s devient invalide — les agents qui ne l\'ont pas encore utilisé ne se connecteront plus avec.</string>
+    <string name="invite_revoke_text">Le code %1$s devient invalide — les agents qui ne l\'ont pas encore utilisé ne se connecteront plus avec lui.</string>
     <string name="invite_revoke_confirm">Révoquer</string>
 
     <string name="dash_open_cron_a11y">Ouvrir les tâches planifiées de %1$s</string>
@@ -699,7 +699,7 @@
     <string name="call_action_hangup_a11y">Mettre fin à l\'appel</string>
     <string name="call_action_talk">Parler</string>
     <string name="call_action_talk_recording">Enregistrement — relâcher</string>
-    <string name="call_action_talk_a11y">Tour de voix (maintenir)</string>
+    <string name="call_action_talk_a11y">Démarrer un tour de voix (maintenir)</string>
     <string name="call_action_talk_recording_a11y">Enregistrement en cours — relâchez pour envoyer</string>
     <string name="call_action_screengrab">Capture d\'écran</string>
     <string name="call_action_screengrab_confirm">Confirmer (3 s)</string>
@@ -945,7 +945,7 @@
     <string name="wear_step_config">Configuration transférée</string>
     <string name="wear_step_keys">Clés générées / empreinte</string>
     <string name="wear_step_release">Approbation sous appareils</string>
-    <string name="wear_step_slot">Emplacement propre</string>
+    <string name="wear_step_slot">Emplacement dédié</string>
     <string name="wear_step_e2e">Bout en bout actif</string>
     <string name="wear_fingerprint_label">Empreinte de la montre</string>
     <string name="wear_abort_no_link">Liaison montre inactive — ouvrez FlipsiBridge sur la montre et réessayez.</string>

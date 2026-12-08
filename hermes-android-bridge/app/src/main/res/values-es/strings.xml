@@ -138,11 +138,11 @@
     <string name="legal_privacy_title">Privacidad</string>
     <string name="legal_privacy_body">Responsable: TechFlipsi / Fabian Kirchweger, Marktplatz 11/3, 4625 Offenhausen, Austria.\n\nDatos tratados: la app solo maneja los datos que necesita la conexión — dirección del servidor, código de emparejamiento, estado de conexión y de dispositivo, más los mensajes que escribes y las acciones que encargas. El contenido y el historial del chat se quedan en el dispositivo.\n\nOperador del servidor: FlipsiBridge se conecta únicamente al servidor relay que tú mismo montas. Quien opere ese servidor es responsable del tratamiento en él; la app no envía datos a ningún servidor de TechFlipsi.\n\nCifrado: el cifrado de extremo a extremo está integrado en la app (Ajustes → Cifrado); si está activo depende de la configuración de tu servidor y cliente.\n\nTus derechos (art. 15–21 RGPD): acceso, rectificación, supresión, limitación, portabilidad y oposición — por escrito a la dirección indicada. También puedes presentar una reclamación ante la Autoridad Austriaca de Protección de Datos.\n\nBase jurídica: ejecución del contrato o tu consentimiento expreso (art. 6.1.b y a RGPD). No se hacen perfiles ni decisiones automatizadas.</string>
     <string name="legal_terms_title">Condiciones de uso</string>
-    <string name="legal_terms_body">Uso: FlipsiBridge se ofrece de forma gratuita para uso privado.\n\nGarantía: la app se ofrece tal cual; la garantía legal queda excluida en la medida en que la ley lo permita.\n\nResponsabilidad: TechFlipsi solo responde por dolo o negligencia grave y por daños personales. No hay responsabilidad por daños por uso indebido, sistemas de terceros o pérdida de datos.\n\nTus obligaciones: usa la app solo en dispositivos que sean tuyos o que tengas autorización para usar, y dentro de la ley aplicable.\n\nCambios: estas condiciones pueden cambiar; la versión actual vive en la app en Ajustes → Acerca de.</string>
+    <string name="legal_terms_body">Uso: FlipsiBridge se ofrece de forma gratuita para uso privado.\n\nGarantía: la app se ofrece tal cual; la garantía legal queda excluida en la medida en que la ley lo permita.\n\nResponsabilidad: TechFlipsi solo responde por dolo o negligencia grave y por daños personales. No hay responsabilidad por daños por uso indebido, sistemas de terceros o pérdida de datos.\n\nTus obligaciones: usa la app solo en dispositivos que sean tuyos o que tengas autorización para usar, y dentro de la ley aplicable.\n\nCambios: estas condiciones pueden cambiar; la versión actual está en la app en Ajustes → Acerca de.</string>
     <string name="legal_accept">Acepto</string>
     <string name="support_a11y">Botón de apoyo: apoya la app con una donación única</string>
     <string name="support_sheet_title">Apoyo</string>
-    <string name="support_sheet_info">Un gracias voluntario por el desarrollo continuo — nada queda bloqueado, nunca se exige una compra.</string>
+    <string name="support_sheet_info">Un agradecimiento voluntario por el desarrollo continuo — nada queda bloqueado, nunca se exige una compra.</string>
 
     <!-- W15 (I18n-Fix): App-weite UI-Strings — English je Key -->
     <string name="common_cancel">Cancelar</string>
@@ -838,7 +838,7 @@
     <string name="settings_notify_subagent_title">Subagente terminado</string>
     <string name="settings_notify_subagent_sub">Avisa cuando un subagente termina su trabajo.</string>
     <string name="settings_notify_agent_title">Agente terminado</string>
-    <string name="settings_notify_agent_sub">Avisa cuando un agente principal no quede con trabajo.</string>
+    <string name="settings_notify_agent_sub">Avisa cuando a un agente principal no le quede trabajo.</string>
     <string name="call_screengrab_failed">Captura ilegible — copia en RAM descartada.</string>
     <string name="call_screengrab_failed_reason">Falló la captura: %1$s</string>
     <string name="call_screengrab_sent">Captura enviada al agente — no se guardó ninguna copia.</string>
