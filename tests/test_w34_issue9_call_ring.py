@@ -193,3 +193,29 @@ def test_callringtone_loop_contract():
         "Sicherheits-Stopp wird beim Beenden nicht zurückgenommen"
     )
     assert "fun stop()" in src, "Stop-Weg fehlt (Annahme/Ablehnen/Timeout/Ende)"
+
+
+MAIN_ACTIVITY = APP / "main/kotlin/com/hermesandroid/bridge/MainActivity.kt"
+
+
+def test_call_card_is_shown_over_the_lock_screen():
+    """Befund am Emulator (08.12., Displaysperre eingeschaltet): Die Vollbild-
+    Meldung startete die App, sie blieb aber hinter der Sperre — zu sehen war nur
+    die Meldung. Die App darf die Karte über der Sperre zeigen, solange der
+    Anruf klingelt oder läuft, und muss sich danach zurückziehen."""
+    main = MAIN_ACTIVITY.read_text(encoding="utf-8")
+    assert main.count("anrufUeberSperreZulassen(intent)") == 2, (
+        "Die Freigabe muss beim Start (onCreate) und bei erneuter Zustellung "
+        "(onNewIntent) gesetzt werden"
+    )
+    erlauben = _body(main, "anrufUeberSperreZulassen")
+    zurueck = _body(main, "anrufUeberSperreZurueckziehen")
+    assert "setShowWhenLocked(true)" in erlauben and "setTurnScreenOn(true)" in erlauben
+    assert "setShowWhenLocked(false)" in zurueck
+    # Die Aufrufe gibt es erst ab Android 8.1 (minSdk 26): Versions-Prüfung nötig.
+    assert "Build.VERSION_CODES.O_MR1" in erlauben
+    assert "Build.VERSION_CODES.O_MR1" in zurueck
+    # Die Freigabe gilt nur für den Anruf: ohne Klingeln und ohne laufenden
+    # Anruf wird sie zurückgenommen.
+    assert "CallRules.Phase.RINGING" in main and "CallRules.Phase.ACTIVE" in main
+    assert ".putExtra(EXTRA_ANRUF_KARTE, true)" in RELAY.read_text(encoding="utf-8")

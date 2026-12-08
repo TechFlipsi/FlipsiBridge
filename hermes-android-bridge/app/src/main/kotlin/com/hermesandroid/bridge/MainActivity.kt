@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.assist.AssistContent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -18,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.hermesandroid.bridge.client.CallRules
+import com.hermesandroid.bridge.client.RelayClient
 import com.hermesandroid.bridge.i18n.AppLanguageGate
 import com.hermesandroid.bridge.security.AppLockGate
 import com.hermesandroid.bridge.security.AppLockManager
@@ -109,7 +112,20 @@ class MainActivity : ComponentActivity() {
         // Standard-LaunchMode-Pfad ab (neue Instanz), onNewIntent die
         // erneute Zustellung an eine laufende Instanz.
         pendingShare = parseShareIntent(intent)
+        // W34 (Issue 9): Öffnet die Klingel-Meldung die App (Bildschirm aus oder
+        // Gerät gesperrt), zeigt sie die Anruf-Karte über der Displaysperre.
+        anrufUeberSperreZulassen(intent)
         setContent {
+            // W34 (Issue 9): Endet der Anruf (abgelehnt, verpasst oder nach dem
+            // Ende eines angenommenen Anrufs), zieht sich die App wieder hinter
+            // die Displaysperre zurück (Gegenstück in anrufUeberSperreZulassen).
+            val anruf by RelayClient.callSession.collectAsState()
+            LaunchedEffect(anruf?.phase) {
+                val phase = anruf?.phase
+                if (phase != CallRules.Phase.RINGING && phase != CallRules.Phase.ACTIVE) {
+                    anrufUeberSperreZurueckziehen()
+                }
+            }
             // Root-Cause-Fix (L8-Crash „IllegalStateException … No ActivityResult
             // RegistryOwner“ beim Sprachwechsel): activity-compose 1.9.2 resolved
             // die Activity-Owner NICHT über einen CompositionLocal-Provide am
@@ -260,6 +276,35 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingShare = parseShareIntent(intent)
+        anrufUeberSperreZulassen(intent)
+    }
+
+    /**
+     * W34 (Issue 9): Kommt die App durch die Klingel-Meldung nach vorn (Bildschirm
+     * aus oder Gerät gesperrt), zeigt sie die Anruf-Karte ÜBER der Displaysperre —
+     * wie man es von einem Anruf erwartet. Ohne diese Freigabe startete das System
+     * die App zwar, ließ sie aber hinter der Sperre „schlafend“ (am Emulator mit
+     * eingeschalteter Sperre gemessen): zu sehen war nur die Meldung, Annehmen und
+     * Ablehnen gab es dort nicht. Die Freigabe gilt nur für den Anruf:
+     * [anrufUeberSperreZurueckziehen] nimmt sie nach dem Anruf zurück, damit Chat
+     * und Einstellungen auf einem gesperrten Gerät nicht sichtbar werden.
+     */
+    private fun anrufUeberSperreZulassen(intent: Intent?) {
+        if (intent?.getBooleanExtra(RelayClient.EXTRA_ANRUF_KARTE, false) != true) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        runCatching {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+    }
+
+    /** Gegenstück: Freigabe zurücknehmen, sobald kein Anruf mehr klingelt oder läuft. */
+    private fun anrufUeberSperreZurueckziehen() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        runCatching {
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
+        }
     }
 
     /**

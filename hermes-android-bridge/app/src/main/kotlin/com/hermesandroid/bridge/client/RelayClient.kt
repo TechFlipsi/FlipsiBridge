@@ -203,6 +203,13 @@ object RelayClient {
     // gelöscht (Totholz). Ton-/Vibration-Ausgabe stoppt mit dem Notification-
     // Cancel (Annahme/Ablehnen/Timeout/Ende/Trennen).
     private const val CALL_NOTIFY_ID = 8000
+
+    /**
+     * W34 (Issue 9): Kennung der Absicht, mit der die App bei einem klingelnden
+     * Anruf geöffnet wird (Tippen auf die Meldung oder Vollbild-Meldung).
+     * MainActivity zeigt die Anruf-Karte dann über der Displaysperre.
+     */
+    const val EXTRA_ANRUF_KARTE = "com.hermesandroid.bridge.INCOMING_CALL"
         // J1-FIX: Anzeige-Fenster der ENDED-Session im StateFlow (10 s).
         private const val ENDED_KEEP_MS = 10_000L
 
@@ -4224,7 +4231,9 @@ object RelayClient {
             val tap = PendingIntent.getActivity(
                 ctx, CALL_NOTIFY_ID,
                 Intent(ctx, MainActivity::class.java)
-                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    // W34 (Issue 9): die App soll die Karte über der Displaysperre zeigen.
+                    .putExtra(EXTRA_ANRUF_KARTE, true),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             // W34 (Issue 9, Teil B): AKTIONEN direkt an der Karte — Annehmen/
