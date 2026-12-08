@@ -1,7 +1,9 @@
 package com.hermesandroid.bridge
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.assist.AssistContent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -124,6 +126,13 @@ class MainActivity : ComponentActivity() {
                 val phase = anruf?.phase
                 if (phase != CallRules.Phase.RINGING && phase != CallRules.Phase.ACTIVE) {
                     anrufUeberSperreZurueckziehen()
+                } else if (phase == CallRules.Phase.ACTIVE) {
+                    // W34 (Sicherheits-Prüfung vor dem Release): Auf einem gesperrten
+                    // Gerät zeigt die Karte nur das Klingeln. Nach dem Annehmen stünde
+                    // sonst der Chat über der Sperre, ohne dass das Gerät entsperrt
+                    // wurde. Deshalb weicht die App hinter die Sperre zurück und bittet
+                    // zugleich um das Entsperren; erst danach erscheint das Gespräch.
+                    if (geraetGesperrt()) anrufHinterSperreFordertEntsperren(anruf?.callId)
                 }
             }
             // Root-Cause-Fix (L8-Crash „IllegalStateException … No ActivityResult
@@ -304,6 +313,34 @@ class MainActivity : ComponentActivity() {
         runCatching {
             setShowWhenLocked(false)
             setTurnScreenOn(false)
+        }
+    }
+
+    /** Je Anruf höchstens einmal die Aufforderung zum Entsperren zeigen. */
+    private var entsperrenGefordertFuer: String? = null
+
+    private fun geraetGesperrt(): Boolean = runCatching {
+        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    }.getOrDefault(false)
+
+    /**
+     * W34 (Sicherheits-Prüfung vor dem Release): Anruf auf gesperrtem Gerät
+     * angenommen → Freigabe zurücknehmen (die App steht damit hinter der Sperre,
+     * der Chat bleibt verborgen) und den Nutzer auffordern, das Gerät zu
+     * entsperren. Bricht er ab, läuft das Gespräch hinter der Sperre weiter und
+     * erscheint erst nach dem Entsperren.
+     */
+    private fun anrufHinterSperreFordertEntsperren(callId: String?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        runCatching {
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
+            if (callId == null || entsperrenGefordertFuer == callId) return
+            entsperrenGefordertFuer = callId
+            val sperre = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+            if (sperre.isKeyguardLocked) {
+                sperre.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {})
+            }
         }
     }
 

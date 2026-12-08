@@ -15,7 +15,7 @@ All notable changes to this project are documented here. Format based on [Keep a
 - **Der Anruf klingelt:** Ein eingehender Anruf spielt jetzt einen wiederholten Klingelton über die Klingel-Lautstärke und vibriert; vorher blieb er stumm. Der Ton endet, sobald der Anruf angenommen, abgelehnt oder nach der Klingelzeit beendet ist.
 - **Annehmen und Ablehnen an der Meldung:** Die Meldung eines eingehenden Anrufs zeigt beide Aktionen direkt. Mit ausgeschaltetem Bildschirm erscheint die Anruf-Karte als Vollbild-Meldung (GitHub-Edition).
 - **Anruf-Karte über allen Registerkarten:** Die Karte eines klingelnden Anrufs liegt jetzt über der ganzen App, nicht nur im Chat. Nach dem Annehmen wechselt die App in den Chat, dort ist der laufende Anruf sichtbar.
-- **Anruf-Karte über der Displaysperre:** Bei eingeschalteter Displaysperre erscheint die Karte eines eingehenden Anrufs mit Annehmen und Ablehnen über der Sperre (GitHub-Edition). Nach dem Annehmen oder Ablehnen ist wieder die Sperre zu sehen.
+- **Anruf-Karte über der Displaysperre:** Bei eingeschalteter Displaysperre erscheint die Karte eines eingehenden Anrufs mit Annehmen und Ablehnen über der Sperre (GitHub-Edition). Nimmt man dort an, erscheint der Chat erst nach dem Entsperren; lehnt man ab, ist wieder die Sperre zu sehen.
 - **Anruf-Verlauf bei jedem Ende:** Ein verpasster oder beendeter Anruf steht jetzt immer im Chat-Verlauf, auch wenn die App gerade auf einer anderen Registerkarte stand oder im Hintergrund lag.
 
 **Behoben (Vorlesen):**

@@ -219,3 +219,20 @@ def test_call_card_is_shown_over_the_lock_screen():
     # Anruf wird sie zurückgenommen.
     assert "CallRules.Phase.RINGING" in main and "CallRules.Phase.ACTIVE" in main
     assert ".putExtra(EXTRA_ANRUF_KARTE, true)" in RELAY.read_text(encoding="utf-8")
+
+
+def test_accepted_call_hides_chat_behind_the_lock_screen():
+    """W34 (Sicherheits-Prüfung vor dem Release): Auf einem gesperrten Gerät darf
+    nach dem Annehmen nicht der Chat über der Sperre stehen. Die App muss dann
+    hinter die Sperre zurück und zum Entsperren auffordern (je Anruf höchstens
+    einmal)."""
+    main = MAIN_ACTIVITY.read_text(encoding="utf-8")
+    start = main.index("LaunchedEffect(anruf?.phase)")
+    effect = main[start:main.index("anruf?.callId)", start) + 40]
+    assert "phase == CallRules.Phase.ACTIVE" in effect
+    assert "geraetGesperrt()" in effect and "anrufHinterSperreFordertEntsperren(anruf?.callId)" in effect
+    fordern = _body(main, "anrufHinterSperreFordertEntsperren")
+    assert "setShowWhenLocked(false)" in fordern
+    assert "requestDismissKeyguard" in fordern
+    assert "entsperrenGefordertFuer == callId" in fordern
+    assert "KeyguardManager).isKeyguardLocked" in main
