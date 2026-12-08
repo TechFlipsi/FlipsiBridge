@@ -80,6 +80,11 @@ def test_jede_waehlbare_sprache_hat_einen_namen_in_eigener_schreibweise():
     for name in ("DE", "EN", "IT", "FR", "ES", "PT", "NL", "PL"):
         assert name in consts, f"Sprache {name} fehlt in AppLanguage"
         assert f"language_option_{consts[name].lower()}" in alle, f"Name für {name} fehlt"
+    # Sprachnamen stehen in eigener Schreibweise und wechseln nicht mit der Fassung.
+    text = APP / "values/strings.xml"
+    for name in ("de", "en", "it", "fr", "es", "pt", "nl", "pl"):
+        zeile = re.search(rf'<string [^>]*name="language_option_{name}"[^>]*>', text.read_text(encoding="utf-8"))
+        assert zeile and 'translatable="false"' in zeile.group(0), f"Sprachname {name} ist übersetzbar"
     text = APP_LANGUAGE.read_text(encoding="utf-8")
     for name in ("DE", "EN", "IT", "FR", "ES", "PT", "NL", "PL"):
         assert f"{name} -> R.string.language_option_{consts[name].lower()}" in text, (

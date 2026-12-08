@@ -60,8 +60,6 @@
     <string name="settings_language_title">Sprache</string>
     <string name="settings_language_desc">Sprache der App — folgt der Sprache des Handys. Hier bei Bedarf ändern.</string>
     <string name="language_option_system">Systemstandard</string>
-    <string name="language_option_de">Deutsch</string>
-    <string name="language_option_en">English</string>
 
     <!-- W4 App-Lane B: Zitieren (Longpress → Zitier-Verband) -->
     <string name="chat_quote_a11y">Nachricht zitieren</string>

@@ -59,8 +59,6 @@
     <string name="settings_language_title">Lingua</string>
     <string name="settings_language_desc">Lingua dell\'app — segue la lingua del telefono. Cambiala qui se preferisci.</string>
     <string name="language_option_system">Predefinita di sistema</string>
-    <string name="language_option_de">Deutsch</string>
-    <string name="language_option_en">Inglese</string>
     <!-- Sprachnamen in eigener Schreibweise: sie wechseln nicht mit der Oberflächensprache. -->
     
     

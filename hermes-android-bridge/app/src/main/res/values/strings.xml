@@ -63,8 +63,8 @@
     <string name="settings_language_title">Language</string>
     <string name="settings_language_desc">App language — follows the phone\'s language. Change it here if you like.</string>
     <string name="language_option_system">System default</string>
-    <string name="language_option_de">Deutsch</string>
-    <string name="language_option_en">English</string>
+    <string name="language_option_de" translatable="false">Deutsch</string>
+    <string name="language_option_en" translatable="false">English</string>
     <!-- Sprachnamen in eigener Schreibweise: sie wechseln nicht mit der Oberflächensprache. -->
     <string name="language_option_it" translatable="false">Italiano</string>
     <string name="language_option_fr" translatable="false">Français</string>
