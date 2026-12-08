@@ -1,6 +1,6 @@
 # FlipsiBridge
 
-**Remote Android device control for AI agents.** Self-hosted, MIT-licensed: give your AI agent hands on your phone — voice, camera, screen, files, notifications, health and 58 device actions. Chat and media are end-to-end encrypted with a Double Ratchet (the relay sees only ciphertext); device commands travel over your own TLS-authenticated relay. Built for the [Hermes Agent](https://github.com/NousResearch/hermes-agent) ecosystem.
+**Remote Android device control for AI agents.** Self-hosted, MIT-licensed: give your AI agent hands on your phone — voice, camera, screen, files, notifications, health and 57 device actions. Chat and media are end-to-end encrypted with a Double Ratchet (the relay sees only ciphertext); device commands travel over your own TLS-authenticated relay. Built for the [Hermes Agent](https://github.com/NousResearch/hermes-agent) ecosystem.
 
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Release](https://img.shields.io/github/v/release/TechFlipsi/FlipsiBridge)
@@ -9,7 +9,7 @@
 ![Platform](https://img.shields.io/badge/platform-Android-blue)
 ![Built with](https://img.shields.io/badge/Kotlin%20%7C%20Jetpack%20Compose-blue)
 
-A community **Hermes Android companion app** — FlipsiBridge builds the connection between your phone and the Hermes Agent Gateway: encrypted agent chat (Double Ratchet, the relay sees only ciphertext) plus 58 device tools over your own TLS-authenticated relay. Everything behind the gateway is your setup — FlipsiBridge doesn't touch it. Installable today from GitHub releases — no beta invite required.
+A community **Hermes Android companion app** — FlipsiBridge builds the connection between your phone and the Hermes Agent Gateway: encrypted agent chat (Double Ratchet, the relay sees only ciphertext) plus 57 device tools over your own TLS-authenticated relay. Everything behind the gateway is your setup — FlipsiBridge doesn't touch it. Installable today from GitHub releases — no beta invite required.
 
 > ⚠️ Not affiliated with Nous Research — community project (TechFlipsi), listed in the official [plugin catalog](https://hermes-agent.nousresearch.com/docs/plugins/hermes-android) and on [hermesatlas.com](https://hermesatlas.com).
 
@@ -26,7 +26,7 @@ A community **Hermes Android companion app** — FlipsiBridge builds the connect
 - **End-to-end encrypted chat** — Double Ratchet (X25519 + X3DH + AES-256-GCM) phone <-> agent; the relay sees only ciphertext
 - **Multi-agent chat** — multiple agents in one app: status chips (sent/delivered/read), presence, offline spool (24 h), second-device live status
 - **Voice calls, both ways** — the agent can call your phone (full-screen ringing, accept or decline, hold-to-talk or hands-free with on-device speech recognition) and you can call the agent from the chat header. A call can ask a question and feed your spoken answer straight into the running task; during a call, audio goes through a connected car kit or Bluetooth headset
-- **58 device tools** — camera, screen, screen recording, files, notifications, microphone streaming, media, clipboard, SMS, calls, apps, alarm/timer, torch, Health Connect
+- **57 device tools** — camera, screen, screen recording, files, notifications, microphone streaming, media, clipboard, SMS, calls, apps, alarm/timer, torch, Health Connect
 - **mTLS device enrollment** — per-device client certificates enforced at the reverse proxy (default-deny: no cert, no chat routes)
 - **Hardened by default** — the installer ships a sandboxed systemd unit (own service user, `ProtectSystem=strict`), secrets at 0640, auth lockouts active from day one
 - **Health Connect integration** — read-only aggregates (steps, heart rate, sleep), default OFF per capability
@@ -40,7 +40,7 @@ A community **Hermes Android companion app** — FlipsiBridge builds the connect
 ```
 Phone (anywhere, NAT ok) ──mTLS + WebSocket──> Your relay (server :8766) <──HTTP/WS── AI agent(s)
              │ Double-Ratchet E2E chat — the relay sees only ciphertext
-             └── 58 android_* device tools via accessibility + system APIs
+             └── 57 android_* device tools via accessibility + system APIs
 ```
 
 The phone connects **out** to your relay — works behind any NAT, no port forwarding, no VPN, no USB. Pairing is a code shown in the app; enrollment binds the device to a client certificate.
@@ -84,7 +84,7 @@ Prefer Google Play? Join our Play test — see the [Play tester call](https://gi
 
 Tell your agent (via Telegram, Discord, …): `Connect to my phone, code is <CODE>` — the code is shown in the app. Done. Try: *"open Instagram"*, *"take a screenshot"*, *"what apps do I have?"*
 
-## Tools (58)
+## Tools (57)
 
 The full tool registry lives in [`hermes-android-plugin/plugin.yaml`](hermes-android-plugin/plugin.yaml) (single source of truth). Overview:
 
@@ -92,7 +92,7 @@ The full tool registry lives in [`hermes-android-plugin/plugin.yaml`](hermes-and
 |----------|-------|
 | Connectivity & status | `android_setup`, `android_ping`, `android_network_status` |
 | Screen & interaction | `android_read_screen`, `android_screenshot`, `android_screen_record`, `android_tap`, `android_tap_text`, `android_type`, `android_swipe`, `android_scroll`, `android_press_key`, `android_long_press`, `android_drag`, `android_pinch`, `android_wait`, `android_find_nodes`, `android_describe_node`, `android_diff_screen`, `android_screen_hash`, `android_events`, `android_event_stream`, `android_read_widgets` |
-| Apps | `android_open_app`, `android_get_apps`, `android_current_app`, `android_apk_install` |
+| Apps | `android_open_app`, `android_get_apps`, `android_current_app` |
 | Communication | `android_send_sms`, `android_call`, `android_search_contacts`, `android_notifications`, `android_notify_reply` |
 | Media & sensors | `android_mic_record` / `android_mic_stop` / `android_mic_status` / `android_mic_fetch`, `android_media`, `android_photo`, `android_speak`, `android_speak_stop`, `android_torch`, `android_volume`, `android_location`, `android_health` |
 | Files | `android_file_get`, `android_file_put`, `android_file_delete`, `android_files_list`, `android_files_count`, `android_files_search`, `android_files_permission` |
@@ -119,7 +119,7 @@ Microphone recordings use the speech-oriented Android audio source with bounded 
 | Component | Path | Language | Purpose |
 |-----------|------|----------|---------|
 | **Android bridge app** | `hermes-android-bridge/` | Kotlin | Runs on the phone. Connects to the server via WebSocket + mTLS, executes commands via AccessibilityService |
-| **Python toolset** | `tools/`, `tests/` | Python | Runs on the server. 58 `android_*` tools + WebSocket relay (`android_relay.py`) |
+| **Python toolset** | `tools/`, `tests/` | Python | Runs on the server. 57 `android_*` tools + WebSocket relay (`android_relay.py`) |
 | **hermes plugin package** | `hermes-android-plugin/` | Python | Drop-in plugin for hermes-agent (`plugin.yaml`, tools, loader-registered skill) |
 | **Chat adapter (deploy path)** | `contrib/hermes-chat-plugin/adapter.py` | Python | Production chat adapter — installs to `~/.hermes/plugins/flipsibridge-chat/` |
 | **Installer** | `install-relay.sh` | Bash | Signed, interactive, hardened server install + granular uninstall |
@@ -186,7 +186,7 @@ cd hermes-android-bridge
 
 ## Other agent frameworks (OpenClaw & co.)
 
-FlipsiBridge's agent-facing side is deliberately thin: the **wire protocol between your phone and the relay is agent-framework-agnostic** — the E2E-encrypted channel (Double Ratchet) terminates at *your* relay, and only a small adapter layer connects that relay to your agent runtime's tool system. Today a first-class adapter ships for **Hermes Agent**. The same pattern is architecturally portable to other runtimes — e.g. **OpenClaw**'s plugin/skill system could speak the relay protocol (WebSocket + JSON, Web Crypto for the ratchet) and expose the 58 device tools as native tools.
+FlipsiBridge's agent-facing side is deliberately thin: the **wire protocol between your phone and the relay is agent-framework-agnostic** — the E2E-encrypted channel (Double Ratchet) terminates at *your* relay, and only a small adapter layer connects that relay to your agent runtime's tool system. Today a first-class adapter ships for **Hermes Agent**. The same pattern is architecturally portable to other runtimes — e.g. **OpenClaw**'s plugin/skill system could speak the relay protocol (WebSocket + JSON, Web Crypto for the ratchet) and expose the 57 device tools as native tools.
 
 No OpenClaw adapter ships yet. If you're building one, open an issue — protocol details and cross-language crypto vectors are pinned by tests on both sides (Kotlin + Python).
 

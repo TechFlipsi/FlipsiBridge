@@ -23,7 +23,7 @@ Or install the Python toolset from the repo root:
 pip install -e .
 ```
 
-Restart hermes and run `/plugins` to verify — it should list `hermes-android` with its 58 tools. Server-side relay setup (recommended) is covered by the illustrated [INSTALL-GUIDE.md](INSTALL-GUIDE.md).
+Restart hermes and run `/plugins` to verify — it should list `hermes-android` with its 57 tools. Server-side relay setup (recommended) is covered by the illustrated [INSTALL-GUIDE.md](INSTALL-GUIDE.md).
 
 ## Bridge APK
 

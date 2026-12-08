@@ -1,5 +1,5 @@
 ---
-summary: "Kotlin bridge ↔ Python toolset ↔ WebSocket relay; the 58 android_* tools and how a command flows end-to-end."
+summary: "Kotlin bridge ↔ Python toolset ↔ WebSocket relay; the 57 android_* tools and how a command flows end-to-end."
 read_when:
   - "Changing the relay, bridge app, or tool wiring"
   - "Tracing how an android_* tool call reaches the phone"
@@ -76,7 +76,7 @@ aiohttp server in a background daemon thread, started by `android_setup()`.
 
 ## Tools
 
-58 `android_*` tools span: connectivity (`ping`, `setup`, `network_status`), screen reading (`read_screen`, `screenshot`, `current_app`, `find_nodes`, `describe_node`, `screen_hash`, `diff_screen`), apps (`open_app`, `get_apps`, `apk_install`), input (`tap`, `tap_text`, `type`, `long_press`, `drag`, `pinch`), gestures (`swipe`, `scroll`), keys (`press_key`), waiting (`wait`), device (`location`, `search_contacts`, `send_sms`, `call`, `notifications`, `notify_reply`, `media`, `send_intent`, `broadcast`, `clipboard_read`, `clipboard_write`), events (`events`, `event_stream`), capture (`screen_record`, `read_widgets`), microphone (`mic_record`, `mic_stop`, `mic_status`, `mic_fetch`), voice (`speak`, `speak_stop`, `volume`, `torch`), camera (`photo`), files (`file_get`, `file_put`, `file_delete`, `files_list`, `files_count`, `files_search`, `files_permission`), health & time (`health`, `alarm`, `timer`), and automation (`macro`). See README for the full table.
+57 `android_*` tools span: connectivity (`ping`, `setup`, `network_status`), screen reading (`read_screen`, `screenshot`, `current_app`, `find_nodes`, `describe_node`, `screen_hash`, `diff_screen`), apps (`open_app`, `get_apps`, `apk_install`), input (`tap`, `tap_text`, `type`, `long_press`, `drag`, `pinch`), gestures (`swipe`, `scroll`), keys (`press_key`), waiting (`wait`), device (`location`, `search_contacts`, `send_sms`, `call`, `notifications`, `notify_reply`, `media`, `send_intent`, `broadcast`, `clipboard_read`, `clipboard_write`), events (`events`, `event_stream`), capture (`screen_record`, `read_widgets`), microphone (`mic_record`, `mic_stop`, `mic_status`, `mic_fetch`), voice (`speak`, `speak_stop`, `volume`, `torch`), camera (`photo`), files (`file_get`, `file_put`, `file_delete`, `files_list`, `files_count`, `files_search`, `files_permission`), health & time (`health`, `alarm`, `timer`), and automation (`macro`). See README for the full table.
 
 ## Integration paths
 

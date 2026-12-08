@@ -1,5 +1,5 @@
 """
-hermes-android plugin — registers 58 android_* tools through the hermes-agent
+hermes-android plugin — registers 57 android_* tools through the hermes-agent
 plugin system.
 
 Install via the plugin catalog, or drop this folder into
@@ -29,8 +29,7 @@ def register(ctx):
             check_fn=(lambda: True) if tool_name == "android_setup" else _check_requirements,
         )
 
-    # Risk-gated actions (SMS, calls, file deletion, intents/broadcasts, APK
-    # install, relay setup) route through Hermes' human-approval gate
+    # Risk-gated actions (SMS, calls, file deletion, intents/broadcasts, relay setup) route through Hermes' human-approval gate
     # (Teknium catalog review #6): interactive contexts prompt the person,
     # cron honours approvals.cron_mode, other unattended contexts refuse
     # (fail closed). The plugin never auto-approves.

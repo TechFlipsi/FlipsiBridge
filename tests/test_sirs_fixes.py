@@ -188,11 +188,12 @@ class TestPskCodepathRemoved:
                 continue
             if "pairing_psk" in text or "FLIPSI_PAIRING_PSK" in text:
                 offenders.append(str(path))
-        # W16: hermes-android-plugin/adapter.py = Spiegel des Live-Plugins
-        # (md5-par); der PSK-Bezug ist derselbe Code — beide sind Legitim.
+        # W16: der Chat-Adapter (contrib/hermes-chat-plugin/adapter.py) ist der
+        # einzige legitime PSK-Träger im Repo. Die frühere Zweitkopie im
+        # Plugin-Ordner (hermes-android-plugin/adapter.py — dort nie geladen)
+        # ist entfernt; der Plugin-Ordner enthält nur die registrierten Teile.
         expected = [
             str(repo / "contrib" / "hermes-chat-plugin" / "adapter.py"),
-            str(repo / "hermes-android-plugin" / "adapter.py"),
         ]
         assert offenders == expected, (
             "pairing_psk/FLIPSI_PAIRING_PSK außerhalb des FlipsiBridge-Chat-"

@@ -47,7 +47,7 @@ After the user taps Connect in the app, the phone dials out to this relay via We
 
 ## Available Tools
 
-You have these 58 tools. Use them by name — they are function calls.
+You have these 57 tools. Use them by name — they are function calls.
 
 ### Connectivity
 - `android_ping()` — check if phone is connected and responding

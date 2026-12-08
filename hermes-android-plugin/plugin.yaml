@@ -15,7 +15,6 @@ requires_env:
     secret: true
 provides_tools:
   - android_alarm
-  - android_apk_install
   - android_broadcast
   - android_call
   - android_clipboard_read

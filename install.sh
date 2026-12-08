@@ -4,7 +4,7 @@
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/TechFlipsi/FlipsiBridge/main/install.sh | bash
 #
-# Installs the plugin package (58 android_* tools) into ~/.hermes/plugins.
+# Installs the plugin package (57 android_* tools) into ~/.hermes/plugins.
 # The server-side relay (recommended) is installed separately via
 # install-relay.sh — see docs/INSTALL-GUIDE.md for the illustrated walkthrough.
 set -euo pipefail
@@ -31,5 +31,5 @@ if ! python3 -c "import aiohttp, requests" >/dev/null 2>&1; then
 fi
 
 echo "✓ Plugin installiert: $PLUGIN_DIR"
-echo "  Hermes neu starten, dann /plugins prüfen — erwartet: hermes-android (58 Tools)."
+echo "  Hermes neu starten, dann /plugins prüfen — erwartet: hermes-android (57 Tools)."
 echo "  Server-Relay (empfohlen): bash install-relay.sh — Anleitung: docs/INSTALL-GUIDE.md"
