@@ -36,4 +36,15 @@ object VoiceLanguage {
             else -> if (lang.isBlank() || lang == "und") Locale.US else Locale.forLanguageTag(lang)
         }
     }
+
+    /**
+     * W34 (GitHub-Issue 9, Teil A): Entscheidungsreihenfolge „SYSTEM-
+     * sprache, sonst Prozess-Voreinstellung“ — [system] von der Android-Seite
+     * (VoiceSystemLocale, kann null liefern), mit Rückfall auf das Prozess-
+     * Voreinstellungs-Locale. Die App-Oberflächen-Sprache (AppLanguage/
+     * AppLanguageGate verbiegen Locale.getDefault per App-Wahl DE/EN)
+     * geht hier NICHT mehr ein: die Systemsprache gewinnt.
+     */
+    fun ziel(system: Locale?, prozessVoreinstellung: Locale): Locale =
+        sprechSprache(system ?: prozessVoreinstellung)
 }

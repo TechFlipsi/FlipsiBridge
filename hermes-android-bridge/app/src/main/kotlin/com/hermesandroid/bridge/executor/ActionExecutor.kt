@@ -18,7 +18,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import com.hermesandroid.bridge.BridgeApplication
 import com.hermesandroid.bridge.BuildConfig
-import com.hermesandroid.bridge.i18n.VoiceLanguage
+import com.hermesandroid.bridge.i18n.VoiceSystemLocale
 import com.hermesandroid.bridge.model.ActionResult
 import com.hermesandroid.bridge.model.ScreenNode
 import com.hermesandroid.bridge.model.computeHash
@@ -970,17 +970,18 @@ object ActionExecutor {
                             android.speech.tts.TextToSpeech.OnInitListener { status ->
                                 val ready = status == android.speech.tts.TextToSpeech.SUCCESS
                                 ttsReady = ready
-                                // W33 P7 a (Issue 9, Punkt 1): auch /speak spricht
-                                // in der App-/Systemsprache (VoiceLanguage leitet
-                                // die Sprech-Locale ab) statt der Engine-vorein-
-                                // gestellten Sprache (meist Deutsch). Sprache-
-                                // Schwarm-Fail = ehrlich weiter (Queue-Text kann
+                                // W34 (Issue 9, Teil A): auch /speak spricht in
+                                // der SYSTEMsprache (VoiceSystemLocale liest sie
+                                // am Context; API 33+ systemLocales, darunter
+                                // gemerkte Prozess-Voreinstellung) statt der
+                                // Engine-voreingestellten Sprache (meist Deutsch).
+                                // Sprache-Schwarm-Fail = ehrlich weiter (Queue-Text kann
                                 // trotzdem gesprochen werden — Engine fällt auf
                                 // ihre eigene Fallback-Stimme zurück).
                                 if (ready) {
                                     runCatching {
                                         tts?.setLanguage(
-                                            VoiceLanguage.sprechSprache(java.util.Locale.getDefault()),
+                                            VoiceSystemLocale.ziel(context),
                                         )
                                     }
                                 }
@@ -1004,17 +1005,18 @@ object ActionExecutor {
         if (!ensureTts()) {
             return ActionResult(false, "TTS not available")
         }
-        // W33-L17 (Vorlesen sprach am Emulator Englisch statt Italienisch):
-        // die Sprache wird JEDES Mal unmittelbar vor dem Sprechen gesetzt —
-        // der Init-Listener oben darf (dokumentiertes Android-Verhalten)
-        // FEUERN, bevor „tts“ zugewiesen ist, und überspringt dann sein
-        // setLanguage; die Engine sprach danach in ihrer Voreinstellung.
+        // W33-L17 (Grund) / W34 (Issue 9, Teil A, Quelle): die Sprache wird
+        // JEDES Mal unmittelbar vor dem Sprechen gesetzt — der Init-Listener
+        // oben darf (dokumentiertes Android-Verhalten) FEUERN, bevor „tts“
+        // zugewiesen ist, und überspringt dann sein setLanguage; die Engine
+        // sprach danach in ihrer Voreinstellung. Quelle ist jetzt die
+        // SYSTEMsprache (VoiceSystemLocale), nicht die App-Oberflächen-Sprache.
         // Fail-soft: misslingt das Setzen, wird es protokolliert und das
         // Sprechen läuft mit der bisherigen Stimme weiter.
         tts?.let { engine ->
             runCatching {
                 engine.setLanguage(
-                    VoiceLanguage.sprechSprache(java.util.Locale.getDefault()),
+                    VoiceSystemLocale.ziel(BridgeAccessibilityService.instance?.applicationContext),
                 )
             }.onFailure {
                 Log.w("ActionExecutor", "TTS setLanguage fehlgeschlagen — spreche mit Voreinstellung weiter", it)

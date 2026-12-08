@@ -12,7 +12,7 @@ import com.hermesandroid.bridge.R
 import com.hermesandroid.bridge.core.SpeechBausteinEintrag
 import com.hermesandroid.bridge.core.SpeechBausteinWarteschlange
 import com.hermesandroid.bridge.core.SPEECH_WARTE_TIMEOUT_MS
-import com.hermesandroid.bridge.i18n.VoiceLanguage
+import com.hermesandroid.bridge.i18n.VoiceSystemLocale
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,11 +173,13 @@ object ChatSpeechSpeaker {
             )
             val engine = TextToSpeech(context.applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    // W33 P7 a (Issue 9, Punkt 1): die Zielsprache kommt aus der
-                    // App-/Systemsprache (AppLanguageGate richtet Locale.getDefault
-                    // per App-Wahl) — auch Italienisch — statt fest Deutschland.
-                    // Fehlende Sprachdaten = ehrlicher Fail mit ÜBERSETZTEM Text.
-                    val ziel = VoiceLanguage.sprechSprache(Locale.getDefault())
+                    // W34 (Issue 9, Teil A): die Zielsprache folgt der SYSTEM-
+                    // sprache (API 33+: systemLocales; darunter die beim
+                    // Prozess-Start gemerkte Voreinstellung) — NICHT mehr der
+                    // App-Oberflächen-Sprache (AppLanguageGate richtet Locale.getDefault
+                    // per App-Wahl). Fehlende Sprachdaten = ehrlicher Fail mit
+                    // ÜBERSETZTEM Text.
+                    val ziel = VoiceSystemLocale.ziel(context)
                     val handle = engineRef.get()
                     val result = if (handle != null) runCatching {
                         handle.setAudioAttributes(
@@ -324,14 +326,21 @@ object ChatSpeechSpeaker {
     }
 
     /**
-     * W33-L17: die Zielsprache der App-/Systemsprache (AppLanguageGate
-     * richtet Locale.getDefault per App-Wahl) unmittelbar vor dem Sprechen
-     * an die Engine an — unabhängig davon, ob und wann der Init-Listener
-     * sein eigenes Setzen übersprungen hat.
+     * W33-L17 (Grund) / W34 (Issue 9, Teil A, Quelle): die Zielsprache (aus
+     * der SYSTEMsprache, nicht mehr aus der per App-Wahl verbogenen
+     * Prozess-Voreinstellung) wird unmittelbar vor dem Sprechen an die Engine
+     * an — unabhängig davon, ob und wann der Init-Listener sein eigenes
+     * Setzen übersprungen hat.
      */
     private fun vorleseSpracheSetzen(engine: TextToSpeech) {
+        // App-Kontext (BridgeApplication.instance ist lateinit → fail-soft
+        // über runCatching; ohne Kontext fällt ziel() auf die Prozess-
+        // Voreinstellung zurück).
+        val appKontext = runCatching {
+            com.hermesandroid.bridge.BridgeApplication.instance
+        }.getOrNull()?.applicationContext
         runCatching {
-            engine.setLanguage(VoiceLanguage.sprechSprache(Locale.getDefault()))
+            engine.setLanguage(VoiceSystemLocale.ziel(appKontext))
         }.onFailure {
             Log.w(
                 TAG,

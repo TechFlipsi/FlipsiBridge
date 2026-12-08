@@ -3,6 +3,7 @@ package com.hermesandroid.bridge
 import android.app.Application
 import com.hermesandroid.bridge.auth.PairingManager
 import com.hermesandroid.bridge.crash.CrashReportStore
+import com.hermesandroid.bridge.i18n.VoiceSystemLocale
 import com.hermesandroid.bridge.client.RelayClient
 import com.hermesandroid.bridge.model.DeviceCapabilities
 import com.hermesandroid.bridge.power.WakeLockManager
@@ -17,6 +18,13 @@ class BridgeApplication : Application() {
     }
 
     override fun onCreate() {
+        // W34 (Issue 9, Teil A): Sprech-Sprache — die Voreinstellung zum
+        // Prozess-Start SOFORT merken (BEVOR AppLanguage/AppLanguageGate
+        // Locale.getDefault auf die App-Oberflächen-Sprache umrouten);
+        // VoiceSystemLocale.system liest bei gewählter App-Sprache genau
+        // dieses gemerkte Locale (AppLanguage.init-Korrektur ist Teil dieses
+        // Commits).
+        VoiceSystemLocale.merkeProzessStart(java.util.Locale.getDefault())
         // W33-P7e: Absturzfang SO FRÜH wie möglich — VOR allen eigenen
         // Initialisierungen, damit auch ein Absturz beim Start erfasst wird.
         // Der Fang darf nicht abstürzen (alle Schritte in try/catch), schreibt

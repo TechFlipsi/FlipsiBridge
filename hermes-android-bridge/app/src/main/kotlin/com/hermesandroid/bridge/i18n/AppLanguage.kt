@@ -90,6 +90,11 @@ object AppLanguage {
                                 .edit().putString(KEY, lmTag).apply()
                         }
                     }
+                    // W34 (Issue 9, Teil A): die Ablage (Prefs) wurde oben auf
+                    // den Plattform-Wert umgeschrieben — die lokale Variable
+                    // „tag“ zog NICHT nach: die Anzeige zeigte in diesem Lauf
+                    // etwas anderes als die Ablage. Jetzt nachziehen.
+                    tag = lmTag
                 } else if (tag != SYSTEM) {
                     lm?.applicationLocales = LocaleList(Locale.forLanguageTag(tag))
                 }

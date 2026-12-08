@@ -62,4 +62,24 @@ class ChatSpeechLanguageTest {
         assertEquals("fr", VoiceLanguage.sprechSprache(Locale.FRANCE).language)
         assertEquals("es", VoiceLanguage.sprechSprache(Locale("es", "MX")).language)
     }
+
+    // W34 (Issue 9, Teil A): ziel() — Reihenfolge „System, sonst Prozess“.
+    // Die App-Oberflächen-Sprache (im Emulator-Lauf z. B. Deutsch als
+    // Prozess-Voreinstellung) darf die Sprech-Sprache NICHT mehr steuern.
+
+    @Test
+    fun zielFolgtDerSystemspracheNichtDerAppSprache() {
+        // italienisches Gerät, Prozess-Voreinstellung Deutsch (App-DE gewählt)
+        assertEquals("it", VoiceLanguage.ziel(Locale.ITALY, Locale.GERMANY).language)
+    }
+
+    @Test
+    fun zielOhneSystemspracheFaelltAufProzessVoreinstellungZurueck() {
+        assertEquals("de", VoiceLanguage.ziel(null, Locale.GERMANY).language)
+    }
+
+    @Test
+    fun zielFremdeSystemspracheSchlaegtProzessVoreinstellung() {
+        assertEquals("en", VoiceLanguage.ziel(Locale.US, Locale.GERMANY).language)
+    }
 }
