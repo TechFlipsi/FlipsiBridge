@@ -53,3 +53,42 @@ def register(ctx):
         # hermes-agent older than the register_skill API — tools still work,
         # the skill just won't be discoverable.
         pass
+
+    # Start the relay at gateway boot instead of waiting for the first
+    # android_setup tool call. Lazy-only start meant every gateway restart left
+    # the phone's bridge app with nothing to connect to until a tool happened to
+    # run (observed: ~17 h outage after one restart). Fail-soft: any problem here
+    # leaves the lazy android_setup path exactly as it was.
+    def _autostart_relay():
+        import logging
+
+        from .android_relay import set_pairing_code
+        from .android_tool import _bridge_token, _relay_port, start_relay_with_retry
+
+        log = logging.getLogger("hermes_plugins.android_autostart")
+        try:
+            token = _bridge_token()
+            if not token:
+                log.warning("relay autostart skipped: no ANDROID_BRIDGE_TOKEN configured")
+                return
+            port = _relay_port()
+            if start_relay_with_retry(token, port, log=log):
+                set_pairing_code(token)
+                log.info("relay autostart ok on port %d", port)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("relay autostart error: %s", exc)
+
+    # Gateway process only: register() also runs in every cron/CLI process that
+    # loads plugins, and those must never own the relay port (see
+    # relay_autostart_allowed).
+    try:
+        from .android_tool import relay_autostart_allowed
+
+        if relay_autostart_allowed():
+            import threading
+
+            threading.Thread(
+                target=_autostart_relay, name="android-relay-autostart", daemon=True
+            ).start()
+    except Exception:
+        pass

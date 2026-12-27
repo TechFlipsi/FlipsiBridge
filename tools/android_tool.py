@@ -62,7 +62,9 @@ steps (#6), English user-facing strings (#7).
 """
 
 import json
+import logging
 import os
+import sys
 import time
 import urllib.parse
 import requests
@@ -139,6 +141,74 @@ def _bridge_token() -> Optional[str]:
 
 def _relay_port() -> int:
     return int(os.getenv("ANDROID_RELAY_PORT", "8766"))
+
+
+def relay_autostart_allowed(
+    environ: Optional[dict] = None, argv: Optional[list] = None
+) -> bool:
+    """True only inside the gateway process.
+
+    The plugin's ``register()`` runs in EVERY process that loads plugins — the
+    gateway, but also each cron-job and CLI process. Only the gateway may own
+    the relay port: elsewhere an autostart either fails on the occupied port
+    (an ``address already in use`` error on every job run) or, while the
+    gateway's relay is down, binds an ephemeral relay that dies with the job
+    process and drops the phone's connection. Set ``ANDROID_RELAY_AUTOSTART=0``
+    to disable the boot autostart entirely.
+    """
+    env = os.environ if environ is None else environ
+    args = sys.argv if argv is None else argv
+    if str(env.get("ANDROID_RELAY_AUTOSTART", "1")).strip().lower() in (
+        "0",
+        "false",
+        "no",
+        "off",
+    ):
+        return False
+    if env.get("HERMES_CRON_SESSION"):
+        return False
+    return "gateway" in args and "run" in args
+
+
+def start_relay_with_retry(
+    pairing_code: str,
+    port: int = 0,
+    attempts: int = 6,
+    delay: float = 10.0,
+    sleep=time.sleep,
+    log=None,
+    _start=None,
+    _running=None,
+) -> bool:
+    """Start the relay, retrying while the port is still held.
+
+    At gateway boot the port can stay bound for a few seconds by the dying
+    predecessor process or by a stale relay of another process; a single
+    attempt then fails and the bridge stays without a relay until a manual
+    ``android_setup``. Returns True once the relay is running.
+    """
+    if _start is None or _running is None:
+        from tools.android_relay import is_relay_running, start_relay
+        _start = _start or start_relay
+        _running = _running or is_relay_running
+    log = log or logging.getLogger(__name__)
+    last = None
+    attempts = max(1, int(attempts))
+    for attempt in range(1, attempts + 1):
+        try:
+            _start(pairing_code, port)
+            return True
+        except Exception as exc:  # noqa: BLE001 — any start failure is worth a retry
+            last = exc
+            if _running():
+                return True
+            log.warning(
+                "Relay autostart attempt %d/%d failed: %s", attempt, attempts, exc
+            )
+            if attempt < attempts:
+                sleep(delay)
+    log.error("Relay autostart gave up after %d attempts: %s", attempts, last)
+    return False
 
 
 def _timeout() -> float:
